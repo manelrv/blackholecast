@@ -611,6 +611,9 @@
         [self abortExistingConnection:NO];
     }
     _loadResult = result;
+    // BlackholeCast patch: ICY metadata belongs to one load; the previous
+    // stream's title must not be published with the new one.
+    _icyMetadata = @{};
     _processingState = psLoading;
     _index = (initialIndex != (id)[NSNull null]) ? [initialIndex intValue] : 0;
     _errorCode = (NSNumber *)[NSNull null];

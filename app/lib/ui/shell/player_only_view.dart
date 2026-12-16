@@ -77,7 +77,7 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
   /// Playing column.
   Widget _menu(PlaybackState state, Widget cover) {
     final podcast = state.podcast;
-    return podcast == null
+    return podcast == null || state.live
         ? cover
         : EpisodeMenuRegion(
             podcast: podcast,
@@ -112,7 +112,7 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
     final unified = ref.watch(
       platformServicesProvider.select((s) => s.unifiedTitleBar),
     );
-    final bookmarks = state.podcast == null
+    final bookmarks = state.podcast == null || state.live
         ? const <Bookmark>[]
         : ref
                   .watch(
@@ -187,7 +187,7 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                                       'player-only-transcript',
                                     ),
                                   ),
-                                  if (state.podcast != null)
+                                  if (state.podcast != null && !state.live)
                                     IconButton(
                                       key: const ValueKey('player-bookmark'),
                                       tooltip: l10n.bookmarkAdd,
@@ -310,7 +310,20 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                      if (state.podcast != null)
+                                      if (state.live && state.liveTitle != null)
+                                        Text(
+                                          state.liveTitle!,
+                                          key: const ValueKey(
+                                            'player-only-live-title',
+                                          ),
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(color: colors.muted),
+                                        )
+                                      else if (state.podcast != null &&
+                                          !state.live)
                                         Text(
                                           state.podcast!.title,
                                           textAlign: TextAlign.center,
@@ -341,8 +354,11 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                                         PlayerSecondaryRow(
                                           speed: state.speed,
                                           sleep: sleep,
-                                          podcast: state.podcast,
-                                          episode: episode,
+                                          live: state.live,
+                                          podcast: state.live
+                                              ? null
+                                              : state.podcast,
+                                          episode: state.live ? null : episode,
                                         ),
                                       ],
                                     ],

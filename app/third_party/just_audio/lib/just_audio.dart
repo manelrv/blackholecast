@@ -1030,6 +1030,7 @@ class AudioPlayer {
       source._shuffle(initialIndex: initialSeekValues?.index ?? 0);
       await _broadcastSequence();
       checkInterruption();
+      _clearIcyMetadata();
       _loadFuture = platform
           .load(LoadRequest(
             audioSourceMessage: source._toMessage(),
@@ -1052,6 +1053,29 @@ class AudioPlayer {
     } on PlatformException catch (e, st) {
       Error.throwWithStackTrace(_convertException(e), st);
     }
+  }
+
+  // BlackholeCast patch: ICY metadata belongs to one load. The last metadata
+  // is dropped from the player event when a load starts, so the de-duplication
+  // of the streams above (which compare with it) never swallows the first
+  // metadata of the new load, however equal it is to the previous one.
+  void _clearIcyMetadata() {
+    final event = playbackEvent;
+    if (event.icyMetadata == null) return;
+    _playerEventSubject.add(playerEvent.copyWith(
+      playbackEvent: PlaybackEvent(
+        processingState: event.processingState,
+        updateTime: event.updateTime,
+        updatePosition: event.updatePosition,
+        bufferedPosition: event.bufferedPosition,
+        duration: event.duration,
+        icyMetadata: null,
+        currentIndex: event.currentIndex,
+        androidAudioSessionId: event.androidAudioSessionId,
+        errorCode: event.errorCode,
+        errorMessage: event.errorMessage,
+      ),
+    ));
   }
 
   /// Clips the current [AudioSource] to the given [start] and [end]

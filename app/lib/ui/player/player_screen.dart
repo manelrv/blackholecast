@@ -76,7 +76,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final theme = Theme.of(context);
     final state = ref.watch(playbackStructureProvider);
     final notice = ref.watch(playbackNoticeProvider);
-    final bookmarks = state.episode == null || state.podcast == null
+    final bookmarks =
+        state.episode == null || state.podcast == null || state.live
         ? const <Bookmark>[]
         : ref
                   .watch(
@@ -123,7 +124,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               onPressed: () =>
                   ref.read(playerOnlyModeProvider.notifier).enter(),
             ),
-          if (episode != null && state.podcast != null)
+          if (episode != null && state.podcast != null && !state.live)
             IconButton(
               key: const ValueKey('player-bookmark'),
               tooltip: l10n.bookmarkAdd,
@@ -220,7 +221,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          if (state.podcast != null)
+                          // A station: what the stream says is playing, where
+                          // an episode has its podcast.
+                          if (state.live && state.liveTitle != null)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: BhcSpacing.sm,
+                              ),
+                              child: Text(
+                                state.liveTitle!,
+                                key: const ValueKey('player-live-title'),
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ),
+                          if (state.podcast != null && !state.live)
                             Semantics(
                               button: true,
                               label: l10n.episodeDetailOpenPodcast(
@@ -247,7 +266,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                 ),
                               ),
                             ),
-                          if (state.podcast != null)
+                          if (state.podcast != null && !state.live)
                             IvooxPreviewNotice(
                               podcast: state.podcast!,
                               episode: episode,
@@ -277,7 +296,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           ),
                           const SizedBox(height: BhcSpacing.sm),
                           PlayerTransport(state: state),
-                          if (hasEpisodeNotes(episode) || bookmarks.isNotEmpty)
+                          if (!state.live &&
+                              (hasEpisodeNotes(episode) ||
+                                  bookmarks.isNotEmpty))
                             _SheetCard(
                               key: const ValueKey('notes-card'),
                               label: l10n.episodeMenuDetails,
@@ -301,8 +322,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           PlayerSecondaryRow(
                             speed: state.speed,
                             sleep: sleep,
-                            podcast: state.podcast,
-                            episode: episode,
+                            live: state.live,
+                            podcast: state.live ? null : state.podcast,
+                            episode: state.live ? null : episode,
                           ),
                           if (large) const SizedBox(height: BhcSpacing.lg),
                         ],

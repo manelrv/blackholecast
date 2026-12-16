@@ -152,7 +152,7 @@ abstract interface class BookmarkRepository {
 
 /// Bookmarks the moment the player is at right now: the loaded episode at its
 /// position (whole milliseconds), with an empty note. Null when nothing is
-/// loaded. Throws [InvalidBookmarkException] for a value the server refuses.
+/// loaded or a radio station plays (it has no position to save). Throws [InvalidBookmarkException] for a value the server refuses.
 Future<Bookmark?> bookmarkNow(
   EpisodePlayer player,
   BookmarkRepository repository,
@@ -160,7 +160,7 @@ Future<Bookmark?> bookmarkNow(
   final state = player.state;
   final podcast = state.podcast;
   final episode = state.episode;
-  if (podcast == null || episode == null) return null;
+  if (podcast == null || episode == null || state.live) return null;
   return repository.add(
     feedUrl: podcast.feedUrl.toString(),
     guid: episode.guid,

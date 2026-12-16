@@ -96,6 +96,20 @@ class ListeningProgressTracker {
     final previous = _previous;
     _previous = s;
 
+    if (s.live) {
+      // A station is no episode: nothing is saved or marked played for it.
+      // The episode it replaces keeps the last position it had.
+      if (!previous.live && _playable && !_finished && previous.audioStarted) {
+        _save(previous.position);
+      }
+      _feed = null;
+      _guid = null;
+      _loadId = s.loadId;
+      _playable = false;
+      _finished = false;
+      return;
+    }
+
     final sameEpisode =
         s.episode != null &&
         s.podcast?.feedUrl == _feed &&

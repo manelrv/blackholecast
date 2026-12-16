@@ -182,6 +182,8 @@ class CarPlayChannel {
   /// `setSpeed` (the system's path). The options are resent by the player's
   /// state change, which updates the native side and the button.
   Future<double> _cycleSpeed() async {
+    // A live station has no speed to cycle.
+    if (_playerState.live) return _playerState.speed;
     final current = _playerState.episode != null
         ? _playerState.speed
         : _current.speed;

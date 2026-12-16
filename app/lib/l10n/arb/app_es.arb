@@ -71,6 +71,7 @@
   "playerOpen": "Abrir el reproductor",
   "playerError": "No se pudo reproducir este episodio. Comprueba tu conexión e inténtalo de nuevo.",
   "playerConnectionLost": "Se perdió la conexión. La reproducción puede continuar cuando vuelva la red.",
+  "playerLive": "En directo",
   "playerConnectError": "No se pudo conectar con el servidor del audio.",
   "episodePlayed": "Reproducido",
   "episodeProgress": "Progreso de escucha",

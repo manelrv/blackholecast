@@ -12,6 +12,7 @@ import '../../domain/episode_list.dart' show displayEpisodeTitle;
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
+import '../../domain/radio_station.dart';
 import '../../domain/queue_advancer.dart';
 import 'browse_media_items.dart';
 
@@ -117,9 +118,25 @@ double nextSpeedPreset(double current) {
 /// dropped, as in the lists (`displayEpisodeTitle`); while a chapter with a
 /// title plays (S8) it is "Chapter \u2014 Episode". The chapter's own image is
 /// not used: the art would flicker on every chapter.
-audio.MediaItem? mediaItemFor(PlaybackState state) {
+///
+/// A station (D52) is the station's name over the title the stream sends (the
+/// artist line), or [liveLabel] ("Live") while it sends none; its logo is the
+/// art; no album, no duration.
+audio.MediaItem? mediaItemFor(
+  PlaybackState state, {
+  String liveLabel = 'Live',
+}) {
   final episode = state.episode;
   if (episode == null) return null;
+  final station = state.station;
+  if (station != null) {
+    return audio.MediaItem(
+      id: radioMediaId(station.id),
+      title: station.name,
+      artist: state.liveTitle ?? liveLabel,
+      artUri: browseArtUri(episode.imageUrl),
+    );
+  }
   final podcast = state.podcast;
   final chapter = state.chapter;
   final title = displayEpisodeTitle(podcast?.title ?? '', episode.title);
@@ -169,6 +186,25 @@ audio.PlaybackState playbackStateFor(
   final waiting = state.waitingForNetwork;
   final failed = !waiting && state.error != null;
   final playing = waiting || (state.playing && !failed);
+  if (state.live) {
+    // Live: play or pause only. No seek, skip, speed, queue, bookmark.
+    return audio.PlaybackState(
+      controls: [
+        if (playing) audio.MediaControl.pause else audio.MediaControl.play,
+      ],
+      systemActions: const {},
+      androidCompactActionIndices: const [0],
+      processingState: waiting
+          ? audio.AudioProcessingState.buffering
+          : failed
+          ? audio.AudioProcessingState.error
+          : state.loading
+          ? audio.AudioProcessingState.loading
+          : audio.AudioProcessingState.ready,
+      playing: playing,
+      errorMessage: failed ? '${state.error}' : null,
+    );
+  }
   final processingState = waiting
       ? audio.AudioProcessingState.buffering
       : failed
@@ -329,7 +365,10 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
       _scheduleBrowseRefresh();
       _scheduleSessionQueue();
     }
-    var item = mediaItemFor(state);
+    var item = mediaItemFor(
+      state,
+      liveLabel: state.live ? _browseStrings().live : 'Live',
+    );
     final remote = item?.artUri;
     if (remote != _artRemote) {
       _artRemote = remote;
@@ -451,6 +490,9 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   bool get _loaded => _player.state.episode != null;
 
+  /// A station is playing: nothing to skip or seek in.
+  bool get _live => _player.state.live;
+
   /// What the player is doing now and every change (CarPlay's playback
   /// options follow its speed).
   PlaybackState get playerState => _player.state;
@@ -461,7 +503,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   ({String id, String title})? get nowPlayingPodcast {
     final state = _player.state;
     final podcast = state.podcast;
-    if (state.episode == null || podcast == null) return null;
+    if (state.episode == null || podcast == null || state.live) return null;
     return (id: browsePodcastId(podcast.feedUrl), title: podcast.title);
   }
 
@@ -498,7 +540,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   Future<void> _skip({required bool forward}) async {
-    if (!_loaded) return;
+    if (!_loaded || _live) return;
     final settings = await _currentSettings();
     if (!_loaded) return;
     final delta = forward
@@ -516,6 +558,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   /// Plays the next queued episode; nothing if there is none.
   Future<void> _nextEpisode() async {
+    if (_live) return;
     try {
       await _queue?.playNext();
     } catch (_) {
@@ -524,6 +567,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   Future<void> _headsetNext() async {
+    if (_live) return;
     final settings = await _currentSettings();
     if (settings.headsetButtons == HeadsetButtonsMode.episode) {
       await _nextEpisode();
@@ -533,6 +577,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   Future<void> _headsetPrevious() async {
+    if (_live) return;
     final settings = await _currentSettings();
     if (settings.headsetButtons == HeadsetButtonsMode.episode) {
       if (_loaded) await _player.seek(Duration.zero);
@@ -560,6 +605,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     String name, [
     Map<String, dynamic>? extras,
   ]) async {
+    if (_live) return;
     if (name == nextEpisodeActionName) {
       await _nextEpisode();
     } else if (name == speedActionName) {
@@ -578,8 +624,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   /// A speed asked by the system (CarPlay's rate button, a transport control).
+  /// A live stream has no speed: the command is dropped, not kept for the next
+  /// podcast.
   @override
-  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  Future<void> setSpeed(double speed) =>
+      _live ? Future.value() : _player.setSpeed(speed);
 
   // ---- Android Auto (S2) ----
 
@@ -624,7 +673,9 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
       final episode = state.episode;
       return BrowseTree(
         data.withNowPlaying(
-          podcast == null || episode == null ? null : (podcast, episode),
+          podcast == null || episode == null || state.live
+              ? null
+              : (podcast, episode),
         ),
         _browseStrings(),
       );

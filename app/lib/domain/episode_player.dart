@@ -5,6 +5,7 @@ library;
 
 import 'chapter.dart';
 import 'podcast.dart';
+import 'radio_station.dart';
 
 /// A sponsor chapter the player jumped over (D23, S2): the media time
 /// [start] to [end] that was skipped. [serial] counts the jumps of the
@@ -92,6 +93,8 @@ class PlaybackState {
     this.waitingForNetwork = false,
     this.streaming = false,
     this.stalled = false,
+    this.station,
+    this.liveTitle,
   });
 
   /// Nothing loaded.
@@ -184,6 +187,21 @@ class PlaybackState {
   /// the stall began.
   final bool stalled;
 
+  /// The live radio station playing now; null for an episode. A station is a
+  /// live item (D52): [podcast] and [episode] hold its name and logo (see
+  /// `liveItemOf`) so what shows the loaded item works unchanged, but it has
+  /// no duration, no seek, no saved position, history or statistics, no
+  /// chapters and no queue advance, and it never completes: a stream that
+  /// ends is reconnected. [position] stays at zero.
+  final RadioStation? station;
+
+  /// What the station says is playing (the ICY `StreamTitle`), trimmed; null
+  /// while it sends none. Only for a station.
+  final String? liveTitle;
+
+  /// The loaded item is a live radio station.
+  bool get live => station != null;
+
   /// Index in [chapters] of the chapter playing now; -1 without chapters or
   /// before the first one.
   int get chapterIndex => chapterIndexAt(chapters, position);
@@ -225,7 +243,9 @@ class PlaybackState {
       audioStarted == other.audioStarted &&
       waitingForNetwork == other.waitingForNetwork &&
       streaming == other.streaming &&
-      stalled == other.stalled;
+      stalled == other.stalled &&
+      station == other.station &&
+      liveTitle == other.liveTitle;
 
   PlaybackState copyWith({
     Podcast? podcast,
@@ -249,7 +269,9 @@ class PlaybackState {
     bool? waitingForNetwork,
     bool? streaming,
     bool? stalled,
+    String? liveTitle,
     bool clearError = false,
+    bool clearLiveTitle = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
     episode: episode ?? this.episode,
@@ -272,6 +294,8 @@ class PlaybackState {
     waitingForNetwork: waitingForNetwork ?? this.waitingForNetwork,
     streaming: streaming ?? this.streaming,
     stalled: stalled ?? this.stalled,
+    station: station,
+    liveTitle: clearLiveTitle ? null : (liveTitle ?? this.liveTitle),
   );
 }
 
@@ -291,11 +315,19 @@ abstract interface class EpisodePlayer {
     bool exactStart = false,
   });
 
+  /// Loads [station] and starts playing it live, replacing whatever is
+  /// loaded (the Up Next queue is not touched). The stream is reconnected
+  /// automatically when it drops, a bounded number of times
+  /// ([liveReconnectDelays]).
+  Future<void> playStation(RadioStation station);
+
   Future<void> pause();
 
-  /// Continues the loaded episode; retries it after an error.
+  /// Continues the loaded episode; retries it after an error. For a station it
+  /// goes back to the live edge: a paused station is reconnected, not resumed.
   Future<void> resume();
 
+  /// Moves within the episode. Does nothing for a station.
   Future<void> seek(Duration position);
 
   /// Sets the global playback speed, clamped to 0.5–3.0 and rounded to 0.1

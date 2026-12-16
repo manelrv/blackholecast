@@ -85,7 +85,13 @@ class QueueAdvancer {
   }
 
   void _onPlayer(PlaybackState s) {
-    if (_disposed || !s.completed || s.error != null || s.episode == null) {
+    // A station never completes (it reconnects), and no completion of it
+    // would advance the queue.
+    if (_disposed ||
+        s.live ||
+        !s.completed ||
+        s.error != null ||
+        s.episode == null) {
       return;
     }
     if (s.loadId == _handledLoadId) return;

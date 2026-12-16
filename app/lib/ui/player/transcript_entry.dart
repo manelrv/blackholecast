@@ -80,7 +80,7 @@ final playingGeneratedTranscriptProvider = FutureProvider.autoDispose<bool>((
       final state = v.value;
       final podcast = state?.podcast;
       final episode = state?.episode;
-      return podcast == null || episode == null
+      return podcast == null || episode == null || (state?.live ?? false)
           ? null
           : (feedUrl: podcast.feedUrl, guid: episode.guid);
     }),
@@ -105,7 +105,7 @@ final transcriptEntryProvider = Provider.autoDispose<TranscriptEntry>((ref) {
       final state = v.value;
       final podcast = state?.podcast;
       final episode = state?.episode;
-      return podcast == null || episode == null
+      return podcast == null || episode == null || (state?.live ?? false)
           ? null
           : (
               feedUrl: podcast.feedUrl,

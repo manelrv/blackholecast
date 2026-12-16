@@ -16,7 +16,7 @@ import 'playback_engine.dart';
 /// episode that is playing with a flush of the audio pipeline (a seek to the
 /// same position, no reload; bounded by [flushTimeout]). The time ExoPlayer removes is reported as
 /// [trimmed].
-class JustAudioEngine implements PlaybackEngine {
+class JustAudioEngine implements LiveStreamEngine {
   JustAudioEngine({
     AudioPlayer? audio,
     AndroidEffects? android,
@@ -247,6 +247,23 @@ class JustAudioEngine implements PlaybackEngine {
     return _prepareLoad().then((_) {
       _abandonIfStopped(stops);
       return _audio.setUrl(url, headers: headers, initialPosition: start);
+    });
+  }
+
+  @override
+  Stream<String?> get icyTitles =>
+      _audio.icyMetadataStream.map((metadata) => metadata?.info?.title);
+
+  @override
+  Future<void> loadLive(String url, {bool hls = false}) {
+    Future<Duration?> load() => hls
+        ? _audio.setAudioSource(HlsAudioSource(Uri.parse(url)))
+        : _audio.setUrl(url);
+    if (_android == null) return load();
+    final stops = _stops;
+    return _prepareLoad().then((_) async {
+      _abandonIfStopped(stops);
+      await load();
     });
   }
 
