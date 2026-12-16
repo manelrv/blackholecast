@@ -13,6 +13,8 @@ export 'models/person_episode.dart';
 export 'models/person_podcast.dart';
 export 'models/person_response.dart';
 export 'models/podcast_search_result.dart';
+export 'models/radio_station.dart';
+export 'models/radio_stations_response.dart';
 export 'models/refresh_request.dart';
 export 'models/search_response.dart';
 export 'models/submit_podcast_request.dart';

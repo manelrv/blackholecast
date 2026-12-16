@@ -476,6 +476,220 @@ paths:
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/DiscoverUnavailable"
+  /v1/radio/search:
+    get:
+      operationId: searchRadioStations
+      summary: Search live radio stations
+      description: >
+        Searches radio-browser.info by station name, most popular first, with
+        optional country, language and tag filters. The server asks
+        radio-browser (it finds its servers by DNS and tries another one on an
+        error or timeout), drops stations whose last radio-browser check
+        failed and stations whose stream URL is not http(s), and keeps one
+        entry per stream (an https entry replaces an http entry for the same
+        host, port and path). A station that is in the curated list is
+        answered with the curated data (`curated: true`). No click or vote is
+        ever reported to radio-browser: no listening data leaves the app. Cached in memory for
+        5 minutes per normalized query and filters; concurrent misses make one
+        upstream call; upstream fetches are bounded and never wait for a free
+        slot; an expired answer is served with `X-Cache: stale` while one
+        background fetch refreshes it (and not retried for 60 seconds after a
+        failure). Requests are rate limited per client IP (shared by the three
+        radio endpoints, separate from the discover budget). Parameters are
+        never logged.
+      tags: [radio]
+      security:
+        - AppToken: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Station name. Trimmed, inner whitespace collapsed; 1 to 200 characters.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          example: rac1
+        - name: country
+          in: query
+          required: false
+          description: ISO 3166-1 alpha-2 country code, case-insensitive. Absent or empty means any country.
+          schema:
+            type: string
+            pattern: "^[A-Za-z]{2}$"
+          example: ES
+        - name: language
+          in: query
+          required: false
+          description: >
+            Language code (`en`, `es`, `ca`, `eu`, `gl`, `fr`, `de`, `it`,
+            `pt`) or a radio-browser language name in lower case (2 to 30
+            letters). Absent or empty means any language.
+          schema:
+            type: string
+            pattern: "^[A-Za-z]{2,30}$"
+          example: ca
+        - name: tag
+          in: query
+          required: false
+          description: Genre tag, up to 50 characters. Absent or empty means any tag.
+          schema:
+            type: string
+            maxLength: 50
+          example: news
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of stations.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Stations (possibly none).
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached answer was served because radio-browser failed."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RadioStationsResponse"
+        "400":
+          $ref: "#/components/responses/RadioInvalidRequest"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          $ref: "#/components/responses/RadioUnavailable"
+  /v1/radio/featured:
+    get:
+      operationId: getFeaturedRadioStations
+      summary: Featured radio stations of a country
+      description: >
+        The curated stations of `country` first, in the order of the curated
+        list (an open data file, `server/internal/httpapi/curated_radio.json`,
+        with each station's official stream URL), then radio-browser's most
+        popular stations of that country by its click ranking (the same
+        filters as the search; never repeating a curated station by id or by
+        stream). With `language`, the stations that carry that language come
+        first inside each of the two parts, keeping the order within them.
+        Trimmed to `limit`; radio-browser is not asked when the curated list
+        of the country already fills `limit`. The popular list (100 stations)
+        is cached in memory for 1 hour per country, whatever `language` and
+        `limit` are; stale fallback, bounds, rate limit and privacy as in
+        `/v1/radio/search`.
+      tags: [radio]
+      security:
+        - AppToken: []
+      parameters:
+        - name: country
+          in: query
+          required: true
+          description: ISO 3166-1 alpha-2 country code, case-insensitive.
+          schema:
+            type: string
+            pattern: "^[A-Za-z]{2}$"
+          example: ES
+        - name: language
+          in: query
+          required: false
+          description: Language code or name to rank first (as in `/v1/radio/search`). Absent or empty keeps the order.
+          schema:
+            type: string
+            pattern: "^[A-Za-z]{2,30}$"
+          example: ca
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of stations.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Featured stations (possibly none).
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached popular list was served because radio-browser failed."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RadioStationsResponse"
+        "400":
+          $ref: "#/components/responses/RadioInvalidRequest"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          $ref: "#/components/responses/RadioUnavailable"
+  /v1/radio/stations/{id}:
+    get:
+      operationId: getRadioStation
+      summary: One radio station
+      description: >
+        A station by its id: a curated station (the curated data, without
+        asking radio-browser) or a radio-browser `stationuuid`. `404
+        not_found` for an unknown id, and also for a radio-browser station
+        whose last check failed or whose stream URL is not http(s) (the same
+        filter as the lists). Cached 1 hour (1 hour for an unknown id too);
+        stale fallback, bounds, rate limit and privacy as in
+        `/v1/radio/search`.
+      tags: [radio]
+      security:
+        - AppToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: >
+            A radio-browser `stationuuid` (a UUID; upper case is accepted) or a
+            curated id (`curated:` and a lower-case slug, up to 80 characters).
+          schema:
+            type: string
+          example: 4c289274-8f55-4e8e-b3e0-cbfff38df83b
+      responses:
+        "200":
+          description: The station.
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached answer was served because radio-browser failed."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RadioStation"
+        "400":
+          $ref: "#/components/responses/RadioInvalidRequest"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "404":
+          description: Unknown station (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: not_found
+                  message: unknown station
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          $ref: "#/components/responses/RadioUnavailable"
   /v1/auth/code:
     post:
       operationId: requestLoginCode
@@ -1802,6 +2016,30 @@ components:
             error:
               code: invalid_request
               message: max must be an integer between 1 and 50
+    RadioInvalidRequest:
+      description: Invalid or repeated parameter, or a malformed station id (code `invalid_request`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: invalid_request
+              message: country must be an ISO 3166-1 alpha-2 code
+    RadioUnavailable:
+      description: >
+        Code `radio_unavailable` when radio is switched off on this server
+        (`BLACKHOLECAST_RADIO_ENABLED=false`); code `radio_upstream_failed`
+        when radio-browser failed (every server tried, or none free to ask)
+        and nothing is cached.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: radio_upstream_failed
+              message: radio provider failed
     DiscoverUnauthorized:
       description: >
         `X-App-Token` is missing or wrong (code `unauthorized`); only when the
@@ -2007,6 +2245,69 @@ components:
           type: [string, "null"]
         language:
           type: [string, "null"]
+    RadioStation:
+      type: object
+      additionalProperties: true
+      required: [id, name, streamUrl, homepage, favicon, countryCode, languages, tags, codec, bitrate, hls, curated]
+      properties:
+        id:
+          type: string
+          description: >
+            Stable id of the station. The radio-browser `stationuuid`; a
+            curated station that radio-browser knows carries its
+            `stationuuid`, any other curated station a `curated:<slug>` id of
+            ours. Use it with `/v1/radio/stations/{id}`.
+        name:
+          type: string
+        streamUrl:
+          type: string
+          description: >
+            Stream URL, always http or https: radio-browser's resolved URL
+            (the original one when that is the https one), or the curated
+            official URL. May be an HLS playlist (`hls`) or a `.pls` / `.m3u`
+            playlist; the player resolves it.
+        homepage:
+          type: [string, "null"]
+          description: Station web page, http or https.
+        favicon:
+          type: [string, "null"]
+          description: Logo URL, https only.
+        countryCode:
+          type: [string, "null"]
+          description: ISO 3166-1 alpha-2, upper case.
+        languages:
+          type: array
+          description: >
+            Lower-case language codes (`ca`, `es`) when radio-browser has
+            them, else the language names it lists (`catalan`, `español`).
+          items:
+            type: string
+        tags:
+          type: array
+          description: Lower-case genre tags (at most 10).
+          items:
+            type: string
+        codec:
+          type: [string, "null"]
+          description: For example `MP3` or `AAC`; null when unknown.
+        bitrate:
+          type: [integer, "null"]
+          description: kbit/s; null when unknown or not plausible.
+        hls:
+          type: boolean
+          description: The stream is an HLS playlist.
+        curated:
+          type: boolean
+          description: The station comes from the curated list of official stream URLs.
+    RadioStationsResponse:
+      type: object
+      additionalProperties: true
+      required: [stations]
+      properties:
+        stations:
+          type: array
+          items:
+            $ref: "#/components/schemas/RadioStation"
     PersonResponse:
       type: object
       additionalProperties: true

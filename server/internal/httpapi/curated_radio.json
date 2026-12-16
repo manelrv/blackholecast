@@ -1,0 +1,224 @@
+[
+  {
+    "id": "4c289274-8f55-4e8e-b3e0-cbfff38df83b",
+    "country": "ES",
+    "name": "RAC1",
+    "streamUrl": "https://playerservices.streamtheworld.com/api/livestream-redirect/RAC_1.mp3",
+    "homepage": "https://www.rac1.cat/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/4c289274-8f55-4e8e-b3e0-cbfff38df83b",
+    "languages": [
+      "ca"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "6d5e38ec-02f3-44ba-a81c-301560593eef",
+    "country": "ES",
+    "name": "RAC105",
+    "streamUrl": "https://playerservices.streamtheworld.com/api/livestream-redirect/RAC105.mp3",
+    "homepage": "https://www.rac105.cat/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/6d5e38ec-02f3-44ba-a81c-301560593eef",
+    "languages": [
+      "ca"
+    ],
+    "tags": [
+      "music"
+    ]
+  },
+  {
+    "id": "e96116b7-3018-47c4-98fb-178199bf8107",
+    "country": "ES",
+    "name": "Catalunya Ràdio",
+    "streamUrl": "https://directes-radio-int.3catdirectes.cat/live-content/catalunya-radio-hls/bitrate_1.m3u8",
+    "homepage": "https://www.3cat.cat/3cat/directes/catalunya-radio/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/e96116b7-3018-47c4-98fb-178199bf8107",
+    "languages": [
+      "ca"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "8cb4d1a5-523d-11ea-be63-52543be04c81",
+    "country": "ES",
+    "name": "Catalunya Música",
+    "streamUrl": "https://shoutcast.ccma.cat/ccma/catalunyamusicaHD.mp3",
+    "homepage": "https://www.ccma.cat/catradio/catalunya-musica/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/8cb4d1a5-523d-11ea-be63-52543be04c81",
+    "languages": [
+      "ca"
+    ],
+    "tags": [
+      "music",
+      "classical"
+    ]
+  },
+  {
+    "id": "69bc7084-523c-11ea-be63-52543be04c81",
+    "country": "ES",
+    "name": "Catalunya Informació",
+    "streamUrl": "https://shoutcast.ccma.cat/ccma/catalunyainformacioHD.mp3",
+    "homepage": "https://www.catradio.cat/catinfo",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/69bc7084-523c-11ea-be63-52543be04c81",
+    "languages": [
+      "ca"
+    ],
+    "tags": [
+      "news"
+    ]
+  },
+  {
+    "id": "699b4a49-6917-11ea-b1cf-52543be04c81",
+    "country": "ES",
+    "name": "iCat",
+    "streamUrl": "https://shoutcast.ccma.cat/ccma/icatHD.mp3",
+    "homepage": "https://www.ccma.cat/catradio/directe/icat/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/699b4a49-6917-11ea-b1cf-52543be04c81",
+    "languages": [
+      "ca"
+    ],
+    "tags": [
+      "music"
+    ]
+  },
+  {
+    "id": "ba71845c-3ceb-4278-9bb7-7b2e3cc6bc41",
+    "country": "ES",
+    "name": "Flaix FM",
+    "streamUrl": "https://stream.flaixfm.cat/icecast",
+    "homepage": "https://flaixfm.cat/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/ba71845c-3ceb-4278-9bb7-7b2e3cc6bc41",
+    "languages": [
+      "ca"
+    ],
+    "tags": [
+      "music",
+      "pop"
+    ]
+  },
+  {
+    "id": "079f3295-f381-4ac2-8e83-d01d76e3c90f",
+    "country": "ES",
+    "name": "Radio Euskadi",
+    "streamUrl": "http://mp3-eitb.stream.flumotion.com/eitb/radioeuskadi.mp3",
+    "homepage": "https://www.eitb.eus/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/079f3295-f381-4ac2-8e83-d01d76e3c90f",
+    "languages": [
+      "es",
+      "eu"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "007f961c-5dd6-4b34-9e84-f26b35b09853",
+    "country": "ES",
+    "name": "Euskadi Irratia",
+    "streamUrl": "http://mp3-eitb.stream.flumotion.com/eitb/euskadiirratia.mp3",
+    "homepage": "https://www.eitb.eus/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/007f961c-5dd6-4b34-9e84-f26b35b09853",
+    "languages": [
+      "eu"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "9621c7fa-0601-11e8-ae97-52543be04c81",
+    "country": "ES",
+    "name": "Gaztea",
+    "streamUrl": "http://mp3-eitb.stream.flumotion.com/eitb/gaztea.mp3",
+    "homepage": "https://www.eitb.eus/eu/gaztea/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/9621c7fa-0601-11e8-ae97-52543be04c81",
+    "languages": [
+      "eu"
+    ],
+    "tags": [
+      "music"
+    ]
+  },
+  {
+    "id": "e4770979-0f0d-4893-bbbd-c66676c45aa3",
+    "country": "ES",
+    "name": "Radio Galega",
+    "streamUrl": "https://crtvg-radiogalega-hls.flumotion.cloud/playlist.m3u8",
+    "homepage": "https://www.crtvg.gal/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/e4770979-0f0d-4893-bbbd-c66676c45aa3",
+    "languages": [
+      "gl"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "013b6039-7c0b-442e-9617-15c7f068a056",
+    "country": "ES",
+    "name": "Canal Sur Radio",
+    "streamUrl": "https://rtva-live-radio.flumotion.com/rtva/csr.mp3",
+    "homepage": "https://www.canalsur.es/radio_directo-2014.html?directo=player_csr",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/013b6039-7c0b-442e-9617-15c7f068a056",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "4a1441aa-9cf9-4d25-b642-e9598884e02b",
+    "country": "ES",
+    "name": "IB3 Ràdio",
+    "streamUrl": "https://icecast.ib3radio.com/ib3radio.mp3",
+    "homepage": "https://ib3radio.com/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/4a1441aa-9cf9-4d25-b642-e9598884e02b",
+    "languages": [
+      "ca"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "e81ac601-8081-4059-b79d-4693ad74f09d",
+    "country": "ES",
+    "name": "Aragón Radio",
+    "streamUrl": "https://eu.mdstrm.com/audio/69934495897db8e420c636a4/live.m3u8",
+    "homepage": "https://www.aragonplay.es/radios/aragon-radio",
+    "source": "https://www.aragonplay.es/radios/aragon-radio",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "ce4c826f-89fa-414c-b08e-67e44d1d327f",
+    "country": "ES",
+    "name": "Canal Extremadura Radio",
+    "streamUrl": "https://dpdcrurkn82q1.cloudfront.net/wct-24e14bfa-c6bf-4b58-9b12-dda97484f818/continuous/4d975a39-0232-43e0-9277-9503453777a9/radio-live/radio_128k-aac.m3u8",
+    "homepage": "https://canalextremadura.es/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/ce4c826f-89fa-414c-b08e-67e44d1d327f",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  }
+]
