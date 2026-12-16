@@ -24,6 +24,7 @@ type syncData struct {
 	flds   map[string]seqd[store.SyncFolder]
 	pfs    map[string]seqd[store.SyncPodcastFolder]
 	esorts map[string]seqd[store.SyncEpisodeSort]
+	radios map[string]seqd[store.SyncRadioFavourite]
 	gts    map[string]seqd[store.SyncGeneratedTranscript]
 }
 
@@ -49,7 +50,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	}
 	d := f.sync[p.UserID]
 	if d == nil {
-		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}, marks: map[string]seqd[store.SyncBookmark]{}, flds: map[string]seqd[store.SyncFolder]{}, pfs: map[string]seqd[store.SyncPodcastFolder]{}, esorts: map[string]seqd[store.SyncEpisodeSort]{}, gts: map[string]seqd[store.SyncGeneratedTranscript]{}}
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}, marks: map[string]seqd[store.SyncBookmark]{}, flds: map[string]seqd[store.SyncFolder]{}, pfs: map[string]seqd[store.SyncPodcastFolder]{}, esorts: map[string]seqd[store.SyncEpisodeSort]{}, radios: map[string]seqd[store.SyncRadioFavourite]{}, gts: map[string]seqd[store.SyncGeneratedTranscript]{}}
 	}
 	if p.Cursor < 0 || p.Cursor > d.last {
 		return store.SyncResult{}, store.ErrInvalidCursor
@@ -169,6 +170,18 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 
+	for _, x := range p.Changes.RadioFavourite {
+		x.UpdatedAt = store.ClampUpdatedAt(x.UpdatedAt, p.Now)
+		x = copyRadio(x)
+		if x.Languages == nil {
+			x.Languages = []string{}
+		}
+		if old, ok := d.radios[x.StationID]; !ok || x.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.radios[x.StationID] = seqd[store.SyncRadioFavourite]{d.last, x}
+		}
+	}
+
 	var stale []string
 	for _, g := range p.Changes.GeneratedTranscript {
 		g.UpdatedAt = store.ClampUpdatedAt(g.UpdatedAt, p.Now)
@@ -274,6 +287,12 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			all = append(all, store.SyncChange{Seq: v.seq, EpisodeSort: &x})
 		}
 	}
+	for _, v := range d.radios {
+		if v.seq > p.Cursor {
+			x := copyRadio(v.item)
+			all = append(all, store.SyncChange{Seq: v.seq, RadioFavourite: &x})
+		}
+	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })
 	res := store.SyncResult{Cursor: p.Cursor, Changes: all, StaleBlobs: stale}
 	if len(all) > p.Limit {
@@ -283,6 +302,15 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		res.Cursor = res.Changes[n-1].Seq
 	}
 	return res, nil
+}
+
+func copyRadio(x store.SyncRadioFavourite) store.SyncRadioFavourite {
+	x.Favicon, x.CountryCode = copyString(x.Favicon), copyString(x.CountryCode)
+	x.Languages = append([]string(nil), x.Languages...)
+	if x.Languages == nil {
+		x.Languages = []string{}
+	}
+	return x
 }
 
 func copyString(p *string) *string {

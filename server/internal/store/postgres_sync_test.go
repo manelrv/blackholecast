@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive", "sync_smart_lists", "sync_bookmarks", "sync_folders", "sync_podcast_folders", "sync_generated_transcripts"}
+var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive", "sync_smart_lists", "sync_bookmarks", "sync_folders", "sync_podcast_folders", "sync_generated_transcripts", "sync_radio_favourites"}
 
 func syncUser(t *testing.T, p *Postgres, email string) string {
 	t.Helper()
@@ -52,6 +52,7 @@ func fullSync(p *Postgres, user string) SyncParams {
 		Bookmark:        []SyncBookmark{{ID: "5d1c0a7e-9b3f-4e21-8c64-7a2f1d9e0b35", FeedURL: "https://f.example/rss", GUID: "g", PositionMS: 7, Note: "n", CreatedAt: 3, SyncStamp: st}},
 		Folder:          []SyncFolder{{ID: "8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64", Name: "n", Colour: "sky", Icon: "news", Position: 1, SyncStamp: st}},
 		PodcastFolder:   []SyncPodcastFolder{{FeedURL: "https://f.example/rss", SyncStamp: st}},
+		RadioFavourite:  []SyncRadioFavourite{{StationID: "curated:rac1", Name: "RAC1", StreamURL: "https://radio.example/live.mp3", Languages: []string{"ca"}, SyncStamp: st}},
 
 		GeneratedTranscript: []SyncGeneratedTranscript{{ID: strings.Repeat("ab", 32), FeedURL: "https://f.example/rss", GUID: "g", Language: "en", Model: "base", Size: 9, SHA256: strings.Repeat("cd", 32), CreatedAt: 3, SyncStamp: st}},
 	}}
@@ -876,5 +877,150 @@ func TestMigration0020KeepsExistingPodcastSettings(t *testing.T) {
 	}
 	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM sync_episode_sorts").Scan(&n); err != nil || n != 0 {
 		t.Errorf("sorts survived their user: %d, %v", n, err)
+	}
+}
+
+// sync_radio_favourites has the shape migration 0021 documents.
+func TestRadioFavouritesTableShape(t *testing.T) {
+	p := openSchema(t)
+	keysAndIndexes(t, p, "sync_radio_favourites", "PRIMARY KEY (user_id, station_id)")
+	want := "[user_id/uuid/NO/ station_id/text/NO/ name/text/NO/ stream_url/text/NO/ favicon/text/YES/ country_code/text/YES/ languages/ARRAY/NO/ hls/boolean/NO/ position/bigint/NO/ removed/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]"
+	if got := tableShape(t, p, "sync_radio_favourites"); got != want {
+		t.Errorf("columns = %s, want %s", got, want)
+	}
+}
+
+// The database refuses a stored favourite that is not a valid row (defence in depth: the API validates first).
+func TestRadioFavouritesTableConstraints(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	u := syncUser(t, p, "a@example.com")
+	const ins = `INSERT INTO sync_radio_favourites (user_id, station_id, name, stream_url, favicon, country_code, languages, hls, position, removed, updated_at, device_id, seq)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8, false, 1, 'd', 1)`
+	ok := []any{u, "curated:rac1", "RAC1", "https://r.example/live", nil, nil, []string{}, int64(0)}
+	if _, err := p.pool.Exec(ctx, ins, ok...); err != nil {
+		t.Fatalf("valid row with null favicon and country: %v", err)
+	}
+	with := func(i int, v any) []any {
+		a := append([]any(nil), ok...)
+		a[i] = v
+		return a
+	}
+	for name, args := range map[string][]any{
+		"empty station id":     with(1, ""),
+		"station id of 129":    with(1, strings.Repeat("a", 129)),
+		"empty name":           with(2, ""),
+		"name over 200":        with(2, strings.Repeat("é", 201)),
+		"empty stream url":     with(3, ""),
+		"lower-case country":   with(5, "es"),
+		"three-letter country": with(5, "ESP"),
+		"negative position":    with(7, int64(-1)),
+		"duplicate id":         ok,
+	} {
+		if _, err := p.pool.Exec(ctx, ins, args...); err == nil {
+			t.Errorf("%s: row accepted", name)
+		}
+	}
+	if _, err := p.pool.Exec(ctx, ins, with(1, strings.Repeat("a", 128))...); err != nil {
+		t.Errorf("station id of 128: %v", err)
+	}
+}
+
+// Migration 0021 (radio favourites) only adds a table: rows of the existing
+// sync tables that exist before it come out byte for byte the same, their
+// definitions do not change, the statements of the previous binary (which do
+// not know the table) still work, and the new table starts empty.
+func TestMigration0021KeepsExistingSyncTables(t *testing.T) {
+	u := newSchema(t)
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	old := fstest.MapFS{}
+	for _, name := range wantVersions[:20] {
+		data, err := fs.ReadFile(migrationFiles, "migrations/"+name+".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		old["migrations/"+name+".sql"] = &fstest.MapFile{Data: data}
+	}
+	if err := migrate(ctx, pool, old, "migrations"); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := pool.QueryRow(ctx, "INSERT INTO users (email, created_at) VALUES ('old@example.com', now()) RETURNING id").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO sync_cursors (user_id, last_seq) VALUES ($1, 5)`,
+		`INSERT INTO sync_subscriptions (user_id, feed_url, title, added_at, removed, updated_at, device_id, seq) VALUES ($1, 'https://a.example/rss', 'A', 1, false, 1000, 'phone', 1)`,
+		`INSERT INTO sync_podcast_settings (user_id, feed_url, speed, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, skip_sponsor_chapters, auto_transcribe, updated_at, device_id, seq) VALUES ($1, 'https://a.example/rss', 1.5, 30, 15, 'medium', true, true, 'always', 1000, 'phone', 2)`,
+		`INSERT INTO sync_episode_sorts (user_id, feed_url, sort, updated_at, device_id, seq) VALUES ($1, 'https://a.example/rss', 'longest', 1000, 'phone', 3)`,
+		`INSERT INTO sync_folders (user_id, id, name, colour, icon, position, removed, updated_at, device_id, seq) VALUES ($1, '8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64', 'News', 'sky', 'news', 0, false, 1000, 'phone', 4)`,
+		`INSERT INTO sync_settings (user_id, key, value, updated_at, device_id, seq) VALUES ($1, 'playback_speed', '1.5'::jsonb, 1000, 'phone', 5)`,
+	} {
+		if _, err := pool.Exec(ctx, q, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	existing := []string{"sync_cursors", "sync_subscriptions", "sync_podcast_settings", "sync_episode_sorts", "sync_folders", "sync_settings"}
+	rowsOf := func(q interface {
+		Query(context.Context, string, ...any) (pgx.Rows, error)
+	}) string {
+		var out []string
+		for _, table := range existing {
+			rows, err := q.Query(ctx, "SELECT t::text FROM "+table+" t ORDER BY 1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var s string
+				if err := rows.Scan(&s); err != nil {
+					t.Fatal(err)
+				}
+				out = append(out, table+" "+s)
+			}
+			rows.Close()
+		}
+		return strings.Join(out, "\n")
+	}
+	before := rowsOf(pool)
+	shapes := map[string]string{}
+	for _, table := range existing {
+		shapes[table] = tableShape(t, &Postgres{pool: pool}, table)
+	}
+	pool.Close()
+
+	p, err := Open(ctx, u)
+	if err != nil {
+		t.Fatalf("Open on a database at 0020: %v", err)
+	}
+	defer p.Close()
+	if after := rowsOf(p.pool); after != before || strings.Count(before, "\n") != len(existing)-1 {
+		t.Errorf("rows changed by 0021:\nbefore %s\nafter  %s", before, after)
+	}
+	for _, table := range existing {
+		if got := tableShape(t, p, table); got != shapes[table] {
+			t.Errorf("%s columns changed: %s, was %s", table, got, shapes[table])
+		}
+	}
+	var n int
+	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM sync_radio_favourites").Scan(&n); err != nil || n != 0 {
+		t.Errorf("sync_radio_favourites holds %d rows, %v", n, err)
+	}
+	// The previous binary's statements still work.
+	if _, err := p.pool.Exec(ctx, `INSERT INTO sync_subscriptions (user_id, feed_url, title, added_at, removed, updated_at, device_id, seq) VALUES ($1, 'https://b.example/rss', 'B', 1, false, 2000, 'phone', 6)`, id); err != nil {
+		t.Errorf("insert after the migration: %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, `INSERT INTO sync_radio_favourites (user_id, station_id, name, stream_url, languages, hls, position, removed, updated_at, device_id, seq) VALUES ($1, 'curated:rac1', 'RAC1', 'https://r.example/live', '{ca}', false, 0, false, 1, 'd', 7)`, id); err != nil {
+		t.Errorf("favourite refused: %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, "DELETE FROM users WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM sync_radio_favourites").Scan(&n); err != nil || n != 0 {
+		t.Errorf("favourites survived their user: %d, %v", n, err)
 	}
 }

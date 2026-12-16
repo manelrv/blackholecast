@@ -21,7 +21,7 @@ import (
 // any of them is a 400 invalid_request and nothing is applied.
 const (
 	maxSyncBody          = 1 << 20
-	maxSyncItems         = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + smart lists + bookmarks + folders + podcast folders + generated transcripts + (queue ? 1 : 0)
+	maxSyncItems         = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + smart lists + bookmarks + folders + podcast folders + episode sorts + radio favourites + generated transcripts + (queue ? 1 : 0)
 	maxFeedURLBytes      = 2048
 	maxGUIDBytes         = 1024
 	maxEpisodeKeyBytes   = 2500 // feed URL + GUID: the primary key must fit a btree row
@@ -33,6 +33,11 @@ const (
 
 	maxTranscriptLanguageRunes = 16
 	maxTranscriptModelRunes    = 64
+
+	maxFavouriteStationIDRunes = 128
+	maxFavouriteNameRunes      = 200
+	maxFavouriteLanguages      = 10
+	maxFavouriteLanguageRunes  = 32
 )
 
 // ---- request ----
@@ -57,6 +62,7 @@ type syncChanges struct {
 	Folder          []syncFolderIn          `json:"folder"`
 	PodcastFolder   []syncPodcastFolderIn   `json:"podcast_folder"`
 	EpisodeSort     []syncEpisodeSortIn     `json:"episode_sort"`
+	RadioFavourite  []syncRadioFavouriteIn  `json:"radio_favourite"`
 
 	GeneratedTranscript []syncGeneratedTranscriptIn `json:"generated_transcript"`
 }
@@ -234,6 +240,23 @@ type syncEpisodeSortIn struct {
 	DeviceID  *string `json:"device_id"`
 }
 
+// syncRadioFavouriteIn is a favourite radio station with a snapshot of it (live
+// radio, D52), or its tombstone. The key is station_id; favicon and
+// country_code may be null or omitted (unknown).
+type syncRadioFavouriteIn struct {
+	StationID   *string  `json:"station_id"`
+	Name        *string  `json:"name"`
+	StreamURL   *string  `json:"stream_url"`
+	Favicon     *string  `json:"favicon"`
+	CountryCode *string  `json:"country_code"`
+	Languages   []string `json:"languages"`
+	HLS         *bool    `json:"hls"`
+	Position    *int64   `json:"position"`
+	Removed     *bool    `json:"removed"`
+	UpdatedAt   *int64   `json:"updated_at"`
+	DeviceID    *string  `json:"device_id"`
+}
+
 // optionalNumber is a JSON value that may be an explicit null: Present tells
 // the key was there, Raw is its text ("null" for null).
 type optionalNumber struct {
@@ -257,7 +280,7 @@ type syncResponse struct {
 	// Capabilities lists what this server stores beyond the original kinds, so
 	// an app can tell it from an older server (which omits the key) before it
 	// relies on it: episode_sort is the podcast_settings order and the
-	// default_episode_sort setting.
+	// default_episode_sort setting, radio_favourite the favourite stations.
 	Capabilities []string        `json:"capabilities"`
 	Changes      syncChangesJSON `json:"changes"`
 }
@@ -280,6 +303,8 @@ type syncChangesJSON struct {
 	GeneratedTranscript []syncGeneratedTranscriptOut `json:"generated_transcript"`
 	// EpisodeSort comes last, after the kinds of the first versions.
 	EpisodeSort []syncEpisodeSortOut `json:"episode_sort"`
+	// RadioFavourite comes after it, for the same reason.
+	RadioFavourite []syncRadioFavouriteOut `json:"radio_favourite"`
 }
 
 type syncSubscriptionOut struct {
@@ -428,6 +453,20 @@ type syncEpisodeSortOut struct {
 	DeviceID  string  `json:"device_id"`
 }
 
+type syncRadioFavouriteOut struct {
+	StationID   string   `json:"station_id"`
+	Name        string   `json:"name"`
+	StreamURL   string   `json:"stream_url"`
+	Favicon     *string  `json:"favicon"`
+	CountryCode *string  `json:"country_code"`
+	Languages   []string `json:"languages"`
+	HLS         bool     `json:"hls"`
+	Position    int64    `json:"position"`
+	Removed     bool     `json:"removed"`
+	UpdatedAt   int64    `json:"updated_at"`
+	DeviceID    string   `json:"device_id"`
+}
+
 // ---- handler ----
 
 func (a *accounts) sync(w http.ResponseWriter, r *http.Request, s store.Session) {
@@ -490,10 +529,10 @@ func parseCursor(s string) (int64, bool) {
 func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger) syncResponse {
 	out := syncResponse{
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
-		Capabilities: []string{"episode_sort"},
+		Capabilities: []string{"episode_sort", "radio_favourite"},
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
-			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{}, Folder: []syncFolderOut{}, PodcastFolder: []syncPodcastFolderOut{}, EpisodeSort: []syncEpisodeSortOut{}, GeneratedTranscript: []syncGeneratedTranscriptOut{},
+			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{}, Folder: []syncFolderOut{}, PodcastFolder: []syncPodcastFolderOut{}, EpisodeSort: []syncEpisodeSortOut{}, RadioFavourite: []syncRadioFavouriteOut{}, GeneratedTranscript: []syncGeneratedTranscriptOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -560,6 +599,11 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			x := c.EpisodeSort
 			out.Changes.EpisodeSort = append(out.Changes.EpisodeSort, syncEpisodeSortOut{
 				FeedURL: x.FeedURL, Sort: x.Sort, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.RadioFavourite != nil:
+			x := c.RadioFavourite
+			out.Changes.RadioFavourite = append(out.Changes.RadioFavourite, syncRadioFavouriteOut{
+				StationID: x.StationID, Name: x.Name, StreamURL: x.StreamURL, Favicon: x.Favicon, CountryCode: x.CountryCode, Languages: x.Languages,
+				HLS: x.HLS, Position: x.Position, Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.GeneratedTranscript != nil:
 			x := c.GeneratedTranscript
 			out.Changes.GeneratedTranscript = append(out.Changes.GeneratedTranscript, syncGeneratedTranscriptOut{
@@ -578,7 +622,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList) + len(c.Bookmark) + len(c.Folder) + len(c.PodcastFolder) + len(c.EpisodeSort) + len(c.GeneratedTranscript)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList) + len(c.Bookmark) + len(c.Folder) + len(c.PodcastFolder) + len(c.EpisodeSort) + len(c.RadioFavourite) + len(c.GeneratedTranscript)
 	if c.Queue != nil {
 		total++
 	}
@@ -939,6 +983,49 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 			FeedURL: *e.FeedURL, Sort: e.Sort,
 			SyncStamp: store.SyncStamp{UpdatedAt: *e.UpdatedAt, DeviceID: *e.DeviceID}})
 	}
+	for i, f := range c.RadioFavourite {
+		at := fmt.Sprintf("changes.radio_favourite[%d]", i)
+		if f.StationID == nil || f.Name == nil || f.StreamURL == nil || f.Languages == nil || f.HLS == nil || f.Position == nil ||
+			f.Removed == nil || f.UpdatedAt == nil || f.DeviceID == nil {
+			return out, at + " needs station_id, name, stream_url, languages, hls, position, removed, updated_at and device_id"
+		}
+		if !validRadioText(*f.StationID, maxFavouriteStationIDRunes) {
+			return out, at + ".station_id must be 1 to 128 characters without control characters"
+		}
+		if !validRadioText(*f.Name, maxFavouriteNameRunes) {
+			return out, at + ".name must be 1 to 200 characters without control characters"
+		}
+		if !validFeedURL(*f.StreamURL) {
+			return out, at + ".stream_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if f.Favicon != nil && !validFeedURL(*f.Favicon) {
+			return out, at + ".favicon must be null or an http or https URL without credentials of at most 2048 bytes"
+		}
+		if f.CountryCode != nil && !validCountryCode(*f.CountryCode) {
+			return out, at + ".country_code must be null or two upper-case letters"
+		}
+		if len(f.Languages) > maxFavouriteLanguages {
+			return out, fmt.Sprintf("%s.languages must have at most %d entries", at, maxFavouriteLanguages)
+		}
+		for _, l := range f.Languages {
+			if !validRadioText(l, maxFavouriteLanguageRunes) {
+				return out, at + ".languages entries must be 1 to 32 characters without control characters"
+			}
+		}
+		if *f.Position < 0 || *f.Position > maxStatCounter {
+			return out, at + ".position must be an integer from 0 to 9007199254740991"
+		}
+		if *f.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		if !validDeviceID(*f.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.RadioFavourite = append(out.RadioFavourite, store.SyncRadioFavourite{
+			StationID: *f.StationID, Name: *f.Name, StreamURL: *f.StreamURL, Favicon: f.Favicon, CountryCode: f.CountryCode,
+			Languages: f.Languages, HLS: *f.HLS, Position: *f.Position, Removed: *f.Removed,
+			SyncStamp: store.SyncStamp{UpdatedAt: *f.UpdatedAt, DeviceID: *f.DeviceID}})
+	}
 	for i, g := range c.GeneratedTranscript {
 		at := fmt.Sprintf("changes.generated_transcript[%d]", i)
 		if g.ID == nil || g.FeedURL == nil || g.GUID == nil || g.Language == nil || g.Model == nil || g.Size == nil || g.SHA256 == nil ||
@@ -1113,6 +1200,15 @@ func validAutoTranscribe(s string) bool { return s == "always" || s == "never" }
 // podcast that follows the default has none (null), never "".
 func validEpisodeSort(s string) bool {
 	return s == "newest" || s == "oldest" || s == "longest" || s == "shortest"
+}
+
+// validRadioText is 1 to max characters of valid UTF-8 without control
+// characters (a station id, name or language).
+func validRadioText(s string, max int) bool { return s != "" && validShortText(s, max) }
+
+// validCountryCode is an ISO 3166-1 alpha-2 code in upper case.
+func validCountryCode(s string) bool {
+	return len(s) == 2 && s[0] >= 'A' && s[0] <= 'Z' && s[1] >= 'A' && s[1] <= 'Z'
 }
 
 // validPlatform is a platform a device can report; an unknown one is null.

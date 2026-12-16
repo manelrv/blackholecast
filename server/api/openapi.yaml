@@ -1394,6 +1394,30 @@ paths:
         keys of `changes` they do not know.
 
 
+        Radio favourites (`radio_favourite`, live radio D52, S4.2): the
+        user's favourite radio stations, one item per `station_id`, merged as a
+        whole item like the other kinds (last write wins by `updated_at`, then
+        `device_id`). The item keeps a snapshot of the station, so a favourite
+        survives the station leaving radio-browser (`/v1/radio/stations/{id}`
+        answers `404` for it): `station_id` is the `id` of a `RadioStation` (a
+        radio-browser `stationuuid` or a `curated:<slug>` id; 1 to 128
+        characters, not checked against the catalogue), `name` 1 to 200
+        characters, `stream_url` an `http` or `https` URL without credentials
+        of at most 2048 bytes, `favicon` `null` (or omitted) or such a URL,
+        `country_code` `null` (or omitted) or two upper-case letters,
+        `languages` at most 10 entries of 1 to 32 characters (may be empty),
+        `hls` whether the stream is an HLS playlist, `position` the place in the
+        user's list (an integer from 0 to 9007199254740991, 0 first; the client
+        renumbers, the server only stores it). Text has no control characters.
+        Removing a favourite is a tombstone (`removed: true`, the full item,
+        kept so the change reaches other devices); the server never deletes
+        these items except with the account. Radio favourite items are applied
+        after episode sort items. A client sends `radio_favourite` items only
+        after an answer of this server that lists `radio_favourite` in
+        `capabilities`; an older server ignores the key (and answers `200`), so
+        a client that sent them anyway would count them as stored.
+
+
         Generated transcripts (`generated_transcript`, S6-S11, D35): the
         metadata of a transcript a device made from an episode's audio, one
         item per `id`, merged as a whole item like the other kinds (last write
@@ -1430,7 +1454,7 @@ paths:
         field means "none". Only `cursor`, `queue`, `played_at`,
         `published_at` and `speed` of podcast settings may be an explicit
         `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
-        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder`, `episode_sort` or `generated_transcript`, is `400 invalid_request`.
+        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder`, `episode_sort`, `radio_favourite` or `generated_transcript`, is `400 invalid_request`.
       tags: [sync]
       security:
         - AppToken: []
@@ -1560,6 +1584,18 @@ paths:
                     sort: longest
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
+                radio_favourite:
+                  - station_id: curated:rac1
+                    name: RAC1
+                    stream_url: https://rac1.example/live.mp3
+                    favicon: null
+                    country_code: ES
+                    languages: [ca]
+                    hls: false
+                    position: 0
+                    removed: false
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
       responses:
         "200":
           description: The page of changes after the request cursor.
@@ -1577,7 +1613,7 @@ paths:
                 cursor: "44"
                 server_time: 1763640101234
                 more: false
-                capabilities: [episode_sort]
+                capabilities: [episode_sort, radio_favourite]
                 changes:
                   subscriptions:
                     - feed_url: https://feeds.example.com/batman-university
@@ -2424,7 +2460,10 @@ components:
             stored (an older server ignores the kind and answers
             `400 invalid_request` to the setting). The
             key is omitted by a server that predates it; a client sends
-            `default_episode_sort` only after seeing the capability. Unknown
+            `default_episode_sort` only after seeing the capability.
+            `radio_favourite`: the `radio_favourite` kind is stored (an older
+            server ignores the kind and answers `200`); a client sends
+            `radio_favourite` items only after seeing the capability. Unknown
             strings are ignored.
     SyncChanges:
       type: object
@@ -2483,6 +2522,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncEpisodeSort"
+        radio_favourite:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncRadioFavourite"
         generated_transcript:
           type: array
           items:
@@ -2490,7 +2533,7 @@ components:
     SyncChangesResult:
       type: object
       additionalProperties: true
-      description: The items of a response. All fourteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder`, `episode_sort` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+      description: The items of a response. All fifteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder`, `episode_sort`, `radio_favourite` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
       required: [subscriptions, episode_states, queue, settings]
       properties:
         subscriptions:
@@ -2554,6 +2597,11 @@ components:
           description: Omitted means none (the server always sends it, after the other kinds).
           items:
             $ref: "#/components/schemas/SyncEpisodeSort"
+        radio_favourite:
+          type: array
+          description: Omitted means none (the server always sends it, after `episode_sort`).
+          items:
+            $ref: "#/components/schemas/SyncRadioFavourite"
         generated_transcript:
           type: array
           description: Omitted means none (the server always sends it).
@@ -3034,6 +3082,66 @@ components:
             `null` means the podcast follows the `default_episode_sort` setting
             (a serial podcast then keeps oldest first); an omitted key is
             `null`, the server always sends the key.
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncRadioFavourite:
+      type: object
+      additionalProperties: true
+      required: [station_id, name, stream_url, languages, hls, position, removed, updated_at, device_id]
+      description: >
+        A favourite radio station (live radio, D52) with a snapshot of the
+        station, one item per `station_id`. Merged whole by (`updated_at`,
+        `device_id`); `removed` is the tombstone.
+      properties:
+        station_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: >
+            The `id` of a `RadioStation`: a radio-browser `stationuuid` or a
+            `curated:<slug>` id. Not checked against the catalogue.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        stream_url:
+          type: string
+          maxLength: 2048
+          description: Stream URL, http or https, without credentials (userinfo).
+        favicon:
+          type: [string, "null"]
+          maxLength: 2048
+          description: Logo URL (http or https, without credentials) or `null`; an omitted key is `null`, the server always sends it.
+        country_code:
+          type: [string, "null"]
+          pattern: "^[A-Z]{2}$"
+          description: ISO 3166-1 alpha-2, upper case, or `null`; an omitted key is `null`, the server always sends it.
+        languages:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 32
+          description: Language codes or names of the station; may be empty.
+        hls:
+          type: boolean
+          description: The stream is an HLS playlist.
+        position:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Place in the user's list of favourites, 0 first.
+        removed:
+          type: boolean
+          description: "`true` is the tombstone of a removed favourite."
         updated_at:
           type: integer
           format: int64

@@ -91,6 +91,7 @@ func (c *syncChanges) UnmarshalJSON(b []byte) error {
 		jsonField{"episode_archive", &c.EpisodeArchive, false},
 		jsonField{"smart_list", &c.SmartList, false}, jsonField{"bookmark", &c.Bookmark, false},
 		jsonField{"folder", &c.Folder, false}, jsonField{"podcast_folder", &c.PodcastFolder, false}, jsonField{"episode_sort", &c.EpisodeSort, false},
+		jsonField{"radio_favourite", &c.RadioFavourite, false},
 		jsonField{"generated_transcript", &c.GeneratedTranscript, false})
 }
 
@@ -184,6 +185,14 @@ func (e *syncEpisodeSortIn) UnmarshalJSON(d []byte) error {
 	return decodeObject(d,
 		jsonField{"feed_url", &e.FeedURL, true}, jsonField{"sort", &e.Sort, true},
 		jsonField{"updated_at", &e.UpdatedAt, true}, jsonField{"device_id", &e.DeviceID, true})
+}
+
+func (f *syncRadioFavouriteIn) UnmarshalJSON(d []byte) error {
+	return decodeObject(d,
+		jsonField{"station_id", &f.StationID, true}, jsonField{"name", &f.Name, true}, jsonField{"stream_url", &f.StreamURL, true},
+		jsonField{"favicon", &f.Favicon, true}, jsonField{"country_code", &f.CountryCode, true}, jsonField{"languages", &f.Languages, false},
+		jsonField{"hls", &f.HLS, true}, jsonField{"position", &f.Position, true}, jsonField{"removed", &f.Removed, true},
+		jsonField{"updated_at", &f.UpdatedAt, true}, jsonField{"device_id", &f.DeviceID, true})
 }
 
 func (g *syncGeneratedTranscriptIn) UnmarshalJSON(d []byte) error {

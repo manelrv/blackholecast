@@ -111,7 +111,7 @@ func TestDefaultEpisodeSortSetting(t *testing.T) {
 func TestSyncResponseAdvertisesEpisodeSort(t *testing.T) {
 	e := newEnv(t)
 	tok := e.signIn("a@example.com", "d").AccessToken
-	if body := e.syncCall(tok, req(nil, nil)).Body.String(); !strings.Contains(body, `"capabilities":["episode_sort"]`) {
+	if body := e.syncCall(tok, req(nil, nil)).Body.String(); !strings.Contains(body, `"capabilities":["episode_sort","radio_favourite"]`) {
 		t.Errorf("no capability in %s", body)
 	}
 }
