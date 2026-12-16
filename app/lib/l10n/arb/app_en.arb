@@ -100,9 +100,9 @@
   "@searchLoading": {
     "description": "Screen reader label of the loading placeholder rows."
   },
-  "searchGroupPodcasts": "Your podcasts",
+  "searchGroupPodcasts": "Following",
   "@searchGroupPodcasts": {
-    "description": "Heading of the search results group with the podcasts the user follows."
+    "description": "Heading of the search results group with the podcasts the user follows, first of the two podcast groups."
   },
   "searchGroupEpisodes": "Episodes",
   "@searchGroupEpisodes": {
@@ -148,9 +148,9 @@
     "description": "Title of the search action that opens a library folder; name is the folder's name.",
     "placeholders": {"name": {"type": "String"}}
   },
-  "searchGroupDiscover": "Discover",
+  "searchGroupDiscover": "Discover new",
   "@searchGroupDiscover": {
-    "description": "Heading of the search results group with podcasts from the directory."
+    "description": "Heading of the search results group with podcasts from the directory the user does not follow yet, after the followed ones."
   },
   "searchSeeAll": "{count, plural, one{See {count} result} other{See all {count}}}",
   "@searchSeeAll": {
@@ -169,17 +169,13 @@
   "@searchFilterAll": {
     "description": "Quick filter of the search: every group."
   },
-  "searchFilterPodcasts": "My podcasts",
+  "searchFilterPodcasts": "Podcasts",
   "@searchFilterPodcasts": {
-    "description": "Quick filter of the search: the podcasts the user follows (and their bookmarks)."
+    "description": "Quick filter of the search: podcasts, the ones the user follows first and then the directory (S4.1.2)."
   },
   "searchFilterEpisodes": "Episodes",
   "@searchFilterEpisodes": {
     "description": "Quick filter of the search: episodes of the followed podcasts."
-  },
-  "searchFilterDiscover": "Discover",
-  "@searchFilterDiscover": {
-    "description": "Quick filter of the search: the podcast directory."
   },
   "searchFiltersLabel": "Filter results",
   "@searchFiltersLabel": {

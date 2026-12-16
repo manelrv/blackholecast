@@ -252,8 +252,10 @@ void main() {
     await pump(tester);
     await typeInBar(tester, 'sett');
     expect(actionsGroup, findsOneWidget);
-    for (final filter in ['podcasts', 'episodes', 'discover']) {
-      await tester.tap(find.byKey(ValueKey('search-filter-$filter')));
+    for (final filter in ['podcasts', 'episodes', 'radio']) {
+      final chip = find.byKey(ValueKey('search-filter-$filter'));
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
       await tester.pumpAndSettle();
       expect(actionsGroup, findsNothing, reason: filter);
     }
@@ -261,6 +263,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(actionsGroup, findsOneWidget);
     expect(SearchFilter.all.showsActions, isTrue);
-    expect(SearchFilter.discover.showsActions, isFalse);
+    expect(SearchFilter.radio.showsActions, isFalse);
   });
 }

@@ -19,10 +19,10 @@ import 'search_rows.dart';
 enum SearchGroup {
   actions,
   podcasts,
+  discover,
+  bookmarks,
   episodes,
   transcripts,
-  bookmarks,
-  discover,
   radio,
 }
 
@@ -52,7 +52,10 @@ const searchScreenGroupLimit = 5;
 /// are the last group; their loading and failure are the screen's, so the group
 /// only shows stations.
 ///
-/// Discover also shows its own status under the local groups: a small
+/// Under [SearchFilter.all] and [SearchFilter.podcasts] the podcast results
+/// are two adjacent groups, Following (yours) then Discover new (the
+/// directory), followed by the bookmarks, episodes and transcripts. The
+/// directory also shows its own status after the local groups: a small
 /// loading line while the directory answers, the failure line when it did
 /// not ([directoryMessage], with Retry through [onRetry]).
 class SearchGroupsView extends StatelessWidget {
@@ -234,6 +237,34 @@ class SearchGroupsView extends StatelessWidget {
               onTap: () => onPodcast(p),
             ),
           ),
+        if (filter.showsDiscover)
+          ..._group<SearchResult>(
+            context,
+            SearchGroup.discover,
+            l10n.searchGroupDiscover,
+            _deduped(results.discover),
+            discoverRow,
+          ),
+        if (discover) ...[
+          if (results.discover.items.isEmpty)
+            GroupLabel(
+              l10n.searchGroupDiscover,
+              key: const ValueKey('search-group-discover'),
+            ),
+          _discoverStatus(context, l10n),
+        ],
+        if (filter.showsBookmarks)
+          ..._group<BookmarkHit>(
+            context,
+            SearchGroup.bookmarks,
+            l10n.searchGroupBookmarks,
+            results.bookmarks,
+            (h) => BookmarkHitRow(
+              key: ValueKey('search-bookmark-${h.bookmark.id}'),
+              hit: h,
+              onTap: bookmarkPlayable(h.bookmark) ? () => onBookmark(h) : null,
+            ),
+          ),
         if (filter.showsEpisodes)
           ..._group<EpisodeHit>(
             context,
@@ -263,42 +294,15 @@ class SearchGroupsView extends StatelessWidget {
               onTap: () => onTranscript(h),
             ),
           ),
-        if (filter.showsBookmarks)
-          ..._group<BookmarkHit>(
-            context,
-            SearchGroup.bookmarks,
-            l10n.searchGroupBookmarks,
-            results.bookmarks,
-            (h) => BookmarkHitRow(
-              key: ValueKey('search-bookmark-${h.bookmark.id}'),
-              hit: h,
-              onTap: bookmarkPlayable(h.bookmark) ? () => onBookmark(h) : null,
-            ),
-          ),
-        if (filter.showsDiscover)
-          ..._group<SearchResult>(
-            context,
-            SearchGroup.discover,
-            l10n.searchGroupDiscover,
-            _deduped(results.discover),
-            discoverRow,
-          ),
         if (filter.showsRadio)
           ..._group<RadioStation>(
             context,
             SearchGroup.radio,
             l10n.searchGroupRadio,
             SearchHits(radio, radio.length),
-            (s) => StationRow(key: ValueKey('search-station-${s.id}'), station: s),
+            (s) =>
+                StationRow(key: ValueKey('search-station-${s.id}'), station: s),
           ),
-        if (discover) ...[
-          if (results.discover.items.isEmpty)
-            GroupLabel(
-              l10n.searchGroupDiscover,
-              key: const ValueKey('search-group-discover'),
-            ),
-          _discoverStatus(context, l10n),
-        ],
       ],
     );
   }

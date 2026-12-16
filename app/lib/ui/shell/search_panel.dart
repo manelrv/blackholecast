@@ -111,15 +111,15 @@ List<PanelItem> panelItems(
       for (final a in actions.take(maxSearchActions)) PanelAction(a),
     if (filter.showsPodcasts)
       for (final p in results.podcasts.items.take(limit)) PanelPodcast(p),
+    if (filter.showsDiscover)
+      for (final d in dedupeByFeed(results.discover.items).take(limit))
+        PanelDiscover(d),
+    if (filter.showsBookmarks)
+      for (final b in results.bookmarks.items.take(limit)) PanelBookmark(b),
     if (filter.showsEpisodes)
       for (final e in results.episodes.items.take(limit)) PanelEpisode(e),
     if (filter.showsTranscripts)
       for (final t in results.transcripts.items.take(limit)) PanelTranscript(t),
-    if (filter.showsBookmarks)
-      for (final b in results.bookmarks.items.take(limit)) PanelBookmark(b),
-    if (filter.showsDiscover)
-      for (final d in dedupeByFeed(results.discover.items).take(limit))
-        PanelDiscover(d),
     const PanelSeeAll(),
   ];
 }
@@ -195,8 +195,73 @@ class SearchPanel extends ConsumerWidget {
     SearchGroup? current;
     Widget? seeAll;
 
+    // The directory's own line (loading, failed): the Discover new slot,
+    // right after the podcasts.
+    final discoverPending =
+        r != null &&
+        r.link == null &&
+        filter.showsDiscover &&
+        r.discover.items.isEmpty &&
+        (r.directory == DirectoryStatus.loading ||
+            r.directory == DirectoryStatus.failed);
+    final discoverStatus = <Widget>[
+      if (discoverPending) ...[
+        GroupLabel(
+          l10n.searchGroupDiscover,
+          key: const ValueKey('panel-group-discover'),
+          padding: const EdgeInsets.fromLTRB(
+            BhcSpacing.md,
+            BhcSpacing.md,
+            BhcSpacing.md,
+            BhcSpacing.xs,
+          ),
+        ),
+        if (r.directory == DirectoryStatus.failed)
+          Row(
+            children: [
+              Expanded(
+                child: _status(
+                  context,
+                  searchDirectoryMessage(
+                    l10n,
+                    r.directoryError,
+                    offline: offline,
+                  ),
+                  key: const ValueKey('panel-discover-error'),
+                ),
+              ),
+              if (r.directoryError != SearchErrorKind.invalidQuery)
+                TextButton(
+                  key: const ValueKey('panel-discover-retry'),
+                  onPressed: onRetry,
+                  child: Text(l10n.searchRetry),
+                ),
+            ],
+          )
+        else
+          _status(
+            context,
+            l10n.searchDirectoryLoading,
+            key: const ValueKey('panel-discover-loading'),
+            lead: const SizedBox.square(
+              dimension: 12,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+      ],
+    ];
+    var statusShown = false;
+
     for (final (i, item) in items.indexed) {
       final group = _groupOf(item);
+      if (!statusShown &&
+          (group == SearchGroup.bookmarks ||
+              group == SearchGroup.episodes ||
+              group == SearchGroup.transcripts ||
+              item is PanelSeeAll)) {
+        statusShown = true;
+        rows.addAll(discoverStatus);
+      }
       if (group != null && group != current) {
         current = group;
         rows.add(
@@ -285,14 +350,6 @@ class SearchPanel extends ConsumerWidget {
         rows.add(row);
       }
     }
-    // The directory's own line (loading, failed), before the last row.
-    final discoverPending =
-        r != null &&
-        r.link == null &&
-        filter.showsDiscover &&
-        r.discover.items.isEmpty &&
-        (r.directory == DirectoryStatus.loading ||
-            r.directory == DirectoryStatus.failed);
     final tail = <Widget>[
       if (stations.isNotEmpty) ...[
         GroupLabel(
@@ -328,51 +385,6 @@ class SearchPanel extends ConsumerWidget {
             ),
           ],
         ),
-      if (discoverPending) ...[
-        if (current != SearchGroup.discover)
-          GroupLabel(
-            l10n.searchGroupDiscover,
-            key: const ValueKey('panel-group-discover'),
-            padding: const EdgeInsets.fromLTRB(
-              BhcSpacing.md,
-              BhcSpacing.md,
-              BhcSpacing.md,
-              BhcSpacing.xs,
-            ),
-          ),
-        if (r.directory == DirectoryStatus.failed)
-          Row(
-            children: [
-              Expanded(
-                child: _status(
-                  context,
-                  searchDirectoryMessage(
-                    l10n,
-                    r.directoryError,
-                    offline: offline,
-                  ),
-                  key: const ValueKey('panel-discover-error'),
-                ),
-              ),
-              if (r.directoryError != SearchErrorKind.invalidQuery)
-                TextButton(
-                  key: const ValueKey('panel-discover-retry'),
-                  onPressed: onRetry,
-                  child: Text(l10n.searchRetry),
-                ),
-            ],
-          )
-        else
-          _status(
-            context,
-            l10n.searchDirectoryLoading,
-            key: const ValueKey('panel-discover-loading'),
-            lead: const SizedBox.square(
-              dimension: 12,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          ),
-      ],
     ];
     final hasHits = items.any((i) => i is! PanelSeeAll);
     if (r != null &&

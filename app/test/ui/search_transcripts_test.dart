@@ -79,8 +79,8 @@ Future<void> typeAndSearch(WidgetTester tester, String text) async {
 }
 
 void main() {
-  testWidgets('the group shows after Episodes and before Discover, with the '
-      'line and its time', (tester) async {
+  testWidgets('the group shows after Episodes (Discover and bookmarks come '
+      'before), with the line and its time', (tester) async {
     await open(tester, serviceOf());
     await typeAndSearch(tester, 'volcan');
 
@@ -88,7 +88,7 @@ void main() {
     expect(find.text(l10n.searchGroupTranscripts), findsWidgets);
     double top(String g) => tester.getTopLeft(groupLabel(g)).dy;
     expect(top('episodes'), lessThan(top('transcripts')));
-    expect(top('transcripts'), lessThan(top('discover')));
+    expect(top('discover'), lessThan(top('episodes')));
     expect(find.text('…hablamos del volcán en la línea 1…'), findsOneWidget);
     expect(find.textContaining('Alpha · At 12:34'), findsNWidgets(2));
     expect(
@@ -226,7 +226,7 @@ void main() {
   });
 
   group('filters', () {
-    testWidgets('Episodes shows the group in full; My podcasts and Discover '
+    testWidgets('Episodes shows the group in full; Podcasts and Radio '
         'hide it; See all expands it under All', (tester) async {
       final service = serviceOf(hits: [for (var i = 1; i <= 7; i++) hitOf(i)]);
       await open(tester, service);
@@ -242,7 +242,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('search-filter-podcasts')));
       await tester.pumpAndSettle();
       expect(groupLabel('transcripts'), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('search-filter-discover')));
+      final radio = find.byKey(const ValueKey('search-filter-radio'));
+      await tester.ensureVisible(radio);
+      await tester.tap(radio);
       await tester.pumpAndSettle();
       expect(groupLabel('transcripts'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('search-filter-episodes')));

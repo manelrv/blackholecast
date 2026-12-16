@@ -100,6 +100,27 @@ void main() {
       );
     });
 
+    testWidgets('All shows Following, Discover new and Radio; Podcasts '
+        'shows the first two and no radio (S4.1.2)', (tester) async {
+      final api = radioWith();
+      await _open(
+        tester,
+        api: api,
+        service: FakeSearchService(
+          directory: FakeSearchRepository([resultOf('Zeta')]),
+          podcasts: [alpha],
+        ),
+      );
+      Finder group(String g) => find.byKey(ValueKey('search-group-$g'));
+      expect(group('podcasts'), findsOneWidget);
+      expect(group('discover'), findsOneWidget);
+      expect(group('radio'), findsOneWidget);
+      await chooseFilter(tester, 'podcasts');
+      expect(group('podcasts'), findsOneWidget);
+      expect(group('discover'), findsOneWidget);
+      expect(group('radio'), findsNothing);
+    });
+
     testWidgets('a tap plays the station and the heart makes it a favourite', (
       tester,
     ) async {
