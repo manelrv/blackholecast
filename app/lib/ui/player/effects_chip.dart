@@ -33,7 +33,10 @@ class EffectsChip extends ConsumerWidget {
     final state = ref.watch(playbackStructureProvider);
     final episode = state.episode;
     final feed = state.podcast?.feedUrl;
-    if (episode == null || feed == null) return const SizedBox.shrink();
+    // Effects are for episodes: a station has none to choose.
+    if (episode == null || feed == null || state.live) {
+      return const SizedBox.shrink();
+    }
     final chosen = ref.watch(episodeEffectsProvider);
     final sponsors =
         ref.watch(podcastPlaybackSettingsProvider(feed)).value?.skipsSponsors ??

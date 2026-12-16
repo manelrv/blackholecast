@@ -51,7 +51,7 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
   /// (S9).
   Widget _menu(PlaybackState state, Widget cover) {
     final podcast = state.podcast;
-    return podcast == null
+    return podcast == null || state.live
         ? cover
         : EpisodeMenuRegion(
             podcast: podcast,
@@ -100,7 +100,7 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
     if (episode == null) return const SizedBox.shrink();
     final queue = _local ?? ref.watch(queueProvider).value ?? const [];
     final player = ref.read(episodePlayerProvider);
-    final bookmarks = state.podcast == null
+    final bookmarks = state.podcast == null || state.live
         ? const <Bookmark>[]
         : ref
                   .watch(
@@ -211,7 +211,21 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        if (state.podcast != null)
+                        if (state.live && state.liveTitle != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              state.liveTitle!,
+                              key: const ValueKey('now-playing-live-title'),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          )
+                        else if (state.podcast != null && !state.live)
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
                             child: Consumer(

@@ -53,10 +53,12 @@ class SleepTimerSheet extends ConsumerWidget {
                 onTap: () =>
                     choose(() => timer.start(Duration(minutes: minutes))),
               ),
-            ListTile(
-              title: Text(l10n.sleepTimerEndOfEpisode),
-              onTap: () => choose(timer.startAtEndOfEpisode),
-            ),
+            // A station never ends.
+            if (!(ref.watch(playbackStructureProvider).live))
+              ListTile(
+                title: Text(l10n.sleepTimerEndOfEpisode),
+                onTap: () => choose(timer.startAtEndOfEpisode),
+              ),
           ],
         ),
       ),

@@ -16,6 +16,7 @@ import '../theme/bhc_effects.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/hairline_rule.dart';
+import 'live_badge.dart';
 import 'player_screen.dart';
 import 'playback_error_text.dart';
 
@@ -27,7 +28,8 @@ class MiniPlayer extends ConsumerWidget {
   /// A long press or a right-click on the bar opens the episode actions (S9).
   Widget _menu(PlaybackState state, Widget bar) {
     final podcast = state.podcast;
-    return podcast == null
+    // A station has no episode actions.
+    return podcast == null || state.live
         ? bar
         : EpisodeMenuRegion(
             podcast: podcast,
@@ -52,7 +54,11 @@ class MiniPlayer extends ConsumerWidget {
       imageUrl: episode.imageUrl ?? state.podcast?.imageUrl,
       subtitle: notice != null
           ? playbackErrorText(l10n, notice)
+          : state.live
+          ? state.liveTitle ?? ''
           : state.podcast?.title ?? '',
+      // "Live" and the stream's own title instead of the podcast name.
+      liveSubtitle: state.live && notice == null,
       semanticsLabel: l10n.playerOpen,
       onTap: () => Navigator.of(context)
           .push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen())),
@@ -64,7 +70,9 @@ class MiniPlayer extends ConsumerWidget {
               style: theme.textTheme.labelLarge?.copyWith(color: colors.muted),
             ),
       playButton: PlayPauseButton(state: state, player: player),
-      progress: _MiniProgress(duration: state.duration),
+      progress: state.live
+          ? const SizedBox(height: 2)
+          : _MiniProgress(duration: state.duration),
     );
   }
 }
@@ -128,6 +136,7 @@ class _MiniBar extends StatelessWidget {
     required this.playButton,
     required this.progress,
     this.speed,
+    this.liveSubtitle = false,
   });
 
   final String podcastTitle;
@@ -140,6 +149,9 @@ class _MiniBar extends StatelessWidget {
   final Widget? speed;
   final Widget playButton;
   final Widget progress;
+
+  /// A station plays: the line under the title starts with the live badge.
+  final bool liveSubtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -191,12 +203,30 @@ class _MiniBar extends StatelessWidget {
                                   height: 20 / 15,
                                 ),
                               ),
-                              Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall,
-                              ),
+                              if (liveSubtitle)
+                                Row(
+                                  children: [
+                                    const LiveBadge(compact: true),
+                                    if (subtitle.isNotEmpty) ...[
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          subtitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                )
+                              else
+                                Text(
+                                  subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall,
+                                ),
                             ],
                           ),
                         ),
