@@ -1215,7 +1215,13 @@ paths:
         60), `skip_forward_seconds` (10, 15, 30, 45, 60 or 90),
         `autoplay_queue` (boolean), `continue_with_podcast` (boolean),
         `headset_buttons` (`skip` or `episode`), `default_episode_sort` (`newest`,
-        `oldest`, `longest` or `shortest`); any other key is refused. Setting numbers are checked by their exact
+        `oldest`, `longest` or `shortest`), `last_station` (`null`, or the
+        station that played last: `id` 1 to 128 characters, `name` 1 to 200,
+        `stream_url` and `favicon` http or https URLs without credentials of at
+        most 2048 bytes, `favicon` and `country_code` (two upper-case letters)
+        null or omitted when unknown, `languages` at most 10 entries of 1 to 32
+        characters, `hls` boolean, `played_at` integer from 0 to 2^53-1); any
+        other key is refused. Setting numbers are checked by their exact
         decimal value (at most 32 characters of text): `15.0000000000000001`
         is not 15 and `0.49999999999999999` is below 0.5.
 
@@ -1613,7 +1619,7 @@ paths:
                 cursor: "44"
                 server_time: 1763640101234
                 more: false
-                capabilities: [episode_sort, radio_favourite]
+                capabilities: [episode_sort, radio_favourite, last_station]
                 changes:
                   subscriptions:
                     - feed_url: https://feeds.example.com/batman-university
@@ -2463,8 +2469,11 @@ components:
             `default_episode_sort` only after seeing the capability.
             `radio_favourite`: the `radio_favourite` kind is stored (an older
             server ignores the kind and answers `200`); a client sends
-            `radio_favourite` items only after seeing the capability. Unknown
-            strings are ignored.
+            `radio_favourite` items only after seeing the capability.
+            `last_station`: the `last_station` setting is stored (an older
+            server answers `400 invalid_request` to the key and so to the whole
+            request); a client sends `last_station` only after seeing the
+            capability. Unknown strings are ignored.
     SyncChanges:
       type: object
       additionalProperties: true
@@ -2705,8 +2714,9 @@ components:
           description: >
             One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`,
             `autoplay_queue`, `continue_with_podcast`, `headset_buttons`,
-            `default_episode_sort` (requests
-            with any other key are refused). A plain string so that a client built before a new key
+            `default_episode_sort`, `last_station` (requests
+            with any other key are refused; `last_station` only to a server
+            that lists the `last_station` capability). A plain string so that a client built before a new key
             existed still decodes the response; it ignores keys it does not know.
         value:
           description: >
@@ -2715,7 +2725,13 @@ components:
             `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90);
             `autoplay_queue` a boolean; `continue_with_podcast` a boolean;
             `headset_buttons` the string `skip` or `episode`;
-            `default_episode_sort` the string `newest`, `oldest`, `longest` or `shortest`.
+            `default_episode_sort` the string `newest`, `oldest`, `longest` or `shortest`;
+            `last_station` null (the last item played was an episode, or
+            nothing) or an object `{id, name, stream_url, favicon, country_code,
+            languages, hls, played_at}` (the snapshot of a station, with the
+            limits of a favourite station, and when it started, UTC
+            milliseconds); the server returns it in that canonical form, with
+            `favicon` and `country_code` always present.
         updated_at:
           type: integer
           format: int64

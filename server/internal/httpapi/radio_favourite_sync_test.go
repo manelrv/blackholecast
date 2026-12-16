@@ -174,7 +174,7 @@ func TestRadioFavouriteCountsInTheRequestLimit(t *testing.T) {
 func TestSyncResponseAdvertisesRadioFavourite(t *testing.T) {
 	e := newEnv(t)
 	tok := e.signIn("a@example.com", "d").AccessToken
-	if body := e.syncCall(tok, req(nil, nil)).Body.String(); !strings.Contains(body, `"capabilities":["episode_sort","radio_favourite"]`) {
+	if body := e.syncCall(tok, req(nil, nil)).Body.String(); !strings.Contains(body, `"capabilities":["episode_sort","radio_favourite","last_station"]`) {
 		t.Errorf("no capability in %s", body)
 	}
 }

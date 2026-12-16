@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -98,10 +99,10 @@ type syncQueueIn struct {
 }
 
 type syncSettingIn struct {
-	Name      *string         `json:"key"`
-	Value     json.RawMessage `json:"value"`
-	UpdatedAt *int64          `json:"updated_at"`
-	DeviceID  *string         `json:"device_id"`
+	Name      *string      `json:"key"`
+	Value     optionalJSON `json:"value"`
+	UpdatedAt *int64       `json:"updated_at"`
+	DeviceID  *string      `json:"device_id"`
 }
 
 // syncPodcastSettingsIn keeps the numbers as raw JSON: they are checked by
@@ -114,7 +115,7 @@ type syncSettingIn struct {
 // setting; otherwise always or never.
 type syncPodcastSettingsIn struct {
 	FeedURL             *string         `json:"feed_url"`
-	Speed               optionalNumber  `json:"speed"`
+	Speed               optionalJSON    `json:"speed"`
 	SkipIntroSeconds    json.RawMessage `json:"skip_intro_seconds"`
 	SkipOutroSeconds    json.RawMessage `json:"skip_outro_seconds"`
 	TrimLevel           *string         `json:"trim_level"`
@@ -257,16 +258,17 @@ type syncRadioFavouriteIn struct {
 	DeviceID    *string  `json:"device_id"`
 }
 
-// optionalNumber is a JSON value that may be an explicit null: Present tells
-// the key was there, Raw is its text ("null" for null).
-type optionalNumber struct {
+// optionalJSON is a JSON value that may be an explicit null (a podcast's speed,
+// the last_station setting): Present tells the key was there, Raw is its text
+// ("null" for null).
+type optionalJSON struct {
 	Present bool
 	Raw     json.RawMessage
 }
 
-func (*optionalNumber) keepsNull() {}
+func (*optionalJSON) keepsNull() {}
 
-func (o *optionalNumber) UnmarshalJSON(b []byte) error {
+func (o *optionalJSON) UnmarshalJSON(b []byte) error {
 	o.Present, o.Raw = true, append(json.RawMessage(nil), b...)
 	return nil
 }
@@ -280,7 +282,8 @@ type syncResponse struct {
 	// Capabilities lists what this server stores beyond the original kinds, so
 	// an app can tell it from an older server (which omits the key) before it
 	// relies on it: episode_sort is the podcast_settings order and the
-	// default_episode_sort setting, radio_favourite the favourite stations.
+	// default_episode_sort setting, radio_favourite the favourite stations,
+	// last_station the last_station setting.
 	Capabilities []string        `json:"capabilities"`
 	Changes      syncChangesJSON `json:"changes"`
 }
@@ -529,7 +532,7 @@ func parseCursor(s string) (int64, bool) {
 func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger) syncResponse {
 	out := syncResponse{
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
-		Capabilities: []string{"episode_sort", "radio_favourite"},
+		Capabilities: []string{"episode_sort", "radio_favourite", "last_station"},
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
 			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{}, Folder: []syncFolderOut{}, PodcastFolder: []syncPodcastFolderOut{}, EpisodeSort: []syncEpisodeSortOut{}, RadioFavourite: []syncRadioFavouriteOut{}, GeneratedTranscript: []syncGeneratedTranscriptOut{},
@@ -702,10 +705,12 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	}
 	for i, s := range c.Settings {
 		at := fmt.Sprintf("changes.settings[%d]", i)
-		if s.Name == nil || s.Value == nil || s.UpdatedAt == nil || s.DeviceID == nil {
+		// Only last_station may be null (nothing played last); for every other
+		// key a null is as good as an omitted value.
+		if s.Name == nil || !s.Value.Present || (*s.Name != lastStationSetting && string(bytes.TrimSpace(s.Value.Raw)) == "null") || s.UpdatedAt == nil || s.DeviceID == nil {
 			return out, at + " needs key, value, updated_at and device_id"
 		}
-		value, ok := canonicalSetting(*s.Name, s.Value)
+		value, ok := canonicalSetting(*s.Name, s.Value.Raw)
 		if !ok {
 			return out, at + ": unknown key or a value that is not valid for it"
 		}
@@ -1202,6 +1207,63 @@ func validEpisodeSort(s string) bool {
 	return s == "newest" || s == "oldest" || s == "longest" || s == "shortest"
 }
 
+// lastStationSetting is the setting that holds the station that played last
+// (live radio, D52, S4.8.1): null, or a snapshot of the station and when it
+// started. Its limits are those of a favourite station.
+const lastStationSetting = "last_station"
+
+type lastStationIn struct {
+	ID          *string
+	Name        *string
+	StreamURL   *string
+	Favicon     *string
+	CountryCode *string
+	Languages   []string
+	HLS         *bool
+	PlayedAt    *int64
+}
+
+func (l *lastStationIn) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"id", &l.ID, false}, jsonField{"name", &l.Name, false}, jsonField{"stream_url", &l.StreamURL, false},
+		jsonField{"favicon", &l.Favicon, true}, jsonField{"country_code", &l.CountryCode, true},
+		jsonField{"languages", &l.Languages, false}, jsonField{"hls", &l.HLS, false}, jsonField{"played_at", &l.PlayedAt, false})
+}
+
+// canonicalLastStation checks the value of the last_station setting (null or a
+// station) and returns it as canonical JSON: the known keys in a fixed order,
+// favicon and country_code always present.
+func canonicalLastStation(raw json.RawMessage) (json.RawMessage, bool) {
+	if string(bytes.TrimSpace(raw)) == "null" {
+		return json.RawMessage("null"), true
+	}
+	var l lastStationIn
+	if json.Unmarshal(raw, &l) != nil || l.ID == nil || l.Name == nil || l.StreamURL == nil || l.Languages == nil || l.HLS == nil || l.PlayedAt == nil {
+		return nil, false
+	}
+	if !validRadioText(*l.ID, maxFavouriteStationIDRunes) || !validRadioText(*l.Name, maxFavouriteNameRunes) || !validFeedURL(*l.StreamURL) ||
+		(l.Favicon != nil && !validFeedURL(*l.Favicon)) || (l.CountryCode != nil && !validCountryCode(*l.CountryCode)) ||
+		len(l.Languages) > maxFavouriteLanguages || *l.PlayedAt < 0 || *l.PlayedAt > maxStatCounter {
+		return nil, false
+	}
+	for _, lang := range l.Languages {
+		if !validRadioText(lang, maxFavouriteLanguageRunes) {
+			return nil, false
+		}
+	}
+	b, err := json.Marshal(struct {
+		ID          string   `json:"id"`
+		Name        string   `json:"name"`
+		StreamURL   string   `json:"stream_url"`
+		Favicon     *string  `json:"favicon"`
+		CountryCode *string  `json:"country_code"`
+		Languages   []string `json:"languages"`
+		HLS         bool     `json:"hls"`
+		PlayedAt    int64    `json:"played_at"`
+	}{*l.ID, *l.Name, *l.StreamURL, l.Favicon, l.CountryCode, l.Languages, *l.HLS, *l.PlayedAt})
+	return b, err == nil
+}
+
 // validRadioText is 1 to max characters of valid UTF-8 without control
 // characters (a station id, name or language).
 func validRadioText(s string, max int) bool { return s != "" && validShortText(s, max) }
@@ -1292,6 +1354,12 @@ func canonicalSetting(name string, raw json.RawMessage) (json.RawMessage, bool) 
 			return nil, false
 		}
 		out = str
+	case lastStationSetting:
+		v, ok := canonicalLastStation(raw)
+		if !ok {
+			return nil, false
+		}
+		return v, true
 	case "headset_buttons":
 		var str string
 		if json.Unmarshal(raw, &str) != nil || (str != "skip" && str != "episode") {
