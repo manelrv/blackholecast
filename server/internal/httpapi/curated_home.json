@@ -24,7 +24,9 @@
   ],
   "ca": [
     "https://dinamics.3cat.cat/public/podcast/catradio/xml/9/5/podprograma1859.xml",
+    "https://anchor.fm/s/10e30d900/podcast/rss",
     "https://dinamics.3cat.cat/public/podcast/catradio/xml/7/3/podprograma2037.xml",
+    "https://dinamics.3cat.cat/public/podcast/catradio/xml/7/3/podprograma1737.xml",
     "https://dinamics.3cat.cat/public/podcast/catradio/xml/6/6/podprograma1566.xml",
     "https://api.audioteca.rac1.cat/rss/la-competencia/el-greatest-hit",
     "https://api.audioteca.rac1.cat/rss/el-mon/el-perque-de-tot-plegat",
