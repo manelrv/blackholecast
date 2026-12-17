@@ -145,14 +145,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           : PlayerGlow(
               // The glow runs behind the bar; the content starts below it
               // (the body's top padding is the bar's height behind a bar
-              // that is extended over the body, and 0 otherwise).
+              // that is extended over the body, and 0 otherwise; the bottom
+              // padding keeps the controls above the system bar).
               child: Builder(
                 builder: (bodyContext) => Padding(
                   padding: EdgeInsets.fromLTRB(
                     BhcSpacing.edge,
                     MediaQuery.paddingOf(bodyContext).top,
                     BhcSpacing.edge,
-                    0,
+                    // The Scaffold leaves the body's bottom inset alone: on
+                    // Android (edge to edge from targetSdk 35) and iOS the
+                    // system navigation bar / home indicator would cover
+                    // the bottom row.
+                    MediaQuery.paddingOf(bodyContext).bottom,
                   ),
                   child: Center(
                     child: ConstrainedBox(
