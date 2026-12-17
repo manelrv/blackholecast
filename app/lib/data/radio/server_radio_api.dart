@@ -90,7 +90,7 @@ class ServerRadioApi implements RadioApi {
   Future<List<RadioStation>> featured({
     required String country,
     String? language,
-    int limit = 30,
+    int limit = 50,
   }) async => _stations(
     await _get(
       const ['v1', 'radio', 'featured'],

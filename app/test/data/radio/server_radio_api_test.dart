@@ -178,7 +178,9 @@ void main() {
           return json({'stations': <Object>[]});
         }),
       ).featured(country: 'FR');
-      expect(seen.url.queryParameters, {'country': 'FR', 'limit': '30'});
+      // 50 (the server's maximum): the 31 curated Spanish stations plus
+      // radio-browser's popular ones still fit (T6).
+      expect(seen.url.queryParameters, {'country': 'FR', 'limit': '50'});
     });
   });
 
