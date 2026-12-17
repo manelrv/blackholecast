@@ -307,9 +307,9 @@ audio.PlaybackState playbackStateFor(
 /// podcast's settings apply; the loaded episode just resumes) or by voice with
 /// [playFromSearch] (a blank query resumes Up Next). When what a visited node
 /// shows changes (queue, library, states, lists, the loaded episode) the car
-/// is told to reload it; with a [radio] source the Library tab has the
-/// sections Emisoras (favourite stations, Destacadas) and Podcasts, and a
-/// station plays live through [playFromMediaId]; changes are coalesced for [browseDebounce] because a
+/// is told to reload it; with a [radio] source the Library tab starts with
+/// the Emisoras folder (favourite stations, Destacadas), and a station plays
+/// live through [playFromMediaId]; changes are coalesced for [browseDebounce] because a
 /// playing episode saves its position every few seconds. [browseStrings] gives
 /// the tree's texts, by default in the device language.
 class EpisodeAudioHandler extends audio.BaseAudioHandler

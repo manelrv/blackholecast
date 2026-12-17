@@ -153,8 +153,8 @@ class BrowseData {
   /// The loaded episode, if any.
   final (Podcast, Episode)? nowPlaying;
 
-  /// Radio is on (D52): the Library tab has the sections Emisoras and
-  /// Podcasts. Off, the tab is the podcasts alone, as before radio.
+  /// Radio is on (D52): the Library tab starts with the Emisoras folder
+  /// (S5.2). Off, the tab is the podcasts alone, as before radio.
   final bool radio;
 
   /// The favourite stations in the user's order, and the featured ones of the
@@ -181,7 +181,7 @@ class BrowseData {
     liveTitle: liveTitle,
   );
 
-  /// This data with the radio sections on.
+  /// This data with radio on.
   BrowseData withRadio({
     required List<RadioStation> stations,
     List<RadioStation> featured = const [],

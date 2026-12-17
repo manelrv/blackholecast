@@ -20,10 +20,8 @@ import '../player/episode_audio_handler.dart';
 ///
 /// Native to Dart:
 /// - `children` `{parentId}` -> list of `{id, title, subtitle?, playable,
-///   artUri?, artPath?, durationMs?, completion?, section?, emptyTitle?}`;
-///   empty for an unknown node. `section` is the header the item sits under
-///   (the Library tab's Emisoras and Podcasts); consecutive items with the
-///   same one form a `CPListSection`.
+///   artUri?, artPath?, durationMs?, completion?, emptyTitle?}`;
+///   empty for an unknown node.
 ///   `artPath` is the absolute path of the app's cached thumbnail of the
 ///   `artUri` cover (from the handler's cover lookup), sent only when the
 ///   file is known within [coverLookupTimeout]; native prefers it over the
