@@ -6,17 +6,14 @@
 ///
 /// ```
 /// root
-/// ├─ tab:up_next        the playing episode, then the queue
-/// ├─ tab:continue       started episodes (continue listening)
-/// ├─ tab:library        subscribed podcasts; with radio on, two sections
-/// │   │                 (D52, S5): "Emisoras" (the first
-/// │   │                 [browseInlineFavourites] favourite stations, the
-/// │   │                 folder of all of them when there are more, then the
-/// │   │                 Destacadas node) above "Podcasts"
-/// │   ├─ radio:<id>     a station; plays (live)
-/// │   ├─ radios:all     every favourite station (only with more than five)
-/// │   ├─ radios:featured  the featured stations of the country
+/// ├─ tab:library        subscribed podcasts; with radio on, the "Emisoras"
+/// │   │                 folder first (D52, S5.2)
+/// │   ├─ radios:all     every favourite station, then the Destacadas node
+/// │   │   ├─ radio:<id>       a station; plays (live)
+/// │   │   └─ radios:featured  the featured stations of the country
 /// │   └─ podcast:<key>  its newest 50 episodes, unplayed first
+/// ├─ tab:continue       started episodes (continue listening)
+/// ├─ tab:up_next        the playing episode, then the queue
 /// └─ tab:lists          smart lists
 ///     └─ list:<id>      the episodes of the list
 /// ```
@@ -53,13 +50,9 @@ const browseRootId = 'root';
 /// The most items a node returns.
 const browseNodeLimit = 100;
 
-/// The favourite stations the Library tab shows inline (the first ones, in the
-/// user's order). With more, the "all your stations" folder holds every one.
-/// So the podcasts keep at least [browseNodeLimit] - 5 - 2 places (five
-/// stations, the folder and Destacadas).
-const browseInlineFavourites = 5;
-
-/// The id of the "Todas tus emisoras" folder (every favourite station).
+/// The id of the "Emisoras" folder, the first row of the Library tab with radio
+/// on (S5.2): every favourite station, then Destacadas. The podcasts keep
+/// [browseNodeLimit] - 1 places.
 const browseAllStationsId = 'radios:all';
 
 /// The id of the Destacadas node (featured stations).
@@ -73,11 +66,11 @@ const browseNotPlayed = 0;
 const browsePartiallyPlayed = 1;
 const browseCompleted = 2;
 
-/// The four tabs of the root.
+/// The four tabs of the root, in the order the car shows them (S5.3).
 enum BrowseTab {
-  upNext('up_next'),
-  continueListening('continue'),
   library('library'),
+  continueListening('continue'),
+  upNext('up_next'),
   lists('lists');
 
   const BrowseTab(this.token);
@@ -97,9 +90,7 @@ class BrowseStrings {
     this.emptyTitles = const {},
     this.live = 'Live',
     this.stations = 'Stations',
-    this.podcasts = 'Podcasts',
     this.featured = 'Featured',
-    this.allStations = 'All your stations',
   });
 
   final String upNext;
@@ -117,13 +108,9 @@ class BrowseStrings {
   /// What a station with no title of its own says it is doing: "Live".
   final String live;
 
-  /// The section headers of the Library tab, and the Destacadas node.
+  /// The Emisoras folder and the Destacadas node.
   final String stations;
-  final String podcasts;
   final String featured;
-
-  /// The folder of every favourite station.
-  final String allStations;
 }
 
 /// A smart list with its evaluated episodes, in list order.
@@ -227,7 +214,6 @@ class BrowseItem {
     this.duration,
     this.playbackStatus,
     this.completion,
-    this.group,
   });
 
   final String id;
@@ -250,10 +236,6 @@ class BrowseItem {
 
   /// 0 to 1 once started and the length is known; 1 when completed.
   final double? completion;
-
-  /// The section header the item sits under (Android Auto's group title,
-  /// CarPlay's section header); null for no section.
-  final String? group;
 }
 
 /// What a media id points at.
@@ -487,13 +469,12 @@ class BrowseTree {
     );
   }
 
-  BrowseItem _podcast(Podcast p, {String? group}) => BrowseItem(
+  BrowseItem _podcast(Podcast p) => BrowseItem(
     id: browsePodcastId(p.feedUrl),
     title: p.title,
     subtitle: strings.episodeCount(p.episodes.length),
     playable: false,
     artUri: browseArtUri(p.imageUrl),
-    group: group,
   );
 
   BrowseItem _tab(BrowseTab tab) => BrowseItem(
@@ -509,7 +490,7 @@ class BrowseTree {
 
   /// A station: plays; says "En directo" or, for the playing one, the title
   /// its stream sends.
-  BrowseItem _station(RadioStation s, {String? group}) {
+  BrowseItem _station(RadioStation s) {
     final playing = data.playingStation?.id == s.id;
     final favicon = Uri.tryParse(s.favicon ?? '');
     return BrowseItem(
@@ -518,22 +499,19 @@ class BrowseTree {
       subtitle: playing ? (data.liveTitle ?? strings.live) : strings.live,
       playable: true,
       artUri: browseArtUri(favicon),
-      group: group,
     );
   }
 
-  BrowseItem _allStationsNode({String? group}) => BrowseItem(
+  BrowseItem _allStationsNode() => BrowseItem(
     id: browseAllStationsId,
-    title: strings.allStations,
+    title: strings.stations,
     playable: false,
-    group: group,
   );
 
-  BrowseItem _featuredNode({String? group}) => BrowseItem(
+  BrowseItem _featuredNode() => BrowseItem(
     id: browseFeaturedId,
     title: strings.featured,
     playable: false,
-    group: group,
   );
 
   /// The station with [id]: a favourite, a featured one or the playing one.
@@ -631,15 +609,10 @@ class BrowseTree {
                   EpisodeState(position: c.position),
             ),
         ],
-        BrowseTab.library when data.radio => [
-          for (final s in data.stations.take(browseInlineFavourites))
-            _station(s, group: strings.stations),
-          if (data.stations.length > browseInlineFavourites)
-            _allStationsNode(group: strings.stations),
-          _featuredNode(group: strings.stations),
-          for (final p in _library) _podcast(p, group: strings.podcasts),
+        BrowseTab.library => [
+          if (data.radio) _allStationsNode(),
+          for (final p in _library) _podcast(p),
         ],
-        BrowseTab.library => [for (final p in _library) _podcast(p)],
         BrowseTab.lists => [for (final l in _lists) _list(l)],
       },
       BrowsePodcastRef(:final feedKey) => switch (_byKey[feedKey]) {
@@ -648,7 +621,8 @@ class BrowseTree {
       },
       BrowseListRef(:final listId) => _listItems(listId),
       BrowseAllStationsRef() when data.radio => [
-        for (final s in data.stations) _station(s),
+        for (final s in data.stations.take(browseNodeLimit - 1)) _station(s),
+        _featuredNode(),
       ],
       BrowseFeaturedRef() when data.radio => [
         for (final s in data.featured) _station(s),

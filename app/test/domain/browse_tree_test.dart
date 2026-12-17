@@ -67,13 +67,13 @@ void main() {
       final items = treeOf().children(browseRootId)!;
       expect(
         [for (final i in items) i.title],
-        ['Up Next', 'Continue listening', 'Library', 'Lists'],
+        ['Library', 'Continue listening', 'Up Next', 'Lists'],
       );
       expect(items.every((i) => !i.playable), isTrue);
       expect(ids(items), [
-        'tab:up_next',
-        'tab:continue',
         'tab:library',
+        'tab:continue',
+        'tab:up_next',
         'tab:lists',
       ]);
     });

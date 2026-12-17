@@ -8,7 +8,7 @@ import '../../domain/browse_tree.dart';
 import '../../domain/episode_player.dart' show PlaybackState;
 import '../../domain/playback_settings.dart';
 import '../player/browse_media_items.dart'
-    show browseStringsFor, completionPercentageExtra, groupTitleExtra;
+    show browseStringsFor, completionPercentageExtra;
 import '../player/episode_audio_handler.dart';
 
 /// The Dart side of the CarPlay UI's `blackholecast/carplay` channel (iOS).
@@ -280,7 +280,6 @@ class CarPlayChannel {
     'artPath': ?artPath,
     'durationMs': ?item.duration?.inMilliseconds,
     'completion': ?item.extras?[completionPercentageExtra],
-    'section': ?item.extras?[groupTitleExtra],
   };
 
   void dispose() {

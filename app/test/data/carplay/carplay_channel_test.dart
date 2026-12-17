@@ -116,15 +116,15 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
   });
 
-  test('the root returns the four tabs in the Android Auto order', () async {
+  test('the root returns the four tabs in the car order (S5.3)', () async {
     final items = await fromNative('children', {'parentId': 'root'}) as List;
     expect(
       [for (final i in items) (i as Map)['title']],
-      ['Up Next', 'Continue listening', 'Library', 'Lists'],
+      ['Library', 'Continue listening', 'Up Next', 'Lists'],
     );
     expect(
       [for (final i in items) (i as Map)['id']],
-      ['tab:up_next', 'tab:continue', 'tab:library', 'tab:lists'],
+      ['tab:library', 'tab:continue', 'tab:up_next', 'tab:lists'],
     );
     expect(items.every((i) => (i as Map)['playable'] == false), isTrue);
   });
@@ -134,9 +134,9 @@ void main() {
     expect(
       [for (final i in items) (i as Map)['emptyTitle']],
       [
-        'The queue is empty',
-        'Nothing in progress',
         'Your podcasts will appear here.',
+        'Nothing in progress',
+        'The queue is empty',
         'You have no lists yet',
       ],
     );
@@ -148,9 +148,9 @@ void main() {
     expect(
       [for (final i in items) (i as Map)['emptyTitle']],
       [
-        'La cola está vacía',
-        'Nada en curso',
         'Tus podcasts aparecerán aquí.',
+        'Nada en curso',
+        'La cola está vacía',
         'Todavía no tienes listas',
       ],
     );

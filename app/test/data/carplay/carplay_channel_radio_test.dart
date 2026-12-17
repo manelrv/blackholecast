@@ -74,17 +74,28 @@ void main() {
       if (c.method == 'playbackOptions') c.arguments as Map<Object?, Object?>,
   ];
 
-  test('Library items carry their section and stations are playable', () async {
+  test(
+    'Library is the Emisoras folder, then the podcasts, with no sections',
+    () async {
+      radio.favs = [st(1, favicon: 'https://live.test/1.png')];
+      final items =
+          await fromNative('children', {'parentId': 'tab:library'}) as List;
+      expect(
+        [for (final i in items) (i as Map)['title']],
+        ['Emisoras', 'Show'],
+      );
+      expect((items.first as Map)['playable'], isFalse);
+      expect(items.every((i) => !(i as Map).containsKey('section')), isTrue);
+    },
+  );
+
+  test('the Emisoras folder has playable stations, then Destacadas', () async {
     radio.favs = [st(1, favicon: 'https://live.test/1.png')];
     final items =
-        await fromNative('children', {'parentId': 'tab:library'}) as List;
+        await fromNative('children', {'parentId': browseAllStationsId}) as List;
     expect(
       [for (final i in items) (i as Map)['title']],
-      ['Radio 1', 'Destacadas', 'Show'],
-    );
-    expect(
-      [for (final i in items) (i as Map)['section']],
-      ['Emisoras', 'Emisoras', 'Podcasts'],
+      ['Radio 1', 'Destacadas'],
     );
     final station = items.first as Map;
     expect(station['id'], 'radio:id-1');
@@ -94,18 +105,11 @@ void main() {
     expect((items[1] as Map)['playable'], isFalse);
   });
 
-  test('items outside the radio sections have no section', () async {
-    final items = await fromNative('children', {
-      'parentId': browsePodcastId(show.feedUrl),
-    }) as List;
-    expect(items.every((i) => !(i as Map).containsKey('section')), isTrue);
-  });
-
   test('the root keeps the four tabs', () async {
     final items = await fromNative('children', {'parentId': 'root'}) as List;
     expect(
       [for (final i in items) (i as Map)['id']],
-      ['tab:up_next', 'tab:continue', 'tab:library', 'tab:lists'],
+      ['tab:library', 'tab:continue', 'tab:up_next', 'tab:lists'],
     );
   });
 

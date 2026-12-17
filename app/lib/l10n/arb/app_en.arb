@@ -2405,15 +2405,7 @@
   },
   "carStationsSection": "Stations",
   "@carStationsSection": {
-    "description": "Header of the radio section of the Library tab on the car screen (Android Auto, CarPlay): the favourite stations and Featured."
-  },
-  "carPodcastsSection": "Podcasts",
-  "@carPodcastsSection": {
-    "description": "Header of the podcasts section of the Library tab on the car screen, under the stations."
-  },
-  "carAllStationsFolder": "All your stations",
-  "@carAllStationsFolder": {
-    "description": "Folder of the car's Library tab (Android Auto, CarPlay) that lists every favourite station; shown when there are more favourites than the few listed directly."
+    "description": "Folder that is the first row of the Library tab on the car screen (Android Auto, CarPlay): the favourite stations, then Featured."
   },
   "smartListNewCard": "New list",
   "@smartListNewCard": {

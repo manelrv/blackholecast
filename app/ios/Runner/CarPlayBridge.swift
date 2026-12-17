@@ -16,9 +16,6 @@ struct CarPlayItem {
   let artPath: String?
   /// 0.0 to 1.0.
   let completion: Double?
-  /// The header of the section the item sits under (the Library tab's
-  /// Emisoras and Podcasts); nil for no section.
-  let section: String?
   /// What an empty tab shows (root tabs only).
   let emptyTitle: String?
 
@@ -33,7 +30,6 @@ struct CarPlayItem {
     }
     artPath = (map["artPath"] as? String).flatMap(CarPlayBridge.containerFile)
     completion = (map["completion"] as? NSNumber)?.doubleValue
-    section = map["section"] as? String
     emptyTitle = map["emptyTitle"] as? String
   }
 }

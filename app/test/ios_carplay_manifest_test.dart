@@ -122,7 +122,6 @@ void main() {
     expect(scene, contains('isAlbumArtistButtonEnabled = !live'));
     expect(scene, contains('live ? [] : [CPNowPlayingPlaybackRateButton'));
     expect(scene, contains('CarPlayBridge.shared.onLiveChanged'));
-    expect(scene, contains('header: \$0.header'));
     final bridge = File('ios/Runner/CarPlayBridge.swift').readAsStringSync();
     expect(bridge, contains('"playbackOptions"'));
     expect(bridge, contains('"nowPlayingPodcast"'));
@@ -130,19 +129,11 @@ void main() {
     expect(bridge, contains('"skipBackSeconds"'));
     expect(bridge, contains('"skipForwardSeconds"'));
     expect(bridge, contains('"live"'));
-    expect(bridge, contains('"section"'));
     expect(bridge, contains('skipBackwardCommand.preferredIntervals'));
     expect(bridge, contains('skipForwardCommand.preferredIntervals'));
     expect(
       bridge,
       contains('changePlaybackRateCommand.supportedPlaybackRates'),
     );
-  });
-
-  test('CarPlay keeps the section headers of a single section', () {
-    final scene = File('ios/Runner/CarPlaySceneDelegate.swift')
-        .readAsStringSync();
-    expect(scene, isNot(contains('groups.count > 1')));
-    expect(scene, contains('groups.allSatisfy({ \$0.header != nil })'));
   });
 }

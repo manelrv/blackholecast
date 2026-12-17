@@ -222,25 +222,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
     // Capped at what this head unit accepts at run time.
     guard CPListTemplate.maximumSectionCount >= 1 else { return [] }
     let capped = Array(items.prefix(CPListTemplate.maximumItemCount))
-    // Consecutive items with the same `section` header form one section (the
-    // Library tab: Emisoras, Podcasts). A head unit that takes fewer sections
-    // than there are gets one without headers, as every other list has.
-    var groups: [(header: String?, items: [CarPlayItem])] = []
-    for item in capped {
-      if let last = groups.last, last.header == item.section {
-        groups[groups.count - 1].items.append(item)
-      } else {
-        groups.append((item.section, [item]))
-      }
-    }
-    guard groups.count <= CPListTemplate.maximumSectionCount,
-      groups.allSatisfy({ $0.header != nil })
-    else {
-      return [CPListSection(items: capped.map(listItem))]
-    }
-    return groups.map {
-      CPListSection(items: $0.items.map(listItem), header: $0.header, sectionIndexTitle: nil)
-    }
+    return capped.isEmpty ? [] : [CPListSection(items: capped.map(listItem))]
   }
 
   private func listItem(_ node: CarPlayItem) -> CPListItem {

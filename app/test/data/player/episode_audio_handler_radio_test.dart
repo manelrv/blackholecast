@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' as audio;
-import 'package:blackholecast/data/player/browse_media_items.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/data/player/radio_browse_source.dart';
 import 'package:blackholecast/domain/browse_tree.dart';
@@ -42,9 +41,7 @@ const strings = BrowseStrings(
   episodeCount: _count,
   live: 'En directo',
   stations: 'Emisoras',
-  podcasts: 'Podcasts',
   featured: 'Destacadas',
-  allStations: 'Todas tus emisoras',
 );
 
 String _count(int n) => '$n episodes';
@@ -81,47 +78,48 @@ void main() {
     await handler.dispose();
   });
 
-  test('Library has Emisoras (favourites, Destacadas) then Podcasts', () async {
+  test('Library is the Emisoras folder, then the podcasts', () async {
     await setUpHandler();
     radio.favs = [st(2, favicon: 'https://live.test/2.png'), st(1)];
     final items = await handler.getChildren(libraryId);
+    expect([for (final i in items) i.title], ['Emisoras', 'Show']);
+    expect(items[0].id, browseAllStationsId);
+    expect(items[0].playable, isFalse);
+    expect(radio.featuredAsks, 0);
+  });
+
+  test('the folder has the favourites, then Destacadas', () async {
+    await setUpHandler();
+    radio.favs = [st(2, favicon: 'https://live.test/2.png'), st(1)];
+    final items = await handler.getChildren(browseAllStationsId);
     expect(
       [for (final i in items) i.title],
-      ['Radio 2', 'Radio 1', 'Destacadas', 'Show'],
-    );
-    expect(
-      [for (final i in items) i.extras?[groupTitleExtra]],
-      ['Emisoras', 'Emisoras', 'Emisoras', 'Podcasts'],
+      ['Radio 2', 'Radio 1', 'Destacadas'],
     );
     expect(items[0].playable, isTrue);
     expect(items[0].id, 'radio:id-2');
     expect(items[0].artUri, Uri.parse('https://live.test/2.png'));
     expect(items[0].displaySubtitle, 'En directo');
+    expect(items[2].id, browseFeaturedId);
     expect(items[2].playable, isFalse);
     expect(radio.featuredAsks, 0);
   });
 
-  test('with no favourites only Destacadas is in Emisoras', () async {
+  test('with no favourites the folder has only Destacadas', () async {
     await setUpHandler();
-    final items = await handler.getChildren(libraryId);
-    expect([for (final i in items) i.title], ['Destacadas', 'Show']);
+    final items = await handler.getChildren(browseAllStationsId);
+    expect([for (final i in items) i.title], ['Destacadas']);
   });
 
-  test(
-    'with more than 5 favourites the folder lists them all and plays one',
-    () async {
-      await setUpHandler();
-      radio.favs = [for (var i = 1; i <= 7; i++) st(i)];
-      final lib = await handler.getChildren(libraryId);
-      expect(lib.map((i) => i.title), contains('Todas tus emisoras'));
-      final all = await handler.getChildren(browseAllStationsId);
-      expect(all.length, 7);
-      expect(all.every((i) => i.playable == true), isTrue);
-      await handler.playFromMediaId(all.last.id);
-      expect(player.stationCalls.map((s) => s.id), ['id-7']);
-      expect(radio.featuredAsks, 0);
-    },
-  );
+  test('a favourite in the folder plays', () async {
+    await setUpHandler();
+    radio.favs = [for (var i = 1; i <= 7; i++) st(i)];
+    final all = await handler.getChildren(browseAllStationsId);
+    expect(all.length, 8);
+    await handler.playFromMediaId(all[6].id);
+    expect(player.stationCalls.map((s) => s.id), ['id-7']);
+    expect(radio.featuredAsks, 0);
+  });
 
   test('Destacadas children are the featured stations', () async {
     await setUpHandler();
@@ -129,7 +127,6 @@ void main() {
     final items = await handler.getChildren(browseFeaturedId);
     expect([for (final i in items) i.title], ['Radio 7', 'Radio 8']);
     expect(items.every((i) => i.playable == true), isTrue);
-    expect(items.first.extras?.containsKey(groupTitleExtra) ?? false, isFalse);
   });
 
   test('a favourite plays live from the car', () async {
@@ -178,17 +175,17 @@ void main() {
     radio.favs = [st(1), st(2)];
     await handler.playFromMediaId(radioMediaId('id-1'));
     player.emit(player.state.copyWith(liveTitle: 'Artist - Song'));
-    final items = await handler.getChildren(libraryId);
+    final items = await handler.getChildren(browseAllStationsId);
     expect(items[0].displaySubtitle, 'Artist - Song');
     expect(items[1].displaySubtitle, 'En directo');
   });
 
-  test('a new ICY title tells a visited Library node to reload', () async {
+  test('a new ICY title tells a visited Emisoras folder to reload', () async {
     await setUpHandler();
     radio.favs = [st(1)];
-    await handler.getChildren(libraryId);
+    await handler.getChildren(browseAllStationsId);
     var reloads = 0;
-    handler.subscribeToChildren(libraryId).listen((_) => reloads++);
+    handler.subscribeToChildren(browseAllStationsId).listen((_) => reloads++);
     await pumpEventQueue();
     final before = reloads;
     await handler.playFromMediaId(radioMediaId('id-1'));
@@ -198,12 +195,12 @@ void main() {
   });
 
   test(
-    'a change of favourites tells a visited Library node to reload',
+    'a change of favourites tells a visited Emisoras folder to reload',
     () async {
       await setUpHandler();
-      await handler.getChildren(libraryId);
+      await handler.getChildren(browseAllStationsId);
       var reloads = 0;
-      handler.subscribeToChildren(libraryId).listen((_) => reloads++);
+      handler.subscribeToChildren(browseAllStationsId).listen((_) => reloads++);
       await pumpEventQueue();
       final before = reloads;
       radio.favs = [st(1)];
@@ -217,13 +214,12 @@ void main() {
     await setUpHandler(withRadio: false);
     final items = await handler.getChildren(libraryId);
     expect([for (final i in items) i.title], ['Show']);
-    expect(items.single.extras?.containsKey(groupTitleExtra) ?? false, isFalse);
     expect(await handler.getChildren(browseFeaturedId), isEmpty);
     await handler.playFromMediaId(radioMediaId('id-1'));
     expect(player.stationCalls, isEmpty);
   });
 
-  test('ICY changes while Destacadas is being asked do not delay Library '
+  test('ICY changes while Destacadas is being asked do not delay Emisoras '
       'nor start more lookups', () async {
     var asks = 0;
     final pending = Completer<List<RadioStation>>();
@@ -246,10 +242,10 @@ void main() {
       if (!pending.isCompleted) pending.complete([]);
     });
     await player.playStation(st(1));
-    await handler.getChildren(libraryId);
+    await handler.getChildren(browseAllStationsId);
     await handler.getChildren(browseFeaturedId);
     var reloads = 0;
-    handler.subscribeToChildren(libraryId).listen((_) => reloads++);
+    handler.subscribeToChildren(browseAllStationsId).listen((_) => reloads++);
     handler.subscribeToChildren(browseFeaturedId);
     await pumpEventQueue();
     final before = reloads;
@@ -267,7 +263,7 @@ void main() {
     final items = await handler.getChildren(audio.AudioService.browsableRootId);
     expect(
       [for (final i in items) i.title],
-      ['Up Next', 'Continue listening', 'Library', 'Lists'],
+      ['Library', 'Continue listening', 'Up Next', 'Lists'],
     );
   });
 }

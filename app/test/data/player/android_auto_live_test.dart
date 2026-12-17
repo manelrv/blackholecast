@@ -100,7 +100,7 @@ void main() {
     });
   });
 
-  group('the car Library rows of stations', () {
+  group('the car rows of stations', () {
     late FakeEpisodePlayer player;
     late EpisodeAudioHandler handler;
     late FakeRadioSource radio;
@@ -121,7 +121,7 @@ void main() {
     tearDown(() => handler.dispose());
 
     test('carry the subtitle where Android Auto reads it', () async {
-      final items = await handler.getChildren(libraryId);
+      final items = await handler.getChildren(browseAllStationsId);
       // Android Auto shows MediaMetadataCompat's description subtitle: with
       // no display title that is the artist line, not displaySubtitle.
       expect(items[0].artist, 'En directo');
@@ -132,19 +132,17 @@ void main() {
     test('the playing station shows its stream title', () async {
       await handler.playFromMediaId(radioMediaId('id-1'));
       player.emit(player.state.copyWith(liveTitle: 'Artist - Song'));
-      final items = await handler.getChildren(libraryId);
+      final items = await handler.getChildren(browseAllStationsId);
       expect(items[0].artist, 'Artist - Song');
       expect(items[0].displaySubtitle, 'Artist - Song');
       expect(items[1].artist, 'En directo');
     });
 
-    test('featured and all-stations rows too', () async {
+    test('featured rows too', () async {
       radio.feat = [st(7)];
       radio.favs = [for (var i = 1; i <= 7; i++) st(i)];
       final featured = await handler.getChildren(browseFeaturedId);
       expect(featured.single.artist, 'En directo');
-      final all = await handler.getChildren(browseAllStationsId);
-      expect(all.every((i) => i.artist == 'En directo'), isTrue);
     });
 
     test('podcast rows are unchanged', () async {
