@@ -112,15 +112,22 @@ class AllPodcastsControls extends ConsumerWidget {
                   style: theme.textTheme.labelMedium?.copyWith(color: muted),
                 ),
               ),
-              SortMenuButton<PodcastSort>(
-                key: const ValueKey('library-sort'),
-                options: PodcastSort.values,
-                selected: sort,
-                label: (option) => _sortLabel(l10n, option),
-                onSelected: (choice) => unawaited(
-                  ref
-                      .read(libraryPreferencesRepositoryProvider)
-                      .setSort(choice),
+              // Bounded, so a long sort label shortens on a narrow screen
+              // with large text instead of overflowing (inbox I44).
+              Flexible(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: SortMenuButton<PodcastSort>(
+                    key: const ValueKey('library-sort'),
+                    options: PodcastSort.values,
+                    selected: sort,
+                    label: (option) => _sortLabel(l10n, option),
+                    onSelected: (choice) => unawaited(
+                      ref
+                          .read(libraryPreferencesRepositoryProvider)
+                          .setSort(choice),
+                    ),
+                  ),
                 ),
               ),
             ],
