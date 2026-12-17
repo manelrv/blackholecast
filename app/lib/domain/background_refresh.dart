@@ -18,6 +18,7 @@ class NewEpisodeNotification {
     required this.title,
     required this.body,
     required this.channelName,
+    this.payload,
   });
 
   final String title;
@@ -26,18 +27,26 @@ class NewEpisodeNotification {
   /// Name of the Android notification channel the notification belongs to.
   final String channelName;
 
+  /// What a tap opens, opaque to the system: the browse id of the episode
+  /// when the notification is about exactly one (no feed URL or guid, which
+  /// may carry a login or a token); null for several, which opens Home's new
+  /// episodes.
+  final String? payload;
+
   @override
   bool operator ==(Object other) =>
       other is NewEpisodeNotification &&
       other.title == title &&
       other.body == body &&
-      other.channelName == channelName;
+      other.channelName == channelName &&
+      other.payload == payload;
 
   @override
-  int get hashCode => Object.hash(title, body, channelName);
+  int get hashCode => Object.hash(title, body, channelName, payload);
 
   @override
-  String toString() => 'NewEpisodeNotification($title | $body | $channelName)';
+  String toString() =>
+      'NewEpisodeNotification($title | $body | $channelName | $payload)';
 }
 
 /// Posts the new-episode notification and asks the system for permission.
@@ -48,4 +57,9 @@ abstract interface class NewEpisodeNotifier {
 
   /// Shows [notification], replacing the previous one.
   Future<void> show(NewEpisodeNotification notification);
+
+  /// Calls [onTap] with the payload of the notification the user taps while
+  /// the app runs, and once with the payload of the one that launched the app
+  /// (if it was launched by a tap). Meant for the UI isolate only.
+  Future<void> listenForTaps(void Function(String? payload) onTap);
 }
