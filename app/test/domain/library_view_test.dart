@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/library_view.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -20,6 +22,28 @@ Podcast _pod(
   addedAt: addedAt,
   episodes: episodes,
 );
+
+/// An episode list that counts the episodes handed out by its iterators.
+class _CountingEpisodes extends ListBase<Episode> {
+  _CountingEpisodes(this._episodes, this.counter);
+
+  final List<Episode> _episodes;
+  final List<int> counter;
+
+  @override
+  int get length => _episodes.length;
+  @override
+  set length(int value) => throw UnsupportedError('read only');
+  @override
+  Episode operator [](int index) {
+    counter[0]++;
+    return _episodes[index];
+  }
+
+  @override
+  void operator []=(int index, Episode value) =>
+      throw UnsupportedError('read only');
+}
 
 List<String> _titles(List<Podcast> p) => [for (final x in p) x.title];
 
@@ -203,6 +227,65 @@ void main() {
       expect(PodcastSort.parse('mostListened'), PodcastSort.mostListened);
       expect(PodcastSort.parse(null), PodcastSort.latestEpisode);
       expect(PodcastSort.parse('x'), PodcastSort.latestEpisode);
+    });
+  });
+
+  group('cost of a sort', () {
+    const podcastCount = 200;
+    const episodeCount = 2000;
+
+    /// 200 podcasts of 2,000 episodes; [reads] counts every episode read.
+    List<Podcast> big(List<int> reads) => [
+      for (var i = 0; i < podcastCount; i++)
+        Podcast(
+          feedUrl: Uri.parse('https://example.com/p$i.xml'),
+          title: 'Podcast ${i % 40}',
+          episodes: _CountingEpisodes([
+            for (var e = 0; e < episodeCount; e++)
+              _ep('g$e', at: DateTime.utc(2020).add(Duration(hours: i + e))),
+          ], reads),
+        ),
+    ];
+
+    test('reads the episodes of each podcast once for a sort value', () {
+      for (final sort in [
+        PodcastSort.latestEpisode,
+        PodcastSort.mostUnplayed,
+      ]) {
+        final reads = [0];
+        final podcasts = big(reads);
+        sortPodcasts(podcasts, sort);
+        expect(
+          reads[0],
+          lessThanOrEqualTo(podcastCount * episodeCount),
+          reason: '$sort',
+        );
+      }
+    });
+
+    test('the order and the unplayed counts do not change', () {
+      final reads = [0];
+      final podcasts = big(reads);
+      final states = {
+        EpisodeRef(podcasts[3].feedUrl, 'g0'): const EpisodeState(played: true),
+        EpisodeRef(podcasts[3].feedUrl, 'g1'): const EpisodeState(
+          archived: true,
+        ),
+        EpisodeRef(podcasts[3].feedUrl, 'g2'): const EpisodeState(
+          position: Duration(seconds: 5),
+        ),
+      };
+      expect(unplayedEpisodes(podcasts[3], states), episodeCount - 2);
+      final latest = sortPodcasts(podcasts, PodcastSort.latestEpisode);
+      expect(latest.first.feedUrl, podcasts.last.feedUrl);
+      final unplayed = sortPodcasts(
+        podcasts,
+        PodcastSort.mostUnplayed,
+        states: states,
+      );
+      expect(unplayed.last.feedUrl, podcasts[3].feedUrl);
+      // The rest tie on the count: by title, then as stored.
+      expect(unplayed.first.title, 'Podcast 0');
     });
   });
 }

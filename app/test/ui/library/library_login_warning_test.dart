@@ -26,4 +26,30 @@ void main() {
     final l10n = lookupAppLocalizations(const Locale('en'));
     expect(find.byTooltip(l10n.libraryLoginUnreadable), findsOneWidget);
   });
+
+  testWidgets('Library rows share one query for the saved-login warning', (
+    tester,
+  ) async {
+    final private = podcastOf('Private feed');
+    final others = [for (var i = 0; i < 6; i++) podcastOf('Show $i')];
+    final repo = FakePodcastRepository([private, ...others])
+      ..setProblem(private.feedUrl, RefreshProblem.loginUnreadable)
+      ..setProblem(others.first.feedUrl, RefreshProblem.failed);
+    await pumpApp(
+      tester,
+      repo,
+      overrides: [
+        libraryPreferencesRepositoryProvider.overrideWithValue(
+          InMemoryLibraryPreferences(),
+        ),
+      ],
+    );
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.byTooltip(l10n.libraryLoginUnreadable), findsOneWidget);
+    expect(repo.watchRefreshProblemCalls, 0);
+
+    repo.setProblem(private.feedUrl, null);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(l10n.libraryLoginUnreadable), findsNothing);
+  });
 }

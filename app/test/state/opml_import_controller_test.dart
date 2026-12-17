@@ -83,6 +83,9 @@ class ScriptedRepository implements PodcastRepository {
   @override
   Stream<RefreshProblem?> watchRefreshProblem(Uri feedUrl) =>
       const Stream.empty();
+
+  @override
+  Stream<Set<Uri>> watchLoginUnreadableFeeds() => const Stream.empty();
 }
 
 OpmlFeed feed(int n) => OpmlFeed(
