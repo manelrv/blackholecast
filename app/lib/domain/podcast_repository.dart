@@ -66,6 +66,12 @@ abstract interface class PodcastRepository {
   /// The problem of the last refresh of [feedUrl]: emits on listen and after
   /// every change; null when the last refresh succeeded (or never failed).
   Stream<RefreshProblem?> watchRefreshProblem(Uri feedUrl);
+
+  /// The subscribed feeds (normalized, [normalizeFeedUrl]) whose last refresh
+  /// was skipped because their saved login cannot be read: emits on listen and
+  /// after every change. One query for the whole Library, so its rows do not
+  /// each watch the podcasts table.
+  Stream<Set<Uri>> watchLoginUnreadableFeeds();
 }
 
 /// An explicit-login [PodcastRepository.refresh] found the podcast missing or

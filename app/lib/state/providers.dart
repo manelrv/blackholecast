@@ -399,6 +399,12 @@ final refreshProblemProvider = StreamProvider.family<RefreshProblem?, Uri>(
       ref.watch(podcastRepositoryProvider).watchRefreshProblem(feedUrl),
 );
 
+/// The subscribed feeds whose saved login cannot be read (normalized URLs):
+/// one query the Library rows and tiles share.
+final loginUnreadableFeedsProvider = StreamProvider<Set<Uri>>(
+  (ref) => ref.watch(podcastRepositoryProvider).watchLoginUnreadableFeeds(),
+);
+
 final episodeStateRepositoryProvider = Provider<EpisodeStateRepository>(
   (ref) => DriftEpisodeStateRepository(ref.watch(databaseProvider)),
 );

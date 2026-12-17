@@ -198,8 +198,30 @@ class FakePodcastRepository implements PodcastRepository {
     return refreshAllResult;
   }
 
+  /// How many times a single feed's refresh problem was watched.
+  int watchRefreshProblemCalls = 0;
+
+  @override
+  Stream<Set<Uri>> watchLoginUnreadableFeeds() {
+    Set<Uri> current() => {
+      for (final e in _problems.entries)
+        if (e.value == RefreshProblem.loginUnreadable) e.key,
+    };
+    late final StreamController<Set<Uri>> controller;
+    StreamSubscription<Uri>? sub;
+    controller = StreamController<Set<Uri>>(
+      onListen: () {
+        controller.add(current());
+        sub = _problemChanges.stream.listen((_) => controller.add(current()));
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return controller.stream;
+  }
+
   @override
   Stream<RefreshProblem?> watchRefreshProblem(Uri feedUrl) {
+    watchRefreshProblemCalls++;
     final key = normalizeFeedUrl(feedUrl);
     late final StreamController<RefreshProblem?> controller;
     StreamSubscription<Uri>? sub;
