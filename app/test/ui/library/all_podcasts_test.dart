@@ -137,6 +137,7 @@ Future<void> _pickView(WidgetTester tester, String label) async {
 
 /// The Podcasts view control: the old full-width selector is gone.
 void main() {
+  _narrowLargeText();
   testWidgets('no stored view and no folder: All (list rows, search)', (
     tester,
   ) async {
@@ -507,5 +508,30 @@ void main() {
     final es = lookupAppLocalizations(const Locale('es'));
     expect(find.text(es.libraryRowLatest(es.relativeToday)), findsOneWidget);
     expect(es.relativeToday, isNot(_en.relativeToday));
+  });
+}
+
+void _narrowLargeText() {
+  for (final locale in ['en', 'es', 'ca']) {
+    testWidgets('$locale: the All toolbar fits 320 dp with 1.3x text (I44)', (
+      tester,
+    ) async {
+      await _open(tester, locale: locale);
+      tester.view.physicalSize = const Size(320, 800);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('library-sort')), findsOneWidget);
+    });
+  }
+
+  testWidgets('on a wide screen the sort button stays at the right edge', (
+    tester,
+  ) async {
+    await _open(tester);
+    final sort = tester.getRect(find.byKey(const ValueKey('library-sort')));
+    final search = tester.getRect(find.byKey(const ValueKey('library-search')));
+    expect(sort.right, moreOrLessEquals(search.right));
   });
 }
