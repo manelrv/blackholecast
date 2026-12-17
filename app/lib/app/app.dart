@@ -14,6 +14,7 @@ import '../ui/theme/bhc_theme.dart';
 import 'desktop_menu_bar.dart';
 import 'download_automation.dart';
 import 'lifecycle_flush.dart';
+import 'notification_open_automation.dart';
 import 'opml_open_automation.dart';
 import 'refresh_on_resume.dart';
 import 'shortcuts_automation.dart';
@@ -72,7 +73,9 @@ class BlackholeCastApp extends ConsumerWidget {
           ),
         ),
       ),
-      home: const OpmlOpenAutomation(child: AppShell()),
+      home: const NotificationOpenAutomation(
+        child: OpmlOpenAutomation(child: AppShell()),
+      ),
     );
   }
 }

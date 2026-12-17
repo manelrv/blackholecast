@@ -3,6 +3,7 @@ import 'dart:ui' show Locale;
 import 'package:flutter/foundation.dart';
 
 import '../domain/background_refresh.dart';
+import '../domain/browse_tree.dart' show browseEpisodeId;
 import '../domain/episode_state_repository.dart' show EpisodeRef;
 import '../domain/feed_refresh.dart';
 import '../domain/playback_settings.dart';
@@ -166,6 +167,9 @@ NewEpisodeNotification newEpisodeNotification(
         ? body
         : l10n.newEpisodesNotificationBodyLists(body, listText),
     channelName: l10n.newEpisodesChannelName,
+    payload: episodes.length == 1
+        ? browseEpisodeId(episodes[0].feedUrl, episodes[0].episode.guid)
+        : null,
   );
 }
 

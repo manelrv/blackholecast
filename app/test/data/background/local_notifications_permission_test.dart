@@ -111,4 +111,50 @@ void main() {
     await LocalNotificationsNotifier().show(notification);
     expect(calls, isNot(contains('show')));
   });
+
+  test(
+    'the payload goes to the system and a launching tap reaches the app',
+    () async {
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      Object? shownPayload;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'initialize':
+            return true;
+          case 'areNotificationsEnabled':
+            return true;
+          case 'show':
+            shownPayload = (call.arguments as Map)['payload'];
+            return null;
+          case 'getNotificationAppLaunchDetails':
+            return <String, Object?>{
+              'notificationLaunchedApp': true,
+              'notificationResponse': <String, Object?>{
+                'notificationResponseType': 0,
+                'payload': 'episode:abc',
+              },
+            };
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final notifier = LocalNotificationsNotifier();
+      await notifier.show(
+        const NewEpisodeNotification(
+          title: '1 new episode',
+          body: 'A podcast',
+          channelName: 'New episodes',
+          payload: 'episode:abc',
+        ),
+      );
+      expect(shownPayload, 'episode:abc');
+
+      final taps = <String?>[];
+      await notifier.listenForTaps(taps.add);
+      expect(taps, ['episode:abc']);
+    },
+  );
 }

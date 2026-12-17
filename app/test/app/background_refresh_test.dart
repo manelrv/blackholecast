@@ -1,3 +1,5 @@
+import 'package:blackholecast/domain/browse_tree.dart';
+
 import 'dart:async';
 
 import 'package:blackholecast/app/background_refresh.dart';
@@ -199,6 +201,27 @@ void main() {
     expect(notifier.shown.single.title, '2 new episodes');
     expect(notifier.shown.single.body, 'Alpha');
     expect(notifier.shown.single.channelName, 'New episodes');
+  });
+
+  test('one episode carries its opaque id, several carry none', () async {
+    found([_episode('Alpha', 'a1')]);
+    await run();
+    expect(
+      notifier.shown.single.payload,
+      browseEpisodeId(Uri.parse('https://example.com/Alpha.xml'), 'a1'),
+    );
+    expect(notifier.shown.single.payload, isNot(contains('a1')));
+    expect(notifier.shown.single.payload, isNot(contains('example.com')));
+
+    notifier.shown.clear();
+    found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+    await run();
+    expect(notifier.shown.single.payload, isNull);
+
+    notifier.shown.clear();
+    found([_episode('Alpha', 'a1'), _episode('Bravo', 'b1')]);
+    await run();
+    expect(notifier.shown.single.payload, isNull);
   });
 
   test('a single episode reads in the singular', () async {
