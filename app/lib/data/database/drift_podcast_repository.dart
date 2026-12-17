@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
 
 import '../../domain/credential_store.dart';
 import '../../domain/download_manager.dart';
@@ -521,6 +521,17 @@ class DriftPodcastRepository implements PodcastRepository {
       return RefreshProblem.failed;
     }).distinct();
   }
+
+  @override
+  Stream<Set<Uri>> watchLoginUnreadableFeeds() =>
+      (_db.select(_db.podcasts)..where(
+            (p) =>
+                p.removed.equals(false) &
+                p.refreshError.equals(_loginUnreadableMarker),
+          ))
+          .watch()
+          .map((rows) => {for (final r in rows) Uri.parse(r.feedUrl)})
+          .distinct(setEquals);
 
   Future<PodcastRow?> _activeRow(String key) =>
       (_db.select(_db.podcasts)

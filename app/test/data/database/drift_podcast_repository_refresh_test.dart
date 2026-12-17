@@ -6,7 +6,7 @@ import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/domain/podcast_repository.dart'
-    show PodcastNotSubscribedException;
+    show PodcastNotSubscribedException, normalizeFeedUrl;
 import 'package:blackholecast/domain/podcast.dart' show Episode;
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
@@ -1114,6 +1114,9 @@ void main() {
         await repository.watchRefreshProblem(feed).first,
         RefreshProblem.loginUnreadable,
       );
+      expect(await repository.watchLoginUnreadableFeeds().first, {
+        normalizeFeedUrl(feed),
+      });
     });
 
     test('the loginUnreadable problem clears when the keychain reads '
@@ -1127,6 +1130,7 @@ void main() {
       await repository.refreshAll();
 
       expect(await repository.watchRefreshProblem(feed).first, isNull);
+      expect(await repository.watchLoginUnreadableFeeds().first, isEmpty);
     });
 
     test('refreshAll keeps an unauthorized problem as it was', () async {

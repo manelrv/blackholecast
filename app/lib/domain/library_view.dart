@@ -120,26 +120,36 @@ List<Podcast> sortPodcasts(
   Map<EpisodeRef, EpisodeState> states = const {},
   Map<Uri, Duration> listened = const {},
 }) {
-  int byTitle(Podcast a, Podcast b) {
-    final folded = foldForSearch(a.title).compareTo(foldForSearch(b.title));
-    return folded != 0 ? folded : a.title.compareTo(b.title);
+  // Each podcast's folded title and sort value are computed once, not on every
+  // comparison (the newest episode date and the unplayed count walk every
+  // episode).
+  final items = [
+    for (final p in podcasts) (podcast: p, folded: foldForSearch(p.title)),
+  ];
+  int byTitle(_Sortable x, _Sortable y) {
+    final folded = x.folded.compareTo(y.folded);
+    return folded != 0 ? folded : x.podcast.title.compareTo(y.podcast.title);
   }
 
-  /// Descending by [key]; null keys last.
-  int Function(Podcast, Podcast) descending<T extends Comparable<Object>>(
-    T? Function(Podcast) key,
-  ) => (a, b) {
-    final x = key(a), y = key(b);
-    if (x == null && y == null) return byTitle(a, b);
-    if (x == null) return 1;
-    if (y == null) return -1;
-    final c = y.compareTo(x);
-    return c != 0 ? c : byTitle(a, b);
-  };
+  /// Descending by the value of [value]; null values last.
+  List<_Sortable> descending<T extends Comparable<Object>>(
+    T? Function(Podcast) value,
+  ) {
+    final valued = [for (final i in items) (item: i, value: value(i.podcast))];
+    valued.sort((p, q) {
+      final x = p.value, y = q.value;
+      if (x == null && y == null) return byTitle(p.item, q.item);
+      if (x == null) return 1;
+      if (y == null) return -1;
+      final c = y.compareTo(x);
+      return c != 0 ? c : byTitle(p.item, q.item);
+    });
+    return [for (final v in valued) v.item];
+  }
 
-  final compare = switch (sort) {
+  final ordered = switch (sort) {
     PodcastSort.latestEpisode => descending<DateTime>(latestEpisodeAt),
-    PodcastSort.aToZ => byTitle,
+    PodcastSort.aToZ => items..sort(byTitle),
     PodcastSort.mostUnplayed => descending<num>(
       (p) => unplayedEpisodes(p, states),
     ),
@@ -149,8 +159,10 @@ List<Podcast> sortPodcasts(
       return time == null || time <= Duration.zero ? null : time.inMicroseconds;
     }),
   };
-  return podcasts.toList()..sort(compare);
+  return [for (final i in ordered) i.podcast];
 }
+
+typedef _Sortable = ({Podcast podcast, String folded});
 
 /// The podcasts whose title contains [query], ignoring case and accents and
 /// leading and trailing white space; an empty query keeps every podcast.

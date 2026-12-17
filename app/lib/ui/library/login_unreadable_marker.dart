@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../domain/feed_refresh.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 
@@ -14,10 +14,13 @@ class LoginUnreadableMarker extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final problem = ref.watch(refreshProblemProvider(feedUrl)).value;
-    if (problem != RefreshProblem.loginUnreadable) {
-      return const SizedBox.shrink();
-    }
+    final key = normalizeFeedUrl(feedUrl);
+    final unreadable = ref.watch(
+      loginUnreadableFeedsProvider.select(
+        (feeds) => feeds.value?.contains(key) ?? false,
+      ),
+    );
+    if (!unreadable) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     return Tooltip(
       message: l10n.libraryLoginUnreadable,
