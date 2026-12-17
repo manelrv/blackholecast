@@ -126,6 +126,7 @@ const (
 
 // The curated Spanish stations by id, in the order of curated_radio.json.
 const (
+	idRNE1      = "4a629927-b026-4cea-a093-4cf44ec69af5"
 	idRAC1      = "4c289274-8f55-4e8e-b3e0-cbfff38df83b"
 	idRAC105    = "6d5e38ec-02f3-44ba-a81c-301560593eef"
 	idEuskadi   = "079f3295-f381-4ac2-8e83-d01d76e3c90f"
@@ -270,7 +271,7 @@ func TestRadioFeaturedCuratedFirstThenPopular(t *testing.T) {
 	if len(got) != curatedSpan+3 {
 		t.Fatalf("got %d stations %v, want %d curated and 3 popular", len(got), got, curatedSpan)
 	}
-	if got[0] != idRAC1 || got[1] != idRAC105 || got[14] != idExtrem {
+	if got[0] != idRNE1 || got[12] != idEuskadi || got[15] != idExtrem || got[21] != idRAC105 {
 		t.Errorf("curated order = %v", got[:curatedSpan])
 	}
 	if !idsEqual(got[curatedSpan:], []string{"p1", "p2", "p4"}) {
@@ -330,22 +331,46 @@ func TestRadioFeaturedLanguageRanksTheAppLanguageFirstInEachPart(t *testing.T) {
 	h := newRadioHandler(f, &testClock{t: t0})
 	got := ids(decodeStations(t, do(h, featuredRadioURL+"&language=ca&limit=50", "")))
 	// Curated Catalan stations first (file order), then the other curated ones, curated before popular.
-	catalan := []string{idRAC1, idRAC105, "e96116b7-3018-47c4-98fb-178199bf8107", "8cb4d1a5-523d-11ea-be63-52543be04c81",
+	catalan := []string{idRAC1, "e96116b7-3018-47c4-98fb-178199bf8107", idRAC105, "8cb4d1a5-523d-11ea-be63-52543be04c81",
 		"69bc7084-523c-11ea-be63-52543be04c81", "699b4a49-6917-11ea-b1cf-52543be04c81", "ba71845c-3ceb-4278-9bb7-7b2e3cc6bc41",
 		"4a1441aa-9cf9-4d25-b642-e9598884e02b", "bace484c-0fa7-4e61-b513-eac88623e98c"}
 	if !idsEqual(got[:len(catalan)], catalan) {
 		t.Errorf("curated Catalan part = %v", got[:len(catalan)])
 	}
-	if got[len(catalan)] != idEuskadi {
-		t.Errorf("first non-Catalan curated = %s, want Radio Euskadi (file order)", got[len(catalan)])
+	if got[len(catalan)] != idRNE1 {
+		t.Errorf("first non-Catalan curated = %s, want RNE Radio 1 (file order: nationals first)", got[len(catalan)])
 	}
 	if !idsEqual(got[curatedSpan:], []string{"p-ca", "p-ca2", "p-es", "p-en", "p-none"}) {
 		t.Errorf("popular part = %v, want Catalan first, then the rest in upstream order", got[curatedSpan:])
 	}
 	// No language: file order and upstream order untouched.
 	got = ids(decodeStations(t, do(h, featuredRadioURL+"&limit=50", "")))
-	if got[0] != idRAC1 || got[7] != idEuskadi || !idsEqual(got[curatedSpan:], []string{"p-es", "p-en", "p-ca", "p-none", "p-ca2"}) {
+	if got[0] != idRNE1 || got[12] != idEuskadi || !idsEqual(got[curatedSpan:], []string{"p-es", "p-en", "p-ca", "p-none", "p-ca2"}) {
 		t.Errorf("without language: %v", got)
+	}
+}
+
+// S3.1: within each language the national stations come before the regional
+// ones, so the app in Spanish starts with the Spanish national stations and
+// the app in Catalan with the Catalan ones, most listened first.
+func TestRadioFeaturedCuratedOrderNationalBeforeRegionalPerLanguage(t *testing.T) {
+	h := newRadioHandler(&fakeRadio{}, &testClock{t: t0})
+	names := func(url string) []string {
+		var out []string
+		for _, s := range decodeStations(t, do(h, url, "")) {
+			out = append(out, s["name"].(string))
+		}
+		return out
+	}
+	nationals := []string{"RNE Radio 1", "RNE Radio 3", "RNE Radio Clásica", "RNE Radio 5", "Cadena SER", "COPE",
+		"Onda Cero", "LOS40", "Cadena 100", "Rock FM", "Cadena Dial", "esRadio"}
+	es := names(featuredRadioURL + "&language=es&limit=50")
+	if len(es) != curatedSpan || !idsEqual(es[:len(nationals)], nationals) || es[len(nationals)] != "Radio Euskadi" {
+		t.Errorf("language es starts with %v, want the Spanish nationals then Radio Euskadi", es[:len(nationals)+1])
+	}
+	ca := names(featuredRadioURL + "&language=ca&limit=50")
+	if len(ca) != curatedSpan || !idsEqual(ca[:3], []string{"RAC1", "Catalunya Ràdio", "RAC105"}) {
+		t.Errorf("language ca starts with %v, want RAC1, Catalunya Ràdio, RAC105", ca[:3])
 	}
 }
 
@@ -386,7 +411,7 @@ func TestRadioFeaturedForACountryWithoutCuratedStations(t *testing.T) {
 func TestRadioFeaturedDoesNotAskUpstreamWhenCuratedFillsTheLimit(t *testing.T) {
 	f := &fakeRadio{}
 	got := ids(decodeStations(t, do(newRadioHandler(f, &testClock{t: t0}), featuredRadioURL+"&limit=5", "")))
-	if len(got) != 5 || got[0] != idRAC1 {
+	if len(got) != 5 || got[0] != idRNE1 {
 		t.Errorf("ids = %v, want the first 5 curated", got)
 	}
 	if f.count("popular") != 0 {
