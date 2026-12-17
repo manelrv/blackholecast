@@ -133,7 +133,7 @@ const (
 	idCanalSur  = "013b6039-7c0b-442e-9617-15c7f068a056"
 	idAragon    = "e81ac601-8081-4059-b79d-4693ad74f09d"
 	idExtrem    = "ce4c826f-89fa-414c-b08e-67e44d1d327f"
-	curatedSpan = 15 // stations in the seed list
+	curatedSpan = 31 // stations in the curated list
 )
 
 func TestRadioSearchMapsParamsAndResponse(t *testing.T) {
@@ -270,7 +270,7 @@ func TestRadioFeaturedCuratedFirstThenPopular(t *testing.T) {
 	if len(got) != curatedSpan+3 {
 		t.Fatalf("got %d stations %v, want %d curated and 3 popular", len(got), got, curatedSpan)
 	}
-	if got[0] != idRAC1 || got[1] != idRAC105 || got[curatedSpan-1] != idExtrem {
+	if got[0] != idRAC1 || got[1] != idRAC105 || got[14] != idExtrem {
 		t.Errorf("curated order = %v", got[:curatedSpan])
 	}
 	if !idsEqual(got[curatedSpan:], []string{"p1", "p2", "p4"}) {
@@ -278,6 +278,36 @@ func TestRadioFeaturedCuratedFirstThenPopular(t *testing.T) {
 	}
 	if f.lastCountry != "ES" || f.lastLimit != 100 {
 		t.Errorf("popular asked for %q %d, want ES 100", f.lastCountry, f.lastLimit)
+	}
+}
+
+// T6: the national and regional stations of the curated Spain list are
+// present, and no curated stream carries a token or session signature (those
+// stop working, so they are left out of the list).
+func TestRadioCuratedSpainListHasNationalAndRegionalStationsAndNoTokenedURLs(t *testing.T) {
+	h := newRadioHandler(&fakeRadio{}, &testClock{t: t0})
+	got := decodeStations(t, do(h, featuredRadioURL+"&limit=50", ""))
+	if len(got) != curatedSpan {
+		t.Fatalf("got %d stations, want the %d curated ones", len(got), curatedSpan)
+	}
+	names := map[string]bool{}
+	for _, s := range got {
+		names[s["name"].(string)] = true
+		url := strings.ToLower(s["streamUrl"].(string))
+		for _, marker := range []string{"token=", "hdnts=", "wmsauthsign=", "policy=", "signature=", "brightcove", "session"} {
+			if strings.Contains(url, marker) {
+				t.Errorf("%v: stream %s carries %q (tokened or session URL)", s["name"], url, marker)
+			}
+		}
+	}
+	for _, want := range []string{
+		"RPA Asturias", "Onda Regional de Murcia", "La Radio Canaria",
+		"RNE Radio 1", "RNE Radio 3", "RNE Radio Clásica", "RNE Radio 5", "RNE Ràdio 4",
+		"Cadena SER", "COPE", "Onda Cero", "LOS40", "Cadena 100", "Rock FM", "Cadena Dial", "esRadio",
+	} {
+		if !names[want] {
+			t.Errorf("curated list lacks %q", want)
+		}
 	}
 }
 
@@ -302,7 +332,7 @@ func TestRadioFeaturedLanguageRanksTheAppLanguageFirstInEachPart(t *testing.T) {
 	// Curated Catalan stations first (file order), then the other curated ones, curated before popular.
 	catalan := []string{idRAC1, idRAC105, "e96116b7-3018-47c4-98fb-178199bf8107", "8cb4d1a5-523d-11ea-be63-52543be04c81",
 		"69bc7084-523c-11ea-be63-52543be04c81", "699b4a49-6917-11ea-b1cf-52543be04c81", "ba71845c-3ceb-4278-9bb7-7b2e3cc6bc41",
-		"4a1441aa-9cf9-4d25-b642-e9598884e02b"}
+		"4a1441aa-9cf9-4d25-b642-e9598884e02b", "bace484c-0fa7-4e61-b513-eac88623e98c"}
 	if !idsEqual(got[:len(catalan)], catalan) {
 		t.Errorf("curated Catalan part = %v", got[:len(catalan)])
 	}

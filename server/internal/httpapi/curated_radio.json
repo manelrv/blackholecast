@@ -220,5 +220,245 @@
       "news",
       "talk"
     ]
+  },
+  {
+    "id": "24c6a5e3-5acf-48d1-90e2-7aba2384c7e3",
+    "country": "ES",
+    "name": "RPA Asturias",
+    "streamUrl": "https://cdn-rtpa.watchity.net/wct-3545e416-1a16-44b5-b0db-481136ecacc9/continuous/7be5c015-1da2-4927-a49b-8d232faa69be/radio/index.m3u8",
+    "homepage": "https://www.rtpa.es/rpa-radio",
+    "source": "https://www.rtpa.es/rpa-radio",
+    "languages": [
+      "es",
+      "ast"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "a26b42cf-0519-41d7-abd1-03e89f99b7f9",
+    "country": "ES",
+    "name": "Onda Regional de Murcia",
+    "streamUrl": "https://crmlive.redctnet.es/liveedge/orm/orm/playlist.m3u8",
+    "homepage": "https://www.orm.es/",
+    "source": "https://www.orm.es/directo/orm/",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "curated:la-radio-canaria",
+    "country": "ES",
+    "name": "La Radio Canaria",
+    "streamUrl": "https://radio1-rtvc.flumotion.cloud/playlist.m3u8",
+    "homepage": "https://rtvc.es/la-radio-canaria-en-directo/",
+    "source": "https://rtvc.es/la-radio-canaria-en-directo/",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "4a629927-b026-4cea-a093-4cf44ec69af5",
+    "country": "ES",
+    "name": "RNE Radio 1",
+    "streamUrl": "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r1_main.m3u8",
+    "homepage": "https://www.rtve.es/play/radio/rne/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/4a629927-b026-4cea-a093-4cf44ec69af5",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "d8b6ba19-f431-471e-9598-94f42af0d3ac",
+    "country": "ES",
+    "name": "RNE Radio 3",
+    "streamUrl": "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r3_main.m3u8",
+    "homepage": "https://www.rtve.es/play/radio/radio-3/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/d8b6ba19-f431-471e-9598-94f42af0d3ac",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "music",
+      "indie"
+    ]
+  },
+  {
+    "id": "6da055c0-389c-40d8-bd16-f90167987c14",
+    "country": "ES",
+    "name": "RNE Radio Clásica",
+    "streamUrl": "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r2_main.m3u8",
+    "homepage": "https://www.rtve.es/play/radio/radio-clasica/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/6da055c0-389c-40d8-bd16-f90167987c14",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "music",
+      "classical"
+    ]
+  },
+  {
+    "id": "5d6b5573-d661-477a-82fc-1d0d03799679",
+    "country": "ES",
+    "name": "RNE Radio 5",
+    "streamUrl": "https://dispatcher.rndfnk.com/crtve/rne5/main/mp3/high",
+    "homepage": "https://www.rtve.es/play/radio/radio-5/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/5d6b5573-d661-477a-82fc-1d0d03799679",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news"
+    ]
+  },
+  {
+    "id": "bace484c-0fa7-4e61-b513-eac88623e98c",
+    "country": "ES",
+    "name": "RNE Ràdio 4",
+    "streamUrl": "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r4_main.m3u8",
+    "homepage": "https://www.rtve.es/play/radio/radio-4/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/bace484c-0fa7-4e61-b513-eac88623e98c",
+    "languages": [
+      "ca"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "78b543d6-bdee-444a-a846-c626642c41bb",
+    "country": "ES",
+    "name": "Cadena SER",
+    "streamUrl": "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENASER.mp3",
+    "homepage": "https://cadenaser.com/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/78b543d6-bdee-444a-a846-c626642c41bb",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "00526b4f-47a3-432d-baca-f914c1273f0b",
+    "country": "ES",
+    "name": "COPE",
+    "streamUrl": "https://net1-cope-rrcast.flumotion.com/cope/net1-low.mp3",
+    "homepage": "https://www.cope.es/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/00526b4f-47a3-432d-baca-f914c1273f0b",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "f689bded-29d7-41f4-866d-55e0e18591db",
+    "country": "ES",
+    "name": "Onda Cero",
+    "streamUrl": "https://atres-live.ondacero.es/live/ondacero/bitrate_1.m3u8",
+    "homepage": "https://www.ondacero.es/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/f689bded-29d7-41f4-866d-55e0e18591db",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
+  },
+  {
+    "id": "18ad8ae6-019d-4782-8faa-fb348d9fcae0",
+    "country": "ES",
+    "name": "LOS40",
+    "streamUrl": "https://20103.live.streamtheworld.com/LOS40_SC",
+    "homepage": "https://los40.com/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/18ad8ae6-019d-4782-8faa-fb348d9fcae0",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "music",
+      "pop"
+    ]
+  },
+  {
+    "id": "960c37c6-0601-11e8-ae97-52543be04c81",
+    "country": "ES",
+    "name": "Cadena 100",
+    "streamUrl": "https://cadena100-streamers-mp3.flumotion.com/cope/cadena100.mp3",
+    "homepage": "https://www.cadena100.es/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/960c37c6-0601-11e8-ae97-52543be04c81",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "music",
+      "pop"
+    ]
+  },
+  {
+    "id": "e46649e5-adff-42fb-b991-74d3de402576",
+    "country": "ES",
+    "name": "Rock FM",
+    "streamUrl": "https://rockfm-cope-rrcast.flumotion.com/cope/rockfm-low.mp3",
+    "homepage": "https://www.rockfm.fm/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/e46649e5-adff-42fb-b991-74d3de402576",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "music",
+      "rock"
+    ]
+  },
+  {
+    "id": "84c6f3cc-3c66-415d-aff5-050b5f330adc",
+    "country": "ES",
+    "name": "Cadena Dial",
+    "streamUrl": "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3",
+    "homepage": "https://www.cadenadial.com/",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/84c6f3cc-3c66-415d-aff5-050b5f330adc",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "music",
+      "pop"
+    ]
+  },
+  {
+    "id": "17edf96d-0b55-43da-bd72-79b45d0f0eb3",
+    "country": "ES",
+    "name": "esRadio",
+    "streamUrl": "https://libertaddigital-radio-live1.flumotion.com/libertaddigital/ld-live1-low.mp3",
+    "homepage": "https://esradio.libertaddigital.com/directo.html",
+    "source": "https://de1.api.radio-browser.info/json/stations/byuuid/17edf96d-0b55-43da-bd72-79b45d0f0eb3",
+    "languages": [
+      "es"
+    ],
+    "tags": [
+      "news",
+      "talk"
+    ]
   }
 ]
