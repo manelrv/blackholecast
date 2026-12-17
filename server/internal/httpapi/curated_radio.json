@@ -64,6 +64,7 @@
     "name": "Cadena SER",
     "streamUrl": "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENASER.mp3",
     "homepage": "https://cadenaser.com/",
+    "favicon": "https://cadenaser.com/apple-touch-icon-180x180.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/78b543d6-bdee-444a-a846-c626642c41bb",
     "languages": [
       "es"
@@ -79,6 +80,7 @@
     "name": "COPE",
     "streamUrl": "https://net1-cope-rrcast.flumotion.com/cope/net1-low.mp3",
     "homepage": "https://www.cope.es/",
+    "favicon": "https://www.cope.es/estaticos/apple-touch-icon-192x192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/00526b4f-47a3-432d-baca-f914c1273f0b",
     "languages": [
       "es"
@@ -94,6 +96,7 @@
     "name": "Onda Cero",
     "streamUrl": "https://atres-live.ondacero.es/live/ondacero/bitrate_1.m3u8",
     "homepage": "https://www.ondacero.es/",
+    "favicon": "https://static.ondacero.es/img/favicon.ico",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/f689bded-29d7-41f4-866d-55e0e18591db",
     "languages": [
       "es"
@@ -109,6 +112,7 @@
     "name": "LOS40",
     "streamUrl": "https://20103.live.streamtheworld.com/LOS40_SC",
     "homepage": "https://los40.com/",
+    "favicon": "https://los40es00.epimg.net/estaticos/recursosgraficos/v1/img/app/los40_192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/18ad8ae6-019d-4782-8faa-fb348d9fcae0",
     "languages": [
       "es"
@@ -124,6 +128,7 @@
     "name": "Cadena 100",
     "streamUrl": "https://cadena100-streamers-mp3.flumotion.com/cope/cadena100.mp3",
     "homepage": "https://www.cadena100.es/",
+    "favicon": "https://www.cadena100.es/estaticos/apple-touch-icon-192x192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/960c37c6-0601-11e8-ae97-52543be04c81",
     "languages": [
       "es"
@@ -139,6 +144,7 @@
     "name": "Rock FM",
     "streamUrl": "https://rockfm-cope-rrcast.flumotion.com/cope/rockfm-low.mp3",
     "homepage": "https://www.rockfm.fm/",
+    "favicon": "https://www.rockfm.fm/estaticos/apple-touch-icon-192x192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/e46649e5-adff-42fb-b991-74d3de402576",
     "languages": [
       "es"
@@ -154,6 +160,7 @@
     "name": "Cadena Dial",
     "streamUrl": "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3",
     "homepage": "https://www.cadenadial.com/",
+    "favicon": "https://www.cadenadial.com/wp-content/uploads/2024/03/cropped-512x512_favicon_dial-192x192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/84c6f3cc-3c66-415d-aff5-050b5f330adc",
     "languages": [
       "es"
@@ -169,6 +176,7 @@
     "name": "esRadio",
     "streamUrl": "https://libertaddigital-radio-live1.flumotion.com/libertaddigital/ld-live1-low.mp3",
     "homepage": "https://esradio.libertaddigital.com/directo.html",
+    "favicon": "https://s.libertaddigital.com/logos/esradio/256.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/17edf96d-0b55-43da-bd72-79b45d0f0eb3",
     "languages": [
       "es"
@@ -184,6 +192,7 @@
     "name": "Radio Euskadi",
     "streamUrl": "http://mp3-eitb.stream.flumotion.com/eitb/radioeuskadi.mp3",
     "homepage": "https://www.eitb.eus/",
+    "favicon": "https://www.eitb.eus/apple-touch-icon.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/079f3295-f381-4ac2-8e83-d01d76e3c90f",
     "languages": [
       "es",
@@ -200,6 +209,7 @@
     "name": "Canal Sur Radio",
     "streamUrl": "https://rtva-live-radio.flumotion.com/rtva/csr.mp3",
     "homepage": "https://www.canalsur.es/radio_directo-2014.html?directo=player_csr",
+    "favicon": "https://static.canalsur.es/canalsur/public/file/2026/0506/13/apple-touch-icon-web-editorial.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/013b6039-7c0b-442e-9617-15c7f068a056",
     "languages": [
       "es"
@@ -215,6 +225,7 @@
     "name": "Aragón Radio",
     "streamUrl": "https://eu.mdstrm.com/audio/69934495897db8e420c636a4/live.m3u8",
     "homepage": "https://www.aragonplay.es/radios/aragon-radio",
+    "favicon": "https://ott-assets.mdstrm.com/698b79117070d0ead9468dda/6993505ac54da41521438813/assets/Logosinnombre.png",
     "source": "https://www.aragonplay.es/radios/aragon-radio",
     "languages": [
       "es"
@@ -230,6 +241,7 @@
     "name": "Canal Extremadura Radio",
     "streamUrl": "https://dpdcrurkn82q1.cloudfront.net/wct-24e14bfa-c6bf-4b58-9b12-dda97484f818/continuous/4d975a39-0232-43e0-9277-9503453777a9/radio-live/radio_128k-aac.m3u8",
     "homepage": "https://canalextremadura.es/",
+    "favicon": "https://canalextremadura.es/themes/custom/cx_frontend/favicon.ico",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/ce4c826f-89fa-414c-b08e-67e44d1d327f",
     "languages": [
       "es"
@@ -245,6 +257,7 @@
     "name": "RPA Asturias",
     "streamUrl": "https://cdn-rtpa.watchity.net/wct-3545e416-1a16-44b5-b0db-481136ecacc9/continuous/7be5c015-1da2-4927-a49b-8d232faa69be/radio/index.m3u8",
     "homepage": "https://www.rtpa.es/rpa-radio",
+    "favicon": "https://www.rtpa.es/favicon.ico",
     "source": "https://www.rtpa.es/rpa-radio",
     "languages": [
       "es",
@@ -261,6 +274,7 @@
     "name": "Onda Regional de Murcia",
     "streamUrl": "https://crmlive.redctnet.es/liveedge/orm/orm/playlist.m3u8",
     "homepage": "https://www.orm.es/",
+    "favicon": "https://www.orm.es/img/apple-touch-icon.png",
     "source": "https://www.orm.es/directo/orm/",
     "languages": [
       "es"
@@ -276,6 +290,7 @@
     "name": "La Radio Canaria",
     "streamUrl": "https://radio1-rtvc.flumotion.cloud/playlist.m3u8",
     "homepage": "https://rtvc.es/la-radio-canaria-en-directo/",
+    "favicon": "https://cdn.rtvc.es/archivos/2026/05/favicon180.png",
     "source": "https://rtvc.es/la-radio-canaria-en-directo/",
     "languages": [
       "es"
@@ -291,6 +306,7 @@
     "name": "RAC1",
     "streamUrl": "https://playerservices.streamtheworld.com/api/livestream-redirect/RAC_1.mp3",
     "homepage": "https://www.rac1.cat/",
+    "favicon": "https://www.rac1.cat/apple-touch-icon-152x152.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/4c289274-8f55-4e8e-b3e0-cbfff38df83b",
     "languages": [
       "ca"
@@ -306,6 +322,7 @@
     "name": "Catalunya Ràdio",
     "streamUrl": "https://directes-radio-int.3catdirectes.cat/live-content/catalunya-radio-hls/bitrate_1.m3u8",
     "homepage": "https://www.3cat.cat/3cat/directes/catalunya-radio/",
+    "favicon": "https://www.3cat.cat/_resources/favicons/3cat-favicon-192x192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/e96116b7-3018-47c4-98fb-178199bf8107",
     "languages": [
       "ca"
@@ -321,6 +338,7 @@
     "name": "RAC105",
     "streamUrl": "https://playerservices.streamtheworld.com/api/livestream-redirect/RAC105.mp3",
     "homepage": "https://www.rac105.cat/",
+    "favicon": "https://www.rac105.cat/apple-touch-icon.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/6d5e38ec-02f3-44ba-a81c-301560593eef",
     "languages": [
       "ca"
@@ -335,6 +353,7 @@
     "name": "Catalunya Música",
     "streamUrl": "https://shoutcast.ccma.cat/ccma/catalunyamusicaHD.mp3",
     "homepage": "https://www.ccma.cat/catradio/catalunya-musica/",
+    "favicon": "https://statics.3cat.cat/img/favicons/catmusica-favicon-192x192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/8cb4d1a5-523d-11ea-be63-52543be04c81",
     "languages": [
       "ca"
@@ -350,6 +369,7 @@
     "name": "Catalunya Informació",
     "streamUrl": "https://shoutcast.ccma.cat/ccma/catalunyainformacioHD.mp3",
     "homepage": "https://www.catradio.cat/catinfo",
+    "favicon": "https://statics.3cat.cat/img/favicons/catinfo-favicon-192x192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/69bc7084-523c-11ea-be63-52543be04c81",
     "languages": [
       "ca"
@@ -364,6 +384,7 @@
     "name": "iCat",
     "streamUrl": "https://shoutcast.ccma.cat/ccma/icatHD.mp3",
     "homepage": "https://www.ccma.cat/catradio/directe/icat/",
+    "favicon": "https://statics.3cat.cat/img/favicons/icat-favicon-192x192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/699b4a49-6917-11ea-b1cf-52543be04c81",
     "languages": [
       "ca"
@@ -378,6 +399,7 @@
     "name": "Flaix FM",
     "streamUrl": "https://stream.flaixfm.cat/icecast",
     "homepage": "https://flaixfm.cat/",
+    "favicon": "https://flaixfm.cat/favicon.ico",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/ba71845c-3ceb-4278-9bb7-7b2e3cc6bc41",
     "languages": [
       "ca"
@@ -393,6 +415,7 @@
     "name": "IB3 Ràdio",
     "streamUrl": "https://icecast.ib3radio.com/ib3radio.mp3",
     "homepage": "https://ib3radio.com/",
+    "favicon": "https://d3u5tmyuxvrrla.cloudfront.net/apple-touch-icon-192x192.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/4a1441aa-9cf9-4d25-b642-e9598884e02b",
     "languages": [
       "ca"
@@ -423,6 +446,7 @@
     "name": "Euskadi Irratia",
     "streamUrl": "http://mp3-eitb.stream.flumotion.com/eitb/euskadiirratia.mp3",
     "homepage": "https://www.eitb.eus/",
+    "favicon": "https://www.eitb.eus/apple-touch-icon.png",
     "source": "https://de1.api.radio-browser.info/json/stations/byuuid/007f961c-5dd6-4b34-9e84-f26b35b09853",
     "languages": [
       "eu"

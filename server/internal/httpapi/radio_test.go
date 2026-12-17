@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -309,6 +310,37 @@ func TestRadioCuratedSpainListHasNationalAndRegionalStationsAndNoTokenedURLs(t *
 		if !names[want] {
 			t.Errorf("curated list lacks %q", want)
 		}
+	}
+}
+
+// T14 (S3.2): a curated favicon is the broadcaster's own https logo, with
+// the same bans as a stream URL (no userinfo, no token or session signature).
+// The count is pinned: 24 of the 31 stations have a logo; the other seven
+// (the five RNE stations, Gaztea, Radio Galega) have no square raster logo
+// from the broadcaster. Raising it means a new checked logo, so update it.
+func TestRadioCuratedFaviconsAreHTTPSWithoutUserInfoOrTokens(t *testing.T) {
+	const wantWithFavicon = 24
+	h := newRadioHandler(&fakeRadio{}, &testClock{t: t0})
+	with := 0
+	for _, s := range decodeStations(t, do(h, featuredRadioURL+"&limit=50", "")) {
+		fav, ok := s["favicon"].(string)
+		if !ok {
+			continue
+		}
+		with++
+		u, err := url.Parse(fav)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			t.Errorf("%v: favicon %q is not an https URL without userinfo", s["name"], fav)
+		}
+		low := strings.ToLower(fav)
+		for _, marker := range []string{"token=", "hdnts=", "wmsauthsign=", "policy=", "signature=", "auth=", "brightcove", "session"} {
+			if strings.Contains(low, marker) {
+				t.Errorf("%v: favicon %s carries %q (tokened or session URL)", s["name"], fav, marker)
+			}
+		}
+	}
+	if with != wantWithFavicon {
+		t.Errorf("%d curated stations have a favicon, want %d", with, wantWithFavicon)
 	}
 }
 
