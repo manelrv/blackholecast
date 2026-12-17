@@ -21,7 +21,7 @@ abstract interface class RadioApi {
   Future<List<RadioStation>> featured({
     required String country,
     String? language,
-    int limit = 30,
+    int limit = 50,
   });
 
   /// One station by id; null when the server does not know it.
@@ -50,7 +50,7 @@ class UnconfiguredRadioApi implements RadioApi {
   Future<List<RadioStation>> featured({
     required String country,
     String? language,
-    int limit = 30,
+    int limit = 50,
   }) async => _fail();
 
   @override

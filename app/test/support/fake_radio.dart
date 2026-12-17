@@ -32,7 +32,7 @@ class FakeRadioApi implements RadioApi {
   Future<List<RadioStation>> featured({
     required String country,
     String? language,
-    int limit = 30,
+    int limit = 50,
   }) async {
     featuredCalls.add((country: country, language: language));
     await featuredGate;
