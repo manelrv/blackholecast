@@ -75,9 +75,9 @@ func TestCuratedFileHasTheApprovedLists(t *testing.T) {
 			"https://www.ivoox.com/feed_fg_f167643_filtro_1.xml", "https://feeds.ivoox.com/feed_fg_f1320674_filtro_1.xml",
 			"https://feeds.ivoox.com/feed_fg_f1584763_filtro_1.xml", "https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml",
 		},
-		"ca": {"https://dinamics.3cat.cat/public/podcast/catradio/xml/9/5/podprograma1859.xml", "https://anchor.fm/s/10e30d900/podcast/rss"},
+		"ca": {"https://dinamics.3cat.cat/public/podcast/catradio/xml/9/5/podprograma1859.xml", "https://dinamics.3cat.cat/public/podcast/catradio/xml/7/3/podprograma2037.xml"},
 	}
-	size := map[string]int{"en": 8, "es": 12, "ca": 8}
+	size := map[string]int{"en": 8, "es": 11, "ca": 6}
 	for lang, want := range first {
 		urls := m[lang]
 		if len(urls) != size[lang] {
@@ -98,6 +98,47 @@ func TestCuratedFileHasTheApprovedLists(t *testing.T) {
 	}
 	if len(m) != 3 {
 		t.Errorf("languages = %d, want en, es, ca only", len(m))
+	}
+}
+
+// Four curated shows were skipped silently because Podcast Index does not
+// index the URL the file listed (podcastindex_feeds.db of 2026-12-13):
+//   - Entiende Tu Mente is indexed (feed id 2074762) under the ivoox mirror of
+//     the publisher's feed (same 466 episodes as the Acast feed), so the file
+//     lists that URL;
+//   - Popap (only a stale http ccma.cat URL), La Sotana (the ivoox feed stops
+//     in February 2026; the current Anchor feed is not indexed) and La Escóbula
+//     de la Brújula (the official Podium feed is not indexed; the indexed
+//     Spreaker copy is another publisher's) are left out until Podcast Index
+//     indexes the publisher's current https feed.
+func TestCuratedFileListsOnlyFeedsPodcastIndexResolves(t *testing.T) {
+	m := curatedFile(t)
+	has := func(lang, u string) bool {
+		for _, x := range m[lang] {
+			if x == u {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("es", "https://ar.ivoox.com/es/espodcast-entiende-tu-mente_fg_f1394032_filtro_1.xml") {
+		t.Error("es: Entiende Tu Mente must use the URL Podcast Index indexed")
+	}
+	for lang, gone := range map[string][]string{
+		"es": {
+			"https://feeds.acast.com/public/shows/69779e4cf4b515342e3b249c",
+			"https://www.omnycontent.com/d/playlist/2446592a-b80e-4d28-a4fd-ae4c0140ac11/9afe58f0-d402-4e05-a5ce-aead00a0ba96/fd25a142-cbf1-4f2b-9146-aead00a0bab7/podcast.rss",
+		},
+		"ca": {
+			"https://anchor.fm/s/10e30d900/podcast/rss",
+			"https://dinamics.3cat.cat/public/podcast/catradio/xml/7/3/podprograma1737.xml",
+		},
+	} {
+		for _, u := range gone {
+			if has(lang, u) {
+				t.Errorf("%s: %s is not indexed by Podcast Index and must stay out", lang, u)
+			}
+		}
 	}
 }
 
@@ -131,7 +172,7 @@ func TestHomeCuratedFirstInFileOrderThenTrending(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
-	if got := bodyTitles(t, rec.Body.Bytes()); got != "ca-0,ca-1,ca-2,ca-3,ca-4,ca-5,ca-6,ca-7,T1,T2" {
+	if got := bodyTitles(t, rec.Body.Bytes()); got != "ca-0,ca-1,ca-2,ca-3,ca-4,ca-5,T1,T2" {
 		t.Errorf("titles = %s", got)
 	}
 	if strings.Join(f.langs, ",") != "ca" || f.cat != "" {
