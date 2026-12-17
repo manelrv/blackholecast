@@ -8,6 +8,7 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/episode_player.dart' show PlaybackState;
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/radio_station.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:blackholecast/data/player/browse_media_items.dart'
@@ -115,15 +116,15 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
   });
 
-  test('the root returns the four tabs in the Android Auto order', () async {
+  test('the root returns the four tabs in the car order (S5.3)', () async {
     final items = await fromNative('children', {'parentId': 'root'}) as List;
     expect(
       [for (final i in items) (i as Map)['title']],
-      ['Up Next', 'Continue listening', 'Library', 'Lists'],
+      ['Library', 'Continue listening', 'Up Next', 'Lists'],
     );
     expect(
       [for (final i in items) (i as Map)['id']],
-      ['tab:up_next', 'tab:continue', 'tab:library', 'tab:lists'],
+      ['tab:library', 'tab:continue', 'tab:up_next', 'tab:lists'],
     );
     expect(items.every((i) => (i as Map)['playable'] == false), isTrue);
   });
@@ -133,9 +134,9 @@ void main() {
     expect(
       [for (final i in items) (i as Map)['emptyTitle']],
       [
-        'The queue is empty',
-        'Nothing in progress',
         'Your podcasts will appear here.',
+        'Nothing in progress',
+        'The queue is empty',
         'You have no lists yet',
       ],
     );
@@ -147,9 +148,9 @@ void main() {
     expect(
       [for (final i in items) (i as Map)['emptyTitle']],
       [
-        'La cola está vacía',
-        'Nada en curso',
         'Tus podcasts aparecerán aquí.',
+        'Nada en curso',
+        'La cola está vacía',
         'Todavía no tienes listas',
       ],
     );
@@ -528,6 +529,19 @@ void main() {
       expect(options, hasLength(1));
       expect((options.single.arguments as Map)['speed'], 1.2);
     });
+  });
+
+  test('cycleSpeed on a live station changes nothing', () async {
+    const station = RadioStation(
+      id: 'a',
+      name: 'A',
+      streamUrl: 'https://radio.test/a',
+    );
+    final (radio, item) = liveItemOf(station);
+    player.emit(PlaybackState(podcast: radio, episode: item, station: station));
+    await pumpEventQueue();
+    expect(await fromNative('cycleSpeed', null), 1.0);
+    expect(player.speedCalls, isEmpty);
   });
 
   group('nowPlayingPodcast (T9)', () {

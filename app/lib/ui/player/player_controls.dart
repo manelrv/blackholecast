@@ -13,6 +13,7 @@ import '../episode/episode_actions_menu.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_typography.dart';
+import 'live_badge.dart';
 import 'mini_player.dart' show PlayPauseButton;
 import 'player_cover.dart';
 import 'player_scrubber.dart';
@@ -55,6 +56,13 @@ class PlayerSeekBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A station has no progress and nothing to seek: it says it is live.
+    if (state.live) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 20),
+        child: Center(child: LiveBadge()),
+      );
+    }
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
@@ -122,6 +130,12 @@ class PlayerTransport extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final player = ref.read(episodePlayerProvider);
+    // A station: play or pause, no skips.
+    if (state.live) {
+      return Center(
+        child: PlayPauseButton(state: state, player: player, primary: true),
+      );
+    }
     final settings =
         ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
     final hasNext = ref.watch(queueProvider).value?.isNotEmpty ?? false;
@@ -257,7 +271,11 @@ class PlayerSecondaryRow extends ConsumerWidget {
     required this.sleep,
     this.podcast,
     this.episode,
+    this.live = false,
   });
+
+  /// A station plays: its speed is fixed, so only the sleep timer shows.
+  final bool live;
 
   final double speed;
   final SleepTimerState sleep;
@@ -285,27 +303,31 @@ class PlayerSecondaryRow extends ConsumerWidget {
     };
     return Row(
       children: [
-        Expanded(
-          child: Tooltip(
-            message: l10n.playerSpeed,
-            child: TextButton(
-              style: style,
-              onPressed: () => showSpeedSheet(context),
-              // Normal speed shows no value, only the icon.
-              child: speed == 1.0
-                  ? const Icon(Icons.speed, size: 18)
-                  : Text(
-                      l10n.playerSpeedValue(speed),
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
+        if (!live) ...[
+          Expanded(
+            child: Tooltip(
+              message: l10n.playerSpeed,
+              child: TextButton(
+                style: style,
+                onPressed: () => showSpeedSheet(context),
+                // Normal speed shows no value, only the icon.
+                child: speed == 1.0
+                    ? const Icon(Icons.speed, size: 18)
+                    : Text(
+                        l10n.playerSpeedValue(speed),
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+              ),
             ),
           ),
-        ),
-        SizedBox(
-          height: 24,
-          child: VerticalDivider(width: 1, color: colors.hairline),
-        ),
+          SizedBox(
+            height: 24,
+            child: VerticalDivider(width: 1, color: colors.hairline),
+          ),
+        ],
         Expanded(
           child: Tooltip(
             message: l10n.playerSleepTimer,

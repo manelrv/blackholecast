@@ -271,6 +271,33 @@ class PodcastEpisodeSorts extends Table {
   Set<Column> get primaryKey => {feedUrl};
 }
 
+/// Favourite radio stations (live radio D52, v23), synced as the
+/// `radio_favourite` kind (whole item last-writer-wins). One row per
+/// [stationId] (a radio-browser `stationuuid` or a `curated:<slug>` id). The row
+/// keeps a snapshot of the station (name, stream URL, logo, country, languages,
+/// HLS flag) so a favourite survives the station leaving radio-browser; no
+/// foreign key. [languages] is a JSON list of strings. [position] is the place
+/// in the user's list (0 first; gaps allowed, ties by station id). [removed] is
+/// the tombstone of a removed favourite; rows are never deleted. [updatedAt] and
+/// [deviceId] are the item's stamp.
+@DataClassName('RadioFavouriteRow')
+class RadioFavourites extends Table {
+  TextColumn get stationId => text()();
+  TextColumn get name => text()();
+  TextColumn get streamUrl => text()();
+  TextColumn get favicon => text().nullable()();
+  TextColumn get countryCode => text().nullable()();
+  TextColumn get languages => text().withDefault(const Constant('[]'))();
+  BoolColumn get hls => boolean().withDefault(const Constant(false))();
+  IntColumn get position => integer()();
+  BoolColumn get removed => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {stationId};
+}
+
 /// Key/value store; holds `device_id`.
 @DataClassName('SettingRow')
 class Settings extends Table {

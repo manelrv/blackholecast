@@ -32,6 +32,12 @@ abstract final class WidgetKeys {
   static const artworkPath = 'artwork_path';
   static const publishedAtMs = 'published_at_ms';
 
+  /// A live station is loaded (D52): the widget shows `title` (the station)
+  /// over `podcast` (the stream's title, or "En directo"), with play and
+  /// pause only and no progress. Stored only while live: the publish that
+  /// ends it removes the key (a null value removes it).
+  static const live = 'live';
+
   // The words the iOS widget shows, in the app's language (from the ARB
   // files): the extension has no user-facing strings of its own.
   static const labelNothingPlaying = 'label_nothing_playing';
@@ -200,6 +206,11 @@ class WidgetPublisher {
   int? _skip;
   AppLocalizations? _l10n;
 
+  /// The widget may hold `live`: the last save that reached it set it, or a
+  /// previous run of the app did (the native prefs outlive the process), so it
+  /// starts true. Decided when the write runs, not when it is queued.
+  var _liveStored = true;
+
   Map<String, Object?>? _published;
   DateTime? _publishedAt;
   Uri? _artworkUrl;
@@ -234,10 +245,27 @@ class WidgetPublisher {
     };
   }
 
-  Map<String, Object?> _content() => {..._episodeContent(), ..._labels()};
+  Map<String, Object?> _content() {
+    return {..._episodeContent(), ..._labels()};
+  }
 
   Map<String, Object?> _episodeContent() {
     final episode = _state.episode;
+    if (episode != null && _state.live) {
+      return {
+        WidgetKeys.hasEpisode: true,
+        WidgetKeys.title: episode.title,
+        // Without labels (Android) the widget says "Live" in its own language.
+        WidgetKeys.podcast: _state.liveTitle ?? _l10n?.playerLive,
+        WidgetKeys.playing: _state.playing,
+        WidgetKeys.positionMs: null,
+        WidgetKeys.durationMs: null,
+        WidgetKeys.nextTitle: null,
+        WidgetKeys.skipForwardSeconds: null,
+        WidgetKeys.artworkPath: _artworkPath,
+        WidgetKeys.live: true,
+      };
+    }
     if (episode == null) {
       return {
         WidgetKeys.hasEpisode: false,
@@ -299,7 +327,9 @@ class WidgetPublisher {
           _state.playing &&
           _publishedAt != null &&
           _now().difference(_publishedAt!) >= progressInterval &&
-          previous[WidgetKeys.positionMs] != content[WidgetKeys.positionMs];
+          (_state.live ||
+              previous[WidgetKeys.positionMs] !=
+                  content[WidgetKeys.positionMs]);
       if (!due) return;
       final every = progressReloadInterval;
       reload =
@@ -316,19 +346,24 @@ class WidgetPublisher {
   void _publish(Map<String, Object?> content, {required bool reload}) {
     _published = content;
     _publishedAt = _now();
-    final stamped = {
-      ...content,
-      WidgetKeys.publishedAtMs: _publishedAt!.millisecondsSinceEpoch,
-    };
+    final publishedAtMs = _publishedAt!.millisecondsSinceEpoch;
     _writes = _writes.then((_) async {
       try {
         if (_disposed) return;
+        final stamped = {
+          ...content,
+          WidgetKeys.publishedAtMs: publishedAtMs,
+          // The widget may still hold `live`: remove it.
+          if (_liveStored && content[WidgetKeys.live] != true)
+            WidgetKeys.live: null,
+        };
         // Nothing to feed: no timer looks again. The next publish asks the
         // system anew (a state change, progress while playing) and so does
         // [onAppResumed].
         if (!await sink.hasWidgets()) return;
         _startArtwork();
         await sink.save(stamped);
+        _liveStored = content[WidgetKeys.live] == true;
         if (reload) {
           await sink.refresh();
           _reloadedAt = _now();

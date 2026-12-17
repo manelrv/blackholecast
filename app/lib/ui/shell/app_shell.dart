@@ -16,6 +16,7 @@ import '../../domain/shortcuts.dart';
 import '../../state/auto_transcription.dart';
 import '../../state/first_run.dart';
 import '../../state/providers.dart';
+import '../../state/radio.dart';
 import '../../state/transcribe_requests.dart';
 import '../add_podcast/add_podcast_screen.dart';
 import '../home/home_screen.dart';
@@ -422,6 +423,8 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    // Keeps the last station played for the next launch (S4.8).
+    ref.watch(lastStationTrackerProvider);
     final atHomeRoot =
         _current == ShellTab.home && !(_navigator?.canPop() ?? false);
     final loaded = ref.watch(

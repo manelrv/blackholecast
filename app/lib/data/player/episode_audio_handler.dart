@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:audio_service/audio_service.dart' as audio;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 // audio_service's `subscribeToChildren` returns an rxdart stream; rxdart is
 // its dependency and is not declared in our pubspec.
 import 'package:rxdart/rxdart.dart' show BehaviorSubject, ValueStream;
@@ -12,8 +14,10 @@ import '../../domain/episode_list.dart' show displayEpisodeTitle;
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
+import '../../domain/radio_station.dart';
 import '../../domain/queue_advancer.dart';
 import 'browse_media_items.dart';
+import 'radio_browse_source.dart';
 
 /// The rewind control: audio_service's [audio.MediaControl.rewind] with a
 /// circular seek-back arrow. The default double triangle reads as "previous
@@ -117,9 +121,25 @@ double nextSpeedPreset(double current) {
 /// dropped, as in the lists (`displayEpisodeTitle`); while a chapter with a
 /// title plays (S8) it is "Chapter \u2014 Episode". The chapter's own image is
 /// not used: the art would flicker on every chapter.
-audio.MediaItem? mediaItemFor(PlaybackState state) {
+///
+/// A station (D52) is the station's name over the title the stream sends (the
+/// artist line), or [liveLabel] ("Live") while it sends none; its logo is the
+/// art; no album, no duration.
+audio.MediaItem? mediaItemFor(
+  PlaybackState state, {
+  String liveLabel = 'Live',
+}) {
   final episode = state.episode;
   if (episode == null) return null;
+  final station = state.station;
+  if (station != null) {
+    return audio.MediaItem(
+      id: radioMediaId(station.id),
+      title: station.name,
+      artist: state.liveTitle ?? liveLabel,
+      artUri: browseArtUri(episode.imageUrl),
+    );
+  }
   final podcast = state.podcast;
   final chapter = state.chapter;
   final title = displayEpisodeTitle(podcast?.title ?? '', episode.title);
@@ -141,6 +161,10 @@ audio.MediaItem? mediaItemFor(PlaybackState state) {
   );
 }
 
+/// `PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN` (-1 ms): the session has no
+/// position to show.
+const positionUnknown = Duration(milliseconds: -1);
+
 /// The system playback state for [state]: controls, actions, processing state
 /// and position. Nothing loaded is idle, without controls.
 ///
@@ -151,6 +175,11 @@ audio.MediaItem? mediaItemFor(PlaybackState state) {
 /// stays on ±seconds. With [queueControl] the session accepts
 /// skip-to-queue-item (the Android Auto queue); it adds no button.
 ///
+/// With [liveUnknownPosition] a station publishes `PLAYBACK_POSITION_UNKNOWN`
+/// (-1) as its position: Android's media session otherwise extrapolates a
+/// position from 0 and Android Auto draws a progress bar ("0:05 / 0:00") for a
+/// stream with no duration. Android only: iOS would take -1 as elapsed time.
+///
 /// The system may always ask for a speed ([audio.MediaAction.setSpeed]): on
 /// iOS that enables `changePlaybackRateCommand`, which CarPlay's Now Playing
 /// speed button drives; Android adds no button for it.
@@ -160,6 +189,7 @@ audio.PlaybackState playbackStateFor(
   bool bookmarkControl = false,
   bool speedControl = false,
   bool queueControl = false,
+  bool liveUnknownPosition = false,
 }) {
   if (state.episode == null) {
     return audio.PlaybackState(
@@ -169,6 +199,26 @@ audio.PlaybackState playbackStateFor(
   final waiting = state.waitingForNetwork;
   final failed = !waiting && state.error != null;
   final playing = waiting || (state.playing && !failed);
+  if (state.live) {
+    // Live: play or pause only. No seek, skip, speed, queue, bookmark.
+    return audio.PlaybackState(
+      controls: [
+        if (playing) audio.MediaControl.pause else audio.MediaControl.play,
+      ],
+      systemActions: const {},
+      androidCompactActionIndices: const [0],
+      processingState: waiting
+          ? audio.AudioProcessingState.buffering
+          : failed
+          ? audio.AudioProcessingState.error
+          : state.loading
+          ? audio.AudioProcessingState.loading
+          : audio.AudioProcessingState.ready,
+      playing: playing,
+      updatePosition: liveUnknownPosition ? positionUnknown : Duration.zero,
+      errorMessage: failed ? '${state.error}' : null,
+    );
+  }
   final processingState = waiting
       ? audio.AudioProcessingState.buffering
       : failed
@@ -257,7 +307,9 @@ audio.PlaybackState playbackStateFor(
 /// podcast's settings apply; the loaded episode just resumes) or by voice with
 /// [playFromSearch] (a blank query resumes Up Next). When what a visited node
 /// shows changes (queue, library, states, lists, the loaded episode) the car
-/// is told to reload it; changes are coalesced for [browseDebounce] because a
+/// is told to reload it; with a [radio] source the Library tab starts with
+/// the Emisoras folder (favourite stations, Destacadas), and a station plays
+/// live through [playFromMediaId]; changes are coalesced for [browseDebounce] because a
 /// playing episode saves its position every few seconds. [browseStrings] gives
 /// the tree's texts, by default in the device language.
 class EpisodeAudioHandler extends audio.BaseAudioHandler
@@ -271,12 +323,17 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     this._bookmarkControl = false,
     this._speedControl = false,
     this._queueInSession = false,
+    bool? liveUnknownPosition,
     this._onBookmark,
     this._browse,
+    this._radio,
     this._coverFile,
     BrowseStrings Function()? browseStrings,
     this._browseDebounce = const Duration(seconds: 1),
-  }) : _browseStrings =
+  }) : _liveUnknownPosition =
+           liveUnknownPosition ??
+           defaultTargetPlatform == TargetPlatform.android,
+       _browseStrings =
            browseStrings ??
            (() => browseStringsFor(PlatformDispatcher.instance.locale)) {
     _publish(_player.state);
@@ -292,8 +349,10 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final bool _bookmarkControl;
   final bool _speedControl;
   final bool _queueInSession;
+  final bool _liveUnknownPosition;
   final Future<void> Function()? _onBookmark;
   final BrowseSource? _browse;
+  final RadioBrowseSource? _radio;
   final Future<Uri?> Function(Uri remote)? _coverFile;
   final BrowseStrings Function() _browseStrings;
   final Duration _browseDebounce;
@@ -302,8 +361,13 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   Timer? _sessionQueueTimer;
   String _sessionQueueSignature = '';
   StreamSubscription<void>? _browseSub;
+  StreamSubscription<void>? _radioSub;
   Timer? _browseTimer;
   String? _nowKey;
+
+  /// The title the playing station sends (null for a podcast): a change is
+  /// shown in the car's station list.
+  String? _liveTitleKey;
 
   /// The remote art of the published item and, once [_coverFile] found it,
   /// the `file:` URI that replaces it (the system then needs no network).
@@ -329,7 +393,15 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
       _scheduleBrowseRefresh();
       _scheduleSessionQueue();
     }
-    var item = mediaItemFor(state);
+    final liveTitleKey = state.live ? state.liveTitle : null;
+    if (liveTitleKey != _liveTitleKey) {
+      _liveTitleKey = liveTitleKey;
+      if (!episodeChanged) _scheduleBrowseRefresh();
+    }
+    var item = mediaItemFor(
+      state,
+      liveLabel: state.live ? _browseStrings().live : 'Live',
+    );
     final remote = item?.artUri;
     if (remote != _artRemote) {
       _artRemote = remote;
@@ -348,6 +420,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
       bookmarkControl: _bookmarkControl,
       speedControl: _speedControl,
       queueControl: _queueInSession,
+      liveUnknownPosition: _liveUnknownPosition,
     );
     if (episodeChanged || _worthPublishing(playbackState.value, next)) {
       playbackState.add(next);
@@ -404,6 +477,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
         !_sameList(_controlKeys(last), _controlKeys(next))) {
       return true;
     }
+    // No position (a station on Android): nothing to drift from.
+    if (next.updatePosition == positionUnknown) return false;
     // `position` extrapolates from updateTime only while playing and ready;
     // otherwise it is the last published position, which only a seek moves.
     final drift = (next.updatePosition - last.position).abs();
@@ -443,6 +518,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     await _sub.cancel();
     await _queueSub?.cancel();
     await _browseSub?.cancel();
+    await _radioSub?.cancel();
     for (final subject in _children.values) {
       await subject.close();
     }
@@ -450,6 +526,9 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   bool get _loaded => _player.state.episode != null;
+
+  /// A station is playing: nothing to skip or seek in.
+  bool get _live => _player.state.live;
 
   /// What the player is doing now and every change (CarPlay's playback
   /// options follow its speed).
@@ -461,7 +540,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   ({String id, String title})? get nowPlayingPodcast {
     final state = _player.state;
     final podcast = state.podcast;
-    if (state.episode == null || podcast == null) return null;
+    if (state.episode == null || podcast == null || state.live) return null;
     return (id: browsePodcastId(podcast.feedUrl), title: podcast.title);
   }
 
@@ -498,7 +577,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   Future<void> _skip({required bool forward}) async {
-    if (!_loaded) return;
+    if (!_loaded || _live) return;
     final settings = await _currentSettings();
     if (!_loaded) return;
     final delta = forward
@@ -516,6 +595,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   /// Plays the next queued episode; nothing if there is none.
   Future<void> _nextEpisode() async {
+    if (_live) return;
     try {
       await _queue?.playNext();
     } catch (_) {
@@ -524,6 +604,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   Future<void> _headsetNext() async {
+    if (_live) return;
     final settings = await _currentSettings();
     if (settings.headsetButtons == HeadsetButtonsMode.episode) {
       await _nextEpisode();
@@ -533,6 +614,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   Future<void> _headsetPrevious() async {
+    if (_live) return;
     final settings = await _currentSettings();
     if (settings.headsetButtons == HeadsetButtonsMode.episode) {
       if (_loaded) await _player.seek(Duration.zero);
@@ -560,6 +642,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     String name, [
     Map<String, dynamic>? extras,
   ]) async {
+    if (_live) return;
     if (name == nextEpisodeActionName) {
       await _nextEpisode();
     } else if (name == speedActionName) {
@@ -578,8 +661,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   /// A speed asked by the system (CarPlay's rate button, a transport control).
+  /// A live stream has no speed: the command is dropped, not kept for the next
+  /// podcast.
   @override
-  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  Future<void> setSpeed(double speed) =>
+      _live ? Future.value() : _player.setSpeed(speed);
 
   // ---- Android Auto (S2) ----
 
@@ -614,23 +700,53 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     await playFromMediaId(items[index].id);
   }
 
-  Future<BrowseTree?> _tree() async {
+  /// The tree for now. [featured] asks for the featured stations too (a
+  /// network lookup, so only for the Destacadas node and a station id).
+  Future<BrowseTree?> _tree({bool featured = false}) async {
     final source = _browse;
     if (source == null) return null;
     try {
-      final data = await source.load();
+      var data = await source.load();
       final state = _player.state;
       final podcast = state.podcast;
       final episode = state.episode;
-      return BrowseTree(
-        data.withNowPlaying(
-          podcast == null || episode == null ? null : (podcast, episode),
-        ),
-        _browseStrings(),
+      data = data.withNowPlaying(
+        podcast == null || episode == null || state.live
+            ? null
+            : (podcast, episode),
       );
+      final radio = _radio;
+      if (radio != null) {
+        List<RadioStation> stations;
+        try {
+          stations = await radio.favourites();
+        } catch (_) {
+          stations = const [];
+        }
+        data = data.withRadio(
+          stations: stations,
+          featured: featured ? await radio.featured() : const [],
+          playing: state.station,
+          liveTitle: state.liveTitle,
+        );
+      }
+      return BrowseTree(data, _browseStrings());
     } catch (_) {
       return null;
     }
+  }
+
+  /// The tree for [id]: a station that is not a favourite or the playing one
+  /// is looked up among the featured stations (a network lookup, kept for a
+  /// while by the radio source), so the others never ask for them.
+  Future<BrowseTree?> _treeFor(String id) async {
+    final tree = await _tree();
+    if (tree == null ||
+        parseBrowseId(id) is! BrowseStationRef ||
+        tree.station(id) != null) {
+      return tree;
+    }
+    return _tree(featured: true);
   }
 
   static String _signature(List<BrowseItem> items) => [
@@ -644,12 +760,24 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     _browseTimer = Timer(_browseDebounce, () => unawaited(_refreshBrowse()));
   }
 
-  /// Tells the car to reload every visited node whose items changed.
+  /// Tells the car to reload every visited node whose items changed. The
+  /// Destacadas node waits for its network lookup; no other node waits for it.
   Future<void> _refreshBrowse() async {
     if (_children.isEmpty) return;
     final tree = await _tree();
     if (tree == null) return;
+    _notifyChanged(tree, (id) => id != browseFeaturedId);
+    if (_children.containsKey(browseFeaturedId)) {
+      final withFeatured = await _tree(featured: true);
+      if (withFeatured != null) {
+        _notifyChanged(withFeatured, (id) => id == browseFeaturedId);
+      }
+    }
+  }
+
+  void _notifyChanged(BrowseTree tree, bool Function(String id) visit) {
     for (final entry in _children.entries.toList()) {
+      if (!visit(entry.key)) continue;
       final items = tree.children(entry.key) ?? const <BrowseItem>[];
       final signature = _signature(items);
       if (_signatures[entry.key] == signature) continue;
@@ -663,7 +791,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     String parentMediaId, [
     Map<String, dynamic>? options,
   ]) async {
-    final items = (await _tree())?.children(parentMediaId);
+    final items = (await _tree(featured: parentMediaId == browseFeaturedId))
+        ?.children(parentMediaId);
     if (items == null) return const [];
     _signatures[parentMediaId] = _signature(items);
     return [for (final i in items) browseMediaItem(i)];
@@ -678,6 +807,10 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
         _scheduleBrowseRefresh();
         _scheduleSessionQueue();
       }, onError: (Object _) {});
+      _radioSub = _radio?.changes.listen(
+        (_) => _scheduleBrowseRefresh(),
+        onError: (Object _) {},
+      );
       _scheduleSessionQueue();
     }
     return _children.putIfAbsent(parentMediaId, BehaviorSubject.new);
@@ -685,7 +818,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   @override
   Future<audio.MediaItem?> getMediaItem(String mediaId) async {
-    final item = (await _tree())?.item(mediaId);
+    final item = (await _treeFor(mediaId))?.item(mediaId);
     return item == null ? null : browseMediaItem(item);
   }
 
@@ -719,13 +852,31 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     }
   }
 
+  /// Plays [station] live as a tap on the phone does; the playing one just
+  /// resumes.
+  Future<void> _playStation(RadioStation station) async {
+    final state = _player.state;
+    if (state.station?.id == station.id &&
+        !state.completed &&
+        state.error == null) {
+      await _player.resume();
+    } else {
+      await _player.playStation(station);
+    }
+  }
+
   @override
   Future<void> playFromMediaId(
     String mediaId, [
     Map<String, dynamic>? extras,
   ]) async {
     try {
-      final tree = await _tree();
+      final tree = await _treeFor(mediaId);
+      final station = tree?.station(mediaId);
+      if (station != null) {
+        await _playStation(station);
+        return;
+      }
       final target = tree?.resolve(mediaId) ?? tree?.firstOf(mediaId);
       if (target != null) await _playEpisode(target.$1, target.$2);
     } catch (_) {

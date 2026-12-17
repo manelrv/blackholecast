@@ -22,10 +22,12 @@ import '../theme/bhc_shapes.dart';
 import '../widgets/format_bytes.dart';
 import '../widgets/screen_header.dart';
 import 'home_start.dart';
+import 'home_stations_row.dart';
 import 'new_episodes.dart';
 
 /// The Home tab (S4, UX review option B): Continue listening, the new episodes
-/// of the last 7 days, the smart lists and "Your activity" (History,
+/// of the last 7 days, Your stations (favourite radio stations, none shown
+/// without favourites), the smart lists and "Your activity" (History,
 /// Downloads, Bookmarks and Statistics, each with a one-line summary). Pull to
 /// refresh every feed. With no subscriptions it is "Start here" instead of
 /// Lists and the activity (first run, S2 of `odd/tasks/first-run.md`): the
@@ -65,6 +67,7 @@ class HomeScreen extends ConsumerWidget {
               const RefreshProgressLine(),
               ContinueListeningRow(clock: clock),
               NewEpisodesBlock(clock: clock),
+              const HomeStationsRow(),
               if (start == HomeStart.full) const HomeStartBlock(),
               if (start == HomeStart.row) const HomeStartRow(),
               if (start == HomeStart.row || start == HomeStart.none) ...[

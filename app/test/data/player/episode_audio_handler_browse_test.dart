@@ -120,7 +120,7 @@ void main() {
       );
       expect(
         [for (final i in items) i.title],
-        ['Up Next', 'Continue listening', 'Library', 'Lists'],
+        ['Library', 'Continue listening', 'Up Next', 'Lists'],
       );
       expect(items.every((i) => i.playable == false), isTrue);
     });

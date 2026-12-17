@@ -9,7 +9,9 @@ import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/library/library_screen.dart';
 import 'package:blackholecast/ui/podcast/podcast_preview_screen.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
+import 'package:blackholecast/ui/search/search_filter.dart';
 import 'package:blackholecast/ui/search/search_rows.dart';
+import 'package:blackholecast/ui/shell/search_panel.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -180,9 +182,9 @@ void main() {
     }
     double top(String g) =>
         tester.getTopLeft(find.byKey(ValueKey('panel-group-$g'))).dy;
-    expect(top('podcasts'), lessThan(top('episodes')));
-    expect(top('episodes'), lessThan(top('bookmarks')));
-    expect(top('bookmarks'), lessThan(top('discover')));
+    expect(top('podcasts'), lessThan(top('discover')));
+    expect(top('discover'), lessThan(top('bookmarks')));
+    expect(top('bookmarks'), lessThan(top('episodes')));
     // Seven episodes match, the panel shows four.
     expect(
       find.descendant(of: panel, matching: find.textContaining('Alpha story')),
@@ -239,6 +241,145 @@ void main() {
     );
   });
 
+  group('by type (S4.1.2)', () {
+    Future<void> choose(WidgetTester tester, String name) async {
+      final chip = find.descendant(
+        of: panel,
+        matching: find.byKey(ValueKey('search-filter-$name')),
+      );
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+    }
+
+    double top(WidgetTester tester, String g) =>
+        tester.getTopLeft(find.byKey(ValueKey('panel-group-$g'))).dy;
+
+    testWidgets('four chips, no Discover chip', (tester) async {
+      await pump(tester);
+      await typeInBar(tester, 'alpha');
+      for (final name in ['all', 'podcasts', 'episodes', 'radio']) {
+        expect(
+          find.descendant(
+            of: panel,
+            matching: find.byKey(ValueKey('search-filter-$name')),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(of: panel, matching: find.byType(ChoiceChip)),
+        findsNWidgets(4),
+      );
+    });
+
+    testWidgets('Podcasts shows Following then Discover new, titled', (
+      tester,
+    ) async {
+      await pump(tester);
+      await typeInBar(tester, 'alpha');
+      await choose(tester, 'podcasts');
+      expect(find.byKey(const ValueKey('panel-group-episodes')), findsNothing);
+      expect(top(tester, 'podcasts'), lessThan(top(tester, 'discover')));
+      expect(find.text(l10n.searchGroupPodcasts), findsOneWidget);
+      expect(find.text(l10n.searchGroupDiscover), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text('Zeta')), findsOne);
+    });
+
+    test('the keyboard walk follows the visible order under every filter: '
+        'bookmarks belong to All and Episodes', () {
+      final results = SearchResults(
+        query: 'alpha',
+        podcasts: SearchHits([alpha], 1),
+        episodes: SearchHits([episodeHitOf(alpha, alpha.episodes.first)], 1),
+        bookmarks: SearchHits([
+          BookmarkHit(
+            bookmark: Bookmark(
+              id: 'b',
+              feedUrl: alpha.feedUrl,
+              guid: 'Alpha story 1',
+              position: const Duration(minutes: 1),
+              note: 'n',
+              createdAt: DateTime.utc(2026, 11, 20),
+            ),
+          ),
+        ], 1),
+        discover: SearchHits([resultOf('Zeta')], 1),
+        directory: DirectoryStatus.ready,
+      );
+      Type kind(PanelItem i) => i.runtimeType;
+      expect(
+        [for (final i in panelItems(results, SearchFilter.podcasts)) kind(i)],
+        [PanelPodcast, PanelDiscover, PanelSeeAll],
+      );
+      expect(
+        [for (final i in panelItems(results, SearchFilter.all)) kind(i)],
+        [PanelPodcast, PanelDiscover, PanelBookmark, PanelEpisode, PanelSeeAll],
+      );
+      expect(
+        [for (final i in panelItems(results, SearchFilter.episodes)) kind(i)],
+        [PanelBookmark, PanelEpisode, PanelSeeAll],
+      );
+    });
+
+    testWidgets('Podcasts has no bookmarks; Episodes has them before its '
+        'episodes', (tester) async {
+      await pump(tester);
+      await typeInBar(tester, 'alpha');
+      await choose(tester, 'podcasts');
+      expect(find.byKey(const ValueKey('panel-group-bookmarks')), findsNothing);
+      await choose(tester, 'episodes');
+      expect(
+        find.byKey(const ValueKey('panel-group-bookmarks')),
+        findsOneWidget,
+      );
+      expect(top(tester, 'bookmarks'), lessThan(top(tester, 'episodes')));
+    });
+
+    testWidgets('Following and Discover new are adjacent under Podcasts and '
+        'All, with bookmarks after them under All', (tester) async {
+      await pump(tester);
+      await typeInBar(tester, 'alpha');
+      for (final filter in ['all', 'podcasts']) {
+        await choose(tester, filter);
+        expect(top(tester, 'podcasts'), lessThan(top(tester, 'discover')));
+        if (filter == 'all') {
+          expect(top(tester, 'discover'), lessThan(top(tester, 'bookmarks')));
+        }
+        for (final other in ['episodes', 'transcripts', 'radio']) {
+          final label = find.byKey(ValueKey('panel-group-$other'));
+          if (label.evaluate().isEmpty) continue;
+          expect(
+            tester.getTopLeft(label).dy,
+            greaterThan(top(tester, 'discover')),
+            reason: '$filter $other',
+          );
+        }
+      }
+    });
+
+    testWidgets('a directory failure sits in Discover new with Retry', (
+      tester,
+    ) async {
+      final directory = FakeSearchRepository()
+        ..error = const SearchException(SearchErrorKind.network, 'x');
+      await pump(tester, service: serviceOf(directory: directory));
+      await typeInBar(tester, 'alpha');
+      await choose(tester, 'podcasts');
+      expect(find.byKey(const ValueKey('panel-group-discover')), findsOne);
+      expect(
+        tester
+            .getTopLeft(find.byKey(const ValueKey('panel-discover-error')))
+            .dy,
+        greaterThan(top(tester, 'discover')),
+      );
+      expect(
+        find.byKey(const ValueKey('panel-discover-retry')),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('keyboard', () {
     testWidgets('down and up move the highlight across the rows and the '
         'See all row', (tester) async {
@@ -277,8 +418,10 @@ void main() {
     testWidgets('Enter opens the highlighted episode', (tester) async {
       await pump(tester);
       await typeInBar(tester, 'alpha');
-      await key(tester, LogicalKeyboardKey.arrowDown);
-      await key(tester, LogicalKeyboardKey.arrowDown);
+      // Rows: podcast, directory, bookmark, then the episodes.
+      for (var i = 0; i < 4; i++) {
+        await key(tester, LogicalKeyboardKey.arrowDown);
+      }
       await key(tester, LogicalKeyboardKey.enter);
       expect(find.byType(EpisodeDetailScreen), findsOneWidget);
     });
@@ -288,7 +431,7 @@ void main() {
     ) async {
       final (_, player) = await pump(tester);
       await typeInBar(tester, 'alpha');
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 3; i++) {
         await key(tester, LogicalKeyboardKey.arrowDown);
       }
       await key(tester, LogicalKeyboardKey.enter);

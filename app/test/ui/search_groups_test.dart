@@ -6,6 +6,7 @@ import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/search_repository.dart';
 import 'package:blackholecast/domain/search_service.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/search/search_filter.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,8 +92,8 @@ double top(String group) =>
 late WidgetTester tester0;
 
 void main() {
-  testWidgets('shows the groups in order: podcasts, episodes, bookmarks, '
-      'Discover', (tester) async {
+  testWidgets('shows the groups in order: podcasts, Discover, bookmarks, '
+      'episodes', (tester) async {
     tester0 = tester;
     await open(tester, serviceOf());
     await typeAndSearch(tester, 'alpha');
@@ -101,9 +102,9 @@ void main() {
     expect(groupLabel('episodes'), findsOneWidget);
     expect(groupLabel('bookmarks'), findsOneWidget);
     expect(groupLabel('discover'), findsOneWidget);
-    expect(top('podcasts'), lessThan(top('episodes')));
-    expect(top('episodes'), lessThan(top('bookmarks')));
-    expect(top('bookmarks'), lessThan(top('discover')));
+    expect(top('podcasts'), lessThan(top('discover')));
+    expect(top('discover'), lessThan(top('bookmarks')));
+    expect(top('bookmarks'), lessThan(top('episodes')));
     expect(find.text('Zeta'), findsOneWidget);
     expect(find.text('a story note'), findsOneWidget);
   });
@@ -273,7 +274,7 @@ void main() {
   });
 
   group('filters', () {
-    testWidgets('the chips are All, My podcasts, Episodes, Discover', (
+    testWidgets('the chips are All, Podcasts, Episodes, Radio (S4.1.2)', (
       tester,
     ) async {
       await open(tester, serviceOf());
@@ -282,10 +283,15 @@ void main() {
         l10n.searchFilterAll,
         l10n.searchFilterPodcasts,
         l10n.searchFilterEpisodes,
-        l10n.searchFilterDiscover,
+        l10n.searchFilterRadio,
       ]) {
         expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
       }
+      expect(find.byType(ChoiceChip), findsNWidgets(4));
+      expect(
+        find.byKey(const ValueKey('search-filter-discover')),
+        findsNothing,
+      );
       expect(
         tester
             .widget<ChoiceChip>(find.byKey(const ValueKey('search-filter-all')))
@@ -294,42 +300,204 @@ void main() {
       );
     });
 
-    testWidgets('Episodes shows only episodes, all of them', (tester) async {
-      await open(tester, serviceOf(episodes: 7));
-      await typeAndSearch(tester, 'alpha');
-      await tester.tap(find.byKey(const ValueKey('search-filter-episodes')));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'Episodes shows its episodes, all of them, and your bookmarks',
+      (tester) async {
+        await open(tester, serviceOf(episodes: 7));
+        await typeAndSearch(tester, 'alpha');
+        await tester.tap(find.byKey(const ValueKey('search-filter-episodes')));
+        await tester.pumpAndSettle();
 
-      expect(groupLabel('episodes'), findsOneWidget);
-      expect(groupLabel('podcasts'), findsNothing);
-      expect(groupLabel('bookmarks'), findsNothing);
-      expect(find.text('Zeta'), findsNothing);
-      for (var i = 1; i <= 7; i++) {
-        expect(
-          find.byKey(
-            ValueKey('search-episode-${alpha.feedUrl}-Alpha story $i'),
-          ),
-          findsOneWidget,
-        );
-      }
-      expect(find.textContaining('See all'), findsNothing);
-    });
+        expect(groupLabel('episodes'), findsOneWidget);
+        expect(groupLabel('podcasts'), findsNothing);
+        expect(groupLabel('bookmarks'), findsOneWidget);
+        expect(top('bookmarks'), lessThan(top('episodes')));
+        expect(find.text('Zeta'), findsNothing);
+        for (var i = 1; i <= 7; i++) {
+          expect(
+            find.byKey(
+              ValueKey('search-episode-${alpha.feedUrl}-Alpha story $i'),
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(find.textContaining('See all'), findsNothing);
+      },
+    );
 
-    testWidgets('My podcasts shows your podcasts and your bookmarks; '
-        'Discover only the directory', (tester) async {
+    testWidgets('Podcasts shows Following then Discover new (the directory), '
+        'nothing else', (tester) async {
+      tester0 = tester;
       await open(tester, serviceOf());
       await typeAndSearch(tester, 'alpha');
       await tester.tap(find.byKey(const ValueKey('search-filter-podcasts')));
       await tester.pumpAndSettle();
       expect(groupLabel('podcasts'), findsOneWidget);
-      expect(groupLabel('bookmarks'), findsOneWidget);
+      expect(groupLabel('bookmarks'), findsNothing);
+      expect(groupLabel('discover'), findsOneWidget);
       expect(groupLabel('episodes'), findsNothing);
-      expect(groupLabel('discover'), findsNothing);
-
-      await tester.tap(find.byKey(const ValueKey('search-filter-discover')));
-      await tester.pumpAndSettle();
+      expect(find.text(l10n.searchGroupPodcasts), findsOneWidget);
+      expect(find.text(l10n.searchGroupDiscover), findsOneWidget);
+      expect(top('podcasts'), lessThan(top('discover')));
       expect(find.text('Zeta'), findsOneWidget);
+      expect(find.text(l10n.searchFollow), findsOneWidget);
+    });
+
+    testWidgets('Following and Discover new are adjacent under Podcasts and '
+        'All, with bookmarks after them under All', (tester) async {
+      tester0 = tester;
+      await open(tester, serviceOf());
+      await typeAndSearch(tester, 'alpha');
+      for (final filter in ['all', 'podcasts']) {
+        await tester.tap(find.byKey(ValueKey('search-filter-$filter')));
+        await tester.pumpAndSettle();
+        expect(top('podcasts'), lessThan(top('discover')), reason: filter);
+        if (filter == 'all') {
+          expect(top('discover'), lessThan(top('bookmarks')));
+          expect(top('bookmarks'), lessThan(top('episodes')));
+        }
+        // Nothing between the two podcast groups but the directory rows.
+        final between = find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('search-group-') &&
+              !const [
+                'podcasts',
+                'discover',
+              ].contains((w.key! as ValueKey<String>).value.substring(13)) &&
+              tester.getTopLeft(find.byWidget(w)).dy > top('podcasts') &&
+              tester.getTopLeft(find.byWidget(w)).dy < top('discover'),
+        );
+        expect(between, findsNothing, reason: filter);
+      }
+    });
+
+    testWidgets('a loading or failed directory stays in the Discover new '
+        'slot, before bookmarks', (tester) async {
+      tester0 = tester;
+      final directory = FakeSearchRepository()
+        ..error = const SearchException(SearchErrorKind.network, 'x');
+      await open(tester, serviceOf(directory: directory));
+      await typeAndSearch(tester, 'alpha');
+      final error = find.byKey(const ValueKey('search-discover-error'));
+      expect(top('podcasts'), lessThan(top('discover')));
+      expect(tester.getTopLeft(error).dy, greaterThan(top('discover')));
+      expect(tester.getTopLeft(error).dy, lessThan(top('bookmarks')));
+    });
+
+    testWidgets('Podcasts shows the groups in full, All cuts them', (
+      tester,
+    ) async {
+      tester0 = tester;
+      final directory = FakeSearchRepository([
+        for (var i = 0; i < 7; i++) resultOf('Zeta $i'),
+      ]);
+      await open(tester, serviceOf(directory: directory));
+      await typeAndSearch(tester, 'alpha');
+      expect(find.textContaining('Zeta'), findsNWidgets(5));
+      await tester.tap(find.byKey(const ValueKey('search-filter-podcasts')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Zeta'), findsNWidgets(7));
+      expect(find.textContaining('See all'), findsNothing);
+    });
+
+    testWidgets('a directory failure under Podcasts sits in Discover new and '
+        'Retry brings the results', (tester) async {
+      tester0 = tester;
+      final directory = FakeSearchRepository()
+        ..error = const SearchException(SearchErrorKind.network, 'x');
+      await open(tester, serviceOf(directory: directory));
+      await typeAndSearch(tester, 'alpha');
+      await tester.tap(find.byKey(const ValueKey('search-filter-podcasts')));
+      await tester.pumpAndSettle();
+
+      expect(groupLabel('podcasts'), findsOneWidget);
+      expect(groupLabel('discover'), findsOneWidget);
+      expect(find.text(l10n.searchGroupDiscover), findsOneWidget);
+      final error = find.byKey(const ValueKey('search-discover-error'));
+      expect(error, findsOneWidget);
+      expect(top('podcasts'), lessThan(top('discover')));
+      expect(tester.getTopLeft(error).dy, greaterThan(top('discover')));
+      directory
+        ..error = null
+        ..results = [resultOf('Zed')];
+      await tester.tap(find.byKey(const ValueKey('search-discover-retry')));
+      await tester.pumpAndSettle();
+      expect(find.text('Zed'), findsOneWidget);
+      expect(error, findsNothing);
+    });
+
+    testWidgets('a podcast-only match under Radio shows nothing of podcasts', (
+      tester,
+    ) async {
+      await open(tester, serviceOf());
+      await typeAndSearch(tester, 'alpha');
+      final radio = find.byKey(const ValueKey('search-filter-radio'));
+      await tester.ensureVisible(radio);
+      await tester.tap(radio);
+      await tester.pumpAndSettle();
       expect(groupLabel('podcasts'), findsNothing);
+      expect(groupLabel('discover'), findsNothing);
+      expect(groupLabel('episodes'), findsNothing);
+    });
+
+    test('the four labels in en, es and ca', () {
+      const expected = {
+        'en': ['All', 'Podcasts', 'Episodes', 'Radio'],
+        'es': ['Todo', 'Podcasts', 'Episodios', 'Radio'],
+        'ca': ['Tot', 'Podcasts', 'Episodis', 'Ràdio'],
+      };
+      for (final MapEntry(key: code, value: labels) in expected.entries) {
+        final t = lookupAppLocalizations(Locale(code));
+        expect([for (final f in SearchFilter.values) f.label(t)], labels);
+      }
+      expect(SearchFilter.values, hasLength(4));
+    });
+
+    test('the group titles in en, es and ca', () {
+      const expected = {
+        'en': ['Following', 'Discover new'],
+        'es': ['Siguiendo', 'Para descubrir'],
+        'ca': ['Seguint', 'Per descobrir'],
+      };
+      for (final MapEntry(key: code, value: titles) in expected.entries) {
+        final t = lookupAppLocalizations(Locale(code));
+        expect([t.searchGroupPodcasts, t.searchGroupDiscover], titles);
+      }
+    });
+
+    testWidgets('the chips read Todo, Podcasts, Episodios, Radio in Spanish', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        FakePodcastRepository([alpha]),
+        tab: ShellTab.search,
+        recentSearches: FakeRecentSearchesRepository(),
+        searchService: serviceOf(),
+        locale: 'es',
+      );
+      await typeAndSearch(tester, 'alpha');
+      for (final label in ['Todo', 'Podcasts', 'Episodios', 'Radio']) {
+        expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
+      }
+    });
+
+    testWidgets('the chips read Tot, Podcasts, Episodis, Ràdio in Catalan', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        FakePodcastRepository([alpha]),
+        tab: ShellTab.search,
+        recentSearches: FakeRecentSearchesRepository(),
+        searchService: serviceOf(),
+        locale: 'ca',
+      );
+      await typeAndSearch(tester, 'alpha');
+      for (final label in ['Tot', 'Podcasts', 'Episodis', 'Ràdio']) {
+        expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
+      }
     });
 
     testWidgets('the last filter is remembered for the session', (
@@ -337,17 +505,17 @@ void main() {
     ) async {
       await open(tester, serviceOf());
       await typeAndSearch(tester, 'alpha');
-      await tester.tap(find.byKey(const ValueKey('search-filter-discover')));
+      await tester.tap(find.byKey(const ValueKey('search-filter-episodes')));
       await tester.pumpAndSettle();
 
       await tester.enterText(field, '');
       await typeAndSearch(tester, 'beta');
       expect(groupLabel('podcasts'), findsNothing);
-      expect(find.text('Zeta'), findsOneWidget);
+      expect(groupLabel('episodes'), findsOneWidget);
       expect(
         tester
             .widget<ChoiceChip>(
-              find.byKey(const ValueKey('search-filter-discover')),
+              find.byKey(const ValueKey('search-filter-episodes')),
             )
             .selected,
         isTrue,

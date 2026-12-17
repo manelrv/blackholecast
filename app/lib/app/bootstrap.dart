@@ -36,7 +36,8 @@ import '../data/feed/feed_fetcher.dart';
 import '../data/player/android_effects.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/effect_routing_episode_player.dart';
-import '../data/player/browse_media_items.dart' show browseRootExtras;
+import '../data/player/browse_media_items.dart'
+    show browseLanguage, browseRootExtras;
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_engine.dart';
 import '../data/player/just_audio_episode_player.dart';
@@ -70,6 +71,9 @@ import '../data/window/method_channel_window_controls_source.dart';
 import '../domain/sleep_timer.dart';
 import '../state/first_run.dart';
 import '../state/providers.dart';
+import '../state/radio.dart'
+    show buildRadioBrowseSource, lastStationStoreProvider;
+import '../data/radio/last_station_store.dart';
 import 'app_info.dart';
 import 'platform_services.dart';
 
@@ -374,6 +378,12 @@ Future<List<Override>> bootstrapAudio({
         queue: queue,
         states: states,
       ),
+      // Favourite and featured stations in the Library tab (D52).
+      radio: buildRadioBrowseSource(
+        db: db,
+        client: client,
+        language: () => browseLanguage(PlatformDispatcher.instance.locale),
+      ),
     );
     // Bounded: on Android a background-refresh engine that attached first
     // can leave audio_service's `configure` unanswered, and the app must
@@ -458,6 +468,7 @@ Future<List<Override>> bootstrapAudio({
     libraryPreferencesRepositoryProvider.overrideWithValue(libraryPreferences),
     screenPreferencesRepositoryProvider.overrideWithValue(screenPreferences),
     welcomeRepositoryProvider.overrideWithValue(SettingsWelcomeRepository(db)),
+    lastStationStoreProvider.overrideWithValue(SettingsLastStationStore(db)),
     playbackEffectsStoreProvider.overrideWithValue(effects),
     downloadManagerProvider.overrideWithValue(downloads),
     episodeChaptersProvider.overrideWithValue(chapters),

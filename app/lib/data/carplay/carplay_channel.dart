@@ -20,7 +20,8 @@ import '../player/episode_audio_handler.dart';
 ///
 /// Native to Dart:
 /// - `children` `{parentId}` -> list of `{id, title, subtitle?, playable,
-///   artUri?, artPath?, durationMs?, completion?, emptyTitle?}`; empty for an unknown node.
+///   artUri?, artPath?, durationMs?, completion?, emptyTitle?}`;
+///   empty for an unknown node.
 ///   `artPath` is the absolute path of the app's cached thumbnail of the
 ///   `artUri` cover (from the handler's cover lookup), sent only when the
 ///   file is known within [coverLookupTimeout]; native prefers it over the
@@ -41,7 +42,11 @@ import '../player/episode_audio_handler.dart';
 ///   player runs at (the loaded episode's, else the default) change. `speeds`
 ///   is [speedPresets], the app's speed picker shortcuts. The native side
 ///   labels the skip buttons and the rate button with them; a speed chosen in
-///   the car is applied by Dart through `cycleSpeed` (below).
+///   the car is applied by Dart through `cycleSpeed` (below). While a live
+///   station is loaded the options are `{live: true, skipBackSeconds: 0,
+///   skipForwardSeconds: 0, speeds: [], speed: 1.0}`: the native side shows no
+///   rate button and no Up Next or album button on Now Playing (a stream has no
+///   speed, no position and no queue). `live` is sent only then.
 ///
 /// Native to Dart, besides the two above: `nowPlayingPodcast` (no arguments)
 /// -> `{id, title}` of the browse-tree podcast node of the loaded episode, or
@@ -127,14 +132,23 @@ class CarPlayChannel {
   void _sendOptions() {
     if (!_ready || !_settingsKnown) return;
     final loaded = _playerState.episode != null;
-    final options = <String, Object>{
-      'skipBackSeconds': _current.skipBack,
-      'skipForwardSeconds': _current.skipForward,
-      'speeds': speedPresets,
-      'speed': loaded ? _playerState.speed : _current.speed,
-    };
+    final options = _playerState.live
+        ? <String, Object>{
+            'live': true,
+            'skipBackSeconds': 0,
+            'skipForwardSeconds': 0,
+            'speeds': const <double>[],
+            'speed': 1.0,
+          }
+        : <String, Object>{
+            'skipBackSeconds': _current.skipBack,
+            'skipForwardSeconds': _current.skipForward,
+            'speeds': speedPresets,
+            'speed': loaded ? _playerState.speed : _current.speed,
+          };
     final last = _lastOptions;
     if (last != null &&
+        last.length == options.length &&
         [for (final k in options.keys) last[k] == options[k]].every((s) => s)) {
       return;
     }
@@ -182,6 +196,8 @@ class CarPlayChannel {
   /// `setSpeed` (the system's path). The options are resent by the player's
   /// state change, which updates the native side and the button.
   Future<double> _cycleSpeed() async {
+    // A live station has no speed to cycle.
+    if (_playerState.live) return _playerState.speed;
     final current = _playerState.episode != null
         ? _playerState.speed
         : _current.speed;

@@ -12,10 +12,12 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_effects.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../../domain/radio_station.dart';
 import '../../domain/sponsor_chapters.dart';
 import 'just_audio_engine.dart';
 import 'playback_engine.dart';
 import 'playback_mapping.dart';
+import 'stream_resolver.dart';
 
 /// [EpisodePlayer] over just_audio. Foreground playback only.
 ///
@@ -45,6 +47,11 @@ import 'playback_mapping.dart';
 /// its start): that chapter is not skipped again in this load. A sponsor
 /// chapter that runs to the end of the episode (or into the outro) ends the
 /// episode like the outro does; that jump has no Undo.
+///
+/// A radio station ([playStation]) is a live item and takes its own path (see
+/// [_startLive]): no start position, duration, seek, intro or outro, no
+/// chapters, no pin and no completion. A stream that ends or fails is
+/// reconnected after each wait of [liveDelays], then the error shows.
 class JustAudioEpisodePlayer implements EpisodePlayer {
   /// [engine] is the audio seam; without it [audio] (or a new just_audio
   /// player) is wrapped in a [JustAudioEngine].
@@ -57,7 +64,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     this._chapters,
     this._effectsFollower,
     this._network,
-  }) : _engine = engine ?? JustAudioEngine(audio: audio) {
+    StreamResolver? streamResolver,
+    this.liveDelays = liveReconnectDelays,
+  }) : _engine = engine ?? JustAudioEngine(audio: audio),
+       _streamResolver = streamResolver ?? StreamResolver() {
     _standard = _engine;
     _subscribe();
     _networkSub = _network?.watch().listen((type) {
@@ -72,8 +82,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   void _subscribe() {
     final engine = _engine;
     _subs = [
-      engine.statuses.listen(
-        (s) => _audioUpdate((state) {
+      engine.statuses.listen((s) {
+        if (_station != null) return _onLiveStatus(s);
+        _audioUpdate((state) {
           // An end reported before the audio started is no end (I29).
           final done = s.completed && state.audioStarted;
           return state.copyWith(
@@ -81,21 +92,23 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
             completed: done,
             loading: s.loading,
           );
-        }),
-        onError: _fail,
-      ),
+        });
+      }, onError: _fail),
       engine.bufferedPositions.listen((b) {
         _buffered = b;
         if (_watchStart) _bufferedBase ??= b;
         if (_sourceLoading) _noteAudioStarted(buffering: true);
       }, onError: _fail),
       engine.positions.listen((p) {
+        // A live stream has no position.
+        if (_station != null) return;
         _enginePosition = p;
         // AVPlayer advances its clock while a stalled stream plays nothing.
         if (_state.stalled && _offline) return;
         _audioUpdate((state) => state.copyWith(position: p));
       }, onError: _fail),
       engine.durations.listen((d) {
+        if (_station != null) return;
         // Only the audio's own duration confirms the length of this source.
         if (_sourceLoading) _confirm(d);
         _audioUpdate(
@@ -120,6 +133,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   final PodcastPlaybackSettingsRepository? _podcastSettings;
   final EpisodeChapters? _chapters;
   final NetworkStatus? _network;
+  final StreamResolver _streamResolver;
+
+  /// The waits between the automatic reconnects of a live stream; its length
+  /// is the number of attempts.
+  final List<Duration> liveDelays;
 
   /// Told which podcast plays, before its source loads, so the engine's
   /// effects are the podcast's own (see `PodcastEffects`).
@@ -251,6 +269,30 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// then the audio streams still describe the previous source and are ignored.
   var _sourceLoading = false;
 
+  /// The station playing, null for an episode.
+  RadioStation? _station;
+
+  /// Reconnects the current live stream has used since it last played steadily.
+  var _liveAttempt = 0;
+
+  /// Gives a live load (or a rebuffer) [audioStartTimeout] to play before it
+  /// counts as dropped.
+  Timer? _liveDeadline;
+
+  /// Waits [liveDelays] before the next reconnect; non-null while one is
+  /// pending.
+  Timer? _liveBackoff;
+
+  /// Resets [_liveAttempt] once the stream has played for [liveStableAfter].
+  Timer? _liveStable;
+  StreamSubscription<String?>? _icySub;
+
+  /// True from the creation of [_icySub] until the microtasks queued with it
+  /// have run: a title delivered then is the engine replaying its last value
+  /// to a new listener (just_audio does), not one of this load's stream.
+  bool _icyReplaying = false;
+  int _icyListen = 0;
+
   @override
   PlaybackState get state => _state;
 
@@ -280,6 +322,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// once when that no longer holds.
   PlaybackState _trackStall(PlaybackState next) {
     final active =
+        next.station == null &&
         next.streaming &&
         next.audioStarted &&
         next.playing &&
@@ -517,6 +560,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   void _audioFail(Object error, [StackTrace? stack]) {
     if (!_sourceLoading) return;
+    if (_station != null) {
+      _liveDropped(error);
+      return;
+    }
     final position = error is PlayerException
         ? error.networkFailurePosition
         : null;
@@ -599,6 +646,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   void _cancelReconnect() {
     _clearReconnectWatch();
+    // A station reconnects on its own backoff (see [_liveDropped]).
+    if (_station != null) return;
     if (!_state.waitingForNetwork) return;
     if (_wantPlaying) {
       // Invalidate a reload in flight, not just its network subscription.
@@ -694,6 +743,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   void _fail(Object error, [StackTrace? _]) {
     if (error is PlayerInterruptedException) return;
+    if (_station != null) {
+      if (_sourceLoading) _liveDropped(error);
+      return;
+    }
     if (_state.waitingForNetwork && _wantPlaying) {
       _connectionLost(_lastResumeAt!);
       return;
@@ -741,6 +794,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     }
     _engine = next;
     _sourceLoading = false;
+    _stopIcy();
     _subscribe();
     if (_state.effectsApplied != next.appliesEffects) {
       _update((s) => s.copyWith(effectsApplied: next.appliesEffects));
@@ -755,6 +809,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     if (_disposed ||
         identical(_engine, _standard) ||
         _state.episode == null ||
+        _station != null ||
         _state.completed) {
       return Future.value();
     }
@@ -773,6 +828,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final episode = _state.episode;
     if (podcast == null ||
         episode == null ||
+        _station != null ||
         _state.completed ||
         _state.error != null) {
       selectEngine(next);
@@ -809,6 +865,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }) async {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
+    _leaveLive();
     final generation = ++_generation;
     _startTimer?.cancel();
     _watchStart = false;
@@ -967,6 +1024,253 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _update((s) => s.copyWith(clearError: true, effectsUnavailable: true));
   }
 
+  // ---- Live radio (D52) ----
+
+  @override
+  Future<void> playStation(RadioStation station) => _startLive(station);
+
+  /// Loads [station] and starts it from its live edge, replacing whatever is
+  /// loaded. With [reconnecting] it is an automatic reload of the same
+  /// station after a drop: the load id and the attempt count carry on and the
+  /// state keeps saying it waits for the network until audio plays.
+  Future<void> _startLive(
+    RadioStation station, {
+    bool reconnecting = false,
+  }) async {
+    if (_disposed) return;
+    final generation = ++_generation;
+    _cancelLiveTimers();
+    _startTimer?.cancel();
+    _stallTimer?.cancel();
+    _clearReconnectWatch();
+    _watchStart = false;
+    _streamStarted = false;
+    _abandoned = false;
+    // Nothing of an episode carries over: no chapters, sponsors, outro or
+    // podcast settings.
+    _chaptersLoad++;
+    _chaptersStarted = true;
+    _sponsorHandled.clear();
+    _fresh = false;
+    _lastResumeAt = null;
+    _lastExactStart = false;
+    _sourceLoadedOnce = false;
+    _playedSinceLoad = false;
+    _sourceLoading = false;
+    _outroReached = false;
+    _confirmedDuration = null;
+    _wantPlaying = true;
+    _station = station;
+    if (!reconnecting) {
+      _liveAttempt = 0;
+      _releasePin();
+    }
+    _dropPodcastWatch();
+    _podcast = const PodcastPlaybackSettings();
+    unawaited(_engine.pause().catchError((Object _) {}));
+    final (podcast, episode) = liveItemOf(station);
+    _set(
+      PlaybackState(
+        loadId: reconnecting ? _state.loadId : generation,
+        podcast: podcast,
+        episode: episode,
+        station: station,
+        playing: true,
+        loading: true,
+        streaming: true,
+        effectsApplied: _engine.appliesEffects,
+        waitingForNetwork: reconnecting,
+      ),
+    );
+    _armLiveDeadline(generation);
+    try {
+      await _reconcileSpeed();
+      if (generation != _generation) return;
+      final url = await _streamResolver.resolve(
+        station.streamUrl,
+        hls: station.hls,
+      );
+      if (generation != _generation) return;
+      final engine = _engine;
+      if (engine is! LiveStreamEngine) {
+        _wantPlaying = false;
+        _cancelLiveTimers();
+        _update(
+          (s) => s.copyWith(
+            error: 'This engine cannot play a live stream',
+            playing: false,
+            loading: false,
+            waitingForNetwork: false,
+          ),
+        );
+        return;
+      }
+      _sourceLoading = true;
+      _stopIcy();
+      // A title only counts when this load's stream sends it: whatever the
+      // engine replays on subscription is dropped, so a title is never
+      // carried over from the previous station, nor from before a reconnect
+      // (the title stays cleared until the stream sends a new one).
+      final listen = ++_icyListen;
+      _icyReplaying = true;
+      _icySub = engine.icyTitles.listen(_onIcyTitle, onError: (Object _) {});
+      scheduleMicrotask(() {
+        if (listen == _icyListen) _icyReplaying = false;
+      });
+      await engine.loadLive(url, hls: station.hls);
+      if (generation != _generation) return;
+      _sourceLoadedOnce = true;
+      if (_wantPlaying) _startPlayback();
+    } catch (e) {
+      if (generation != _generation) return;
+      _liveDropped(e);
+    }
+  }
+
+  /// The engine's status for a live stream: it plays, buffers, or has ended
+  /// (a live stream that ends has dropped).
+  void _onLiveStatus(EngineStatus s) {
+    if (!_sourceLoading || !_wantPlaying) return;
+    if (s.completed) {
+      _liveDropped(const AudioConnectionLost());
+      return;
+    }
+    _update((state) => state.copyWith(playing: s.playing, loading: s.loading));
+    if (s.playing && !s.loading) {
+      _liveDeadline?.cancel();
+      _liveDeadline = null;
+      _liveStable ??= Timer(liveStableAfter, () {
+        _liveStable = null;
+        _liveAttempt = 0;
+      });
+    } else {
+      // Only continuous steady playback earns the attempts back.
+      _liveStable?.cancel();
+      _liveStable = null;
+      if (s.loading && _liveDeadline == null) {
+        // Rebuffering: it has [audioStartTimeout] to come back.
+        _armLiveDeadline(_generation);
+      }
+    }
+  }
+
+  void _armLiveDeadline(int generation) {
+    _liveDeadline?.cancel();
+    _liveDeadline = Timer(audioStartTimeout, () {
+      _liveDeadline = null;
+      _liveDropped(const AudioStartTimeout(), generation);
+    });
+  }
+
+  void _onIcyTitle(String? title) {
+    if (_station == null || !_sourceLoading || _icyReplaying) return;
+    // The text comes from the stream: no control characters, bounded length.
+    var text = title
+        ?.replaceAll(RegExp(r'[\u0000-\u001F\u007F-\u009F]'), '')
+        .trim();
+    if (text != null && text.runes.length > liveTitleMaxLength) {
+      text = String.fromCharCodes(text.runes.take(liveTitleMaxLength)).trim();
+    }
+    _update(
+      (s) => text == null || text.isEmpty
+          ? s.copyWith(clearLiveTitle: true)
+          : s.copyWith(liveTitle: text),
+    );
+  }
+
+  /// The live stream ended, failed or made no audio: reconnect after the next
+  /// wait of [liveDelays], or show the error once they are used up. Nothing
+  /// is done once the user does not want playback ([_wantPlaying]) or for an
+  /// event of an older load ([generation]).
+  void _liveDropped(Object error, [int? generation]) {
+    final station = _station;
+    if (station == null || _disposed || !_wantPlaying || _liveBackoff != null) {
+      return;
+    }
+    if (generation != null && generation != _generation) return;
+    final load = ++_generation; // the dropped load gives up
+    _sourceLoading = false; // ...and its late events are ignored
+    _sourceLoadedOnce = false;
+    _cancelLiveTimers();
+    unawaited(_engine.stop().catchError((Object _) {}));
+    final attempt = _liveAttempt++;
+    if (attempt >= liveDelays.length) {
+      _wantPlaying = false;
+      _update(
+        (s) => s.copyWith(
+          error:
+              error is AudioStartTimeout ||
+                  error is AudioConnectionLost ||
+                  (error is PlayerException &&
+                      error.networkFailurePosition != null)
+              ? (error is PlayerException ? const AudioConnectionLost() : error)
+              : errorFrom(error),
+          playing: false,
+          loading: false,
+          waitingForNetwork: false,
+        ),
+      );
+      return;
+    }
+    _update(
+      (s) => s.copyWith(
+        clearError: true,
+        playing: true,
+        loading: true,
+        waitingForNetwork: true,
+      ),
+    );
+    _liveBackoff = Timer(liveDelays[attempt], () {
+      _liveBackoff = null;
+      if (_disposed || !_wantPlaying || load != _generation) return;
+      unawaited(_startLive(station, reconnecting: true));
+    });
+  }
+
+  /// A pause on a live stream leaves it (it is not buffered to resume from):
+  /// the next play reconnects at the live edge.
+  Future<void> _pauseLive() {
+    _wantPlaying = false;
+    _generation++; // a load or a reconnect in flight gives up
+    _sourceLoading = false;
+    _cancelLiveTimers();
+    _update(
+      (s) =>
+          s.copyWith(playing: false, loading: false, waitingForNetwork: false),
+    );
+    return _guard(_engine.stop);
+  }
+
+  void _cancelLiveTimers() {
+    _liveDeadline?.cancel();
+    _liveDeadline = null;
+    _liveBackoff?.cancel();
+    _liveBackoff = null;
+    _liveStable?.cancel();
+    _liveStable = null;
+  }
+
+  void _stopIcy() {
+    final sub = _icySub;
+    _icySub = null;
+    if (sub != null) unawaited(sub.cancel());
+  }
+
+  /// An episode (or nothing) takes over from a station: its timers, title
+  /// listener and speed rule go.
+  void _leaveLive() {
+    _station = null;
+    _cancelLiveTimers();
+    _stopIcy();
+  }
+
+  /// Lets go of the episode held for the downloads: a station replaces it.
+  void _releasePin() {
+    final held = _pinned;
+    _pinned = null;
+    if (held != null) _localFiles?.unpin(held.$1, held.$2);
+  }
+
   /// Looks up the chapters of [episode] and adds them to the state, unless
   /// another episode was loaded meanwhile. Nothing here fails playback.
   Future<void> _loadChapters(int load, Podcast podcast, Episode episode) async {
@@ -987,7 +1291,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     }
   }
 
-  double get _effectiveSpeed => _podcast.speed ?? _globalSpeed;
+  /// A live stream plays at normal speed only; the setting waits for the next
+  /// episode.
+  double get _effectiveSpeed =>
+      _station != null ? defaultSpeed : _podcast.speed ?? _globalSpeed;
 
   /// Reads the settings of [podcast] once and then keeps applying their
   /// changes while this load is the current one. The defaults when they
@@ -1131,6 +1438,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   @override
   Future<void> pause() {
+    if (_station != null) return _pauseLive();
     _cancelReconnect();
     _wantPlaying = false;
     _startTimer?.cancel();
@@ -1143,6 +1451,13 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   @override
   Future<void> resume() {
+    final station = _station;
+    if (station != null) {
+      // Already playing (or reconnecting): nothing to do. Otherwise back to
+      // the live edge, never to where it was paused.
+      if (_wantPlaying && _state.error == null) return Future.value();
+      return _startLive(station);
+    }
     final podcast = _state.podcast;
     final episode = _state.episode;
     if (podcast != null && episode != null) {
@@ -1172,7 +1487,13 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   @override
-  Future<void> seek(Duration position) => _guard(() async {
+  Future<void> seek(Duration position) {
+    // A live stream has nothing to seek in.
+    if (_station != null) return Future.value();
+    return _seek(position);
+  }
+
+  Future<void> _seek(Duration position) => _guard(() async {
     // The jump is published before the platform seek: just_audio reports the
     // target position before the seek completes, and that must not look like
     // playback to observers (the listening history counts playback).
@@ -1237,11 +1558,13 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> dispose() async {
     _cancelReconnect();
+    _leaveLive();
     _disposed = true;
     _generation++; // loads in flight give up
     _startTimer?.cancel();
     _stallTimer?.cancel();
     await _networkSub?.cancel();
+    _streamResolver.dispose();
     _dropPodcastWatch();
     final held = _pinned;
     _pinned = null;

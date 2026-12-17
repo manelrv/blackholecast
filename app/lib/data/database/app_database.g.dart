@@ -11498,6 +11498,671 @@ class PodcastEpisodeSortsCompanion
   }
 }
 
+class $RadioFavouritesTable extends RadioFavourites
+    with TableInfo<$RadioFavouritesTable, RadioFavouriteRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RadioFavouritesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _stationIdMeta = const VerificationMeta(
+    'stationId',
+  );
+  @override
+  late final GeneratedColumn<String> stationId = GeneratedColumn<String>(
+    'station_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _streamUrlMeta = const VerificationMeta(
+    'streamUrl',
+  );
+  @override
+  late final GeneratedColumn<String> streamUrl = GeneratedColumn<String>(
+    'stream_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _faviconMeta = const VerificationMeta(
+    'favicon',
+  );
+  @override
+  late final GeneratedColumn<String> favicon = GeneratedColumn<String>(
+    'favicon',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _countryCodeMeta = const VerificationMeta(
+    'countryCode',
+  );
+  @override
+  late final GeneratedColumn<String> countryCode = GeneratedColumn<String>(
+    'country_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _languagesMeta = const VerificationMeta(
+    'languages',
+  );
+  @override
+  late final GeneratedColumn<String> languages = GeneratedColumn<String>(
+    'languages',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _hlsMeta = const VerificationMeta('hls');
+  @override
+  late final GeneratedColumn<bool> hls = GeneratedColumn<bool>(
+    'hls',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("hls" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _removedMeta = const VerificationMeta(
+    'removed',
+  );
+  @override
+  late final GeneratedColumn<bool> removed = GeneratedColumn<bool>(
+    'removed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("removed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    stationId,
+    name,
+    streamUrl,
+    favicon,
+    countryCode,
+    languages,
+    hls,
+    position,
+    removed,
+    updatedAt,
+    deviceId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'radio_favourites';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RadioFavouriteRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('station_id')) {
+      context.handle(
+        _stationIdMeta,
+        stationId.isAcceptableOrUnknown(data['station_id']!, _stationIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stationIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('stream_url')) {
+      context.handle(
+        _streamUrlMeta,
+        streamUrl.isAcceptableOrUnknown(data['stream_url']!, _streamUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_streamUrlMeta);
+    }
+    if (data.containsKey('favicon')) {
+      context.handle(
+        _faviconMeta,
+        favicon.isAcceptableOrUnknown(data['favicon']!, _faviconMeta),
+      );
+    }
+    if (data.containsKey('country_code')) {
+      context.handle(
+        _countryCodeMeta,
+        countryCode.isAcceptableOrUnknown(
+          data['country_code']!,
+          _countryCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('languages')) {
+      context.handle(
+        _languagesMeta,
+        languages.isAcceptableOrUnknown(data['languages']!, _languagesMeta),
+      );
+    }
+    if (data.containsKey('hls')) {
+      context.handle(
+        _hlsMeta,
+        hls.isAcceptableOrUnknown(data['hls']!, _hlsMeta),
+      );
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('removed')) {
+      context.handle(
+        _removedMeta,
+        removed.isAcceptableOrUnknown(data['removed']!, _removedMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {stationId};
+  @override
+  RadioFavouriteRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RadioFavouriteRow(
+      stationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}station_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      streamUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stream_url'],
+      )!,
+      favicon: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}favicon'],
+      ),
+      countryCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}country_code'],
+      ),
+      languages: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}languages'],
+      )!,
+      hls: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}hls'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      removed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}removed'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+    );
+  }
+
+  @override
+  $RadioFavouritesTable createAlias(String alias) {
+    return $RadioFavouritesTable(attachedDatabase, alias);
+  }
+}
+
+class RadioFavouriteRow extends DataClass
+    implements Insertable<RadioFavouriteRow> {
+  final String stationId;
+  final String name;
+  final String streamUrl;
+  final String? favicon;
+  final String? countryCode;
+  final String languages;
+  final bool hls;
+  final int position;
+  final bool removed;
+  final DateTime updatedAt;
+  final String deviceId;
+  const RadioFavouriteRow({
+    required this.stationId,
+    required this.name,
+    required this.streamUrl,
+    this.favicon,
+    this.countryCode,
+    required this.languages,
+    required this.hls,
+    required this.position,
+    required this.removed,
+    required this.updatedAt,
+    required this.deviceId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['station_id'] = Variable<String>(stationId);
+    map['name'] = Variable<String>(name);
+    map['stream_url'] = Variable<String>(streamUrl);
+    if (!nullToAbsent || favicon != null) {
+      map['favicon'] = Variable<String>(favicon);
+    }
+    if (!nullToAbsent || countryCode != null) {
+      map['country_code'] = Variable<String>(countryCode);
+    }
+    map['languages'] = Variable<String>(languages);
+    map['hls'] = Variable<bool>(hls);
+    map['position'] = Variable<int>(position);
+    map['removed'] = Variable<bool>(removed);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['device_id'] = Variable<String>(deviceId);
+    return map;
+  }
+
+  RadioFavouritesCompanion toCompanion(bool nullToAbsent) {
+    return RadioFavouritesCompanion(
+      stationId: Value(stationId),
+      name: Value(name),
+      streamUrl: Value(streamUrl),
+      favicon: favicon == null && nullToAbsent
+          ? const Value.absent()
+          : Value(favicon),
+      countryCode: countryCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(countryCode),
+      languages: Value(languages),
+      hls: Value(hls),
+      position: Value(position),
+      removed: Value(removed),
+      updatedAt: Value(updatedAt),
+      deviceId: Value(deviceId),
+    );
+  }
+
+  factory RadioFavouriteRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RadioFavouriteRow(
+      stationId: serializer.fromJson<String>(json['stationId']),
+      name: serializer.fromJson<String>(json['name']),
+      streamUrl: serializer.fromJson<String>(json['streamUrl']),
+      favicon: serializer.fromJson<String?>(json['favicon']),
+      countryCode: serializer.fromJson<String?>(json['countryCode']),
+      languages: serializer.fromJson<String>(json['languages']),
+      hls: serializer.fromJson<bool>(json['hls']),
+      position: serializer.fromJson<int>(json['position']),
+      removed: serializer.fromJson<bool>(json['removed']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'stationId': serializer.toJson<String>(stationId),
+      'name': serializer.toJson<String>(name),
+      'streamUrl': serializer.toJson<String>(streamUrl),
+      'favicon': serializer.toJson<String?>(favicon),
+      'countryCode': serializer.toJson<String?>(countryCode),
+      'languages': serializer.toJson<String>(languages),
+      'hls': serializer.toJson<bool>(hls),
+      'position': serializer.toJson<int>(position),
+      'removed': serializer.toJson<bool>(removed),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deviceId': serializer.toJson<String>(deviceId),
+    };
+  }
+
+  RadioFavouriteRow copyWith({
+    String? stationId,
+    String? name,
+    String? streamUrl,
+    Value<String?> favicon = const Value.absent(),
+    Value<String?> countryCode = const Value.absent(),
+    String? languages,
+    bool? hls,
+    int? position,
+    bool? removed,
+    DateTime? updatedAt,
+    String? deviceId,
+  }) => RadioFavouriteRow(
+    stationId: stationId ?? this.stationId,
+    name: name ?? this.name,
+    streamUrl: streamUrl ?? this.streamUrl,
+    favicon: favicon.present ? favicon.value : this.favicon,
+    countryCode: countryCode.present ? countryCode.value : this.countryCode,
+    languages: languages ?? this.languages,
+    hls: hls ?? this.hls,
+    position: position ?? this.position,
+    removed: removed ?? this.removed,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId ?? this.deviceId,
+  );
+  RadioFavouriteRow copyWithCompanion(RadioFavouritesCompanion data) {
+    return RadioFavouriteRow(
+      stationId: data.stationId.present ? data.stationId.value : this.stationId,
+      name: data.name.present ? data.name.value : this.name,
+      streamUrl: data.streamUrl.present ? data.streamUrl.value : this.streamUrl,
+      favicon: data.favicon.present ? data.favicon.value : this.favicon,
+      countryCode: data.countryCode.present
+          ? data.countryCode.value
+          : this.countryCode,
+      languages: data.languages.present ? data.languages.value : this.languages,
+      hls: data.hls.present ? data.hls.value : this.hls,
+      position: data.position.present ? data.position.value : this.position,
+      removed: data.removed.present ? data.removed.value : this.removed,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RadioFavouriteRow(')
+          ..write('stationId: $stationId, ')
+          ..write('name: $name, ')
+          ..write('streamUrl: $streamUrl, ')
+          ..write('favicon: $favicon, ')
+          ..write('countryCode: $countryCode, ')
+          ..write('languages: $languages, ')
+          ..write('hls: $hls, ')
+          ..write('position: $position, ')
+          ..write('removed: $removed, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    stationId,
+    name,
+    streamUrl,
+    favicon,
+    countryCode,
+    languages,
+    hls,
+    position,
+    removed,
+    updatedAt,
+    deviceId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RadioFavouriteRow &&
+          other.stationId == this.stationId &&
+          other.name == this.name &&
+          other.streamUrl == this.streamUrl &&
+          other.favicon == this.favicon &&
+          other.countryCode == this.countryCode &&
+          other.languages == this.languages &&
+          other.hls == this.hls &&
+          other.position == this.position &&
+          other.removed == this.removed &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
+}
+
+class RadioFavouritesCompanion extends UpdateCompanion<RadioFavouriteRow> {
+  final Value<String> stationId;
+  final Value<String> name;
+  final Value<String> streamUrl;
+  final Value<String?> favicon;
+  final Value<String?> countryCode;
+  final Value<String> languages;
+  final Value<bool> hls;
+  final Value<int> position;
+  final Value<bool> removed;
+  final Value<DateTime> updatedAt;
+  final Value<String> deviceId;
+  final Value<int> rowid;
+  const RadioFavouritesCompanion({
+    this.stationId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.streamUrl = const Value.absent(),
+    this.favicon = const Value.absent(),
+    this.countryCode = const Value.absent(),
+    this.languages = const Value.absent(),
+    this.hls = const Value.absent(),
+    this.position = const Value.absent(),
+    this.removed = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RadioFavouritesCompanion.insert({
+    required String stationId,
+    required String name,
+    required String streamUrl,
+    this.favicon = const Value.absent(),
+    this.countryCode = const Value.absent(),
+    this.languages = const Value.absent(),
+    this.hls = const Value.absent(),
+    required int position,
+    this.removed = const Value.absent(),
+    required DateTime updatedAt,
+    required String deviceId,
+    this.rowid = const Value.absent(),
+  }) : stationId = Value(stationId),
+       name = Value(name),
+       streamUrl = Value(streamUrl),
+       position = Value(position),
+       updatedAt = Value(updatedAt),
+       deviceId = Value(deviceId);
+  static Insertable<RadioFavouriteRow> custom({
+    Expression<String>? stationId,
+    Expression<String>? name,
+    Expression<String>? streamUrl,
+    Expression<String>? favicon,
+    Expression<String>? countryCode,
+    Expression<String>? languages,
+    Expression<bool>? hls,
+    Expression<int>? position,
+    Expression<bool>? removed,
+    Expression<DateTime>? updatedAt,
+    Expression<String>? deviceId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (stationId != null) 'station_id': stationId,
+      if (name != null) 'name': name,
+      if (streamUrl != null) 'stream_url': streamUrl,
+      if (favicon != null) 'favicon': favicon,
+      if (countryCode != null) 'country_code': countryCode,
+      if (languages != null) 'languages': languages,
+      if (hls != null) 'hls': hls,
+      if (position != null) 'position': position,
+      if (removed != null) 'removed': removed,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RadioFavouritesCompanion copyWith({
+    Value<String>? stationId,
+    Value<String>? name,
+    Value<String>? streamUrl,
+    Value<String?>? favicon,
+    Value<String?>? countryCode,
+    Value<String>? languages,
+    Value<bool>? hls,
+    Value<int>? position,
+    Value<bool>? removed,
+    Value<DateTime>? updatedAt,
+    Value<String>? deviceId,
+    Value<int>? rowid,
+  }) {
+    return RadioFavouritesCompanion(
+      stationId: stationId ?? this.stationId,
+      name: name ?? this.name,
+      streamUrl: streamUrl ?? this.streamUrl,
+      favicon: favicon ?? this.favicon,
+      countryCode: countryCode ?? this.countryCode,
+      languages: languages ?? this.languages,
+      hls: hls ?? this.hls,
+      position: position ?? this.position,
+      removed: removed ?? this.removed,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (stationId.present) {
+      map['station_id'] = Variable<String>(stationId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (streamUrl.present) {
+      map['stream_url'] = Variable<String>(streamUrl.value);
+    }
+    if (favicon.present) {
+      map['favicon'] = Variable<String>(favicon.value);
+    }
+    if (countryCode.present) {
+      map['country_code'] = Variable<String>(countryCode.value);
+    }
+    if (languages.present) {
+      map['languages'] = Variable<String>(languages.value);
+    }
+    if (hls.present) {
+      map['hls'] = Variable<bool>(hls.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (removed.present) {
+      map['removed'] = Variable<bool>(removed.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RadioFavouritesCompanion(')
+          ..write('stationId: $stationId, ')
+          ..write('name: $name, ')
+          ..write('streamUrl: $streamUrl, ')
+          ..write('favicon: $favicon, ')
+          ..write('countryCode: $countryCode, ')
+          ..write('languages: $languages, ')
+          ..write('hls: $hls, ')
+          ..write('position: $position, ')
+          ..write('removed: $removed, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $GeneratedTranscriptsTable extends GeneratedTranscripts
     with TableInfo<$GeneratedTranscriptsTable, GeneratedTranscriptRow> {
   @override
@@ -14012,6 +14677,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PodcastFoldersTable podcastFolders = $PodcastFoldersTable(this);
   late final $PodcastEpisodeSortsTable podcastEpisodeSorts =
       $PodcastEpisodeSortsTable(this);
+  late final $RadioFavouritesTable radioFavourites = $RadioFavouritesTable(
+    this,
+  );
   late final $GeneratedTranscriptsTable generatedTranscripts =
       $GeneratedTranscriptsTable(this);
   late final $PodcastPodrollTable podcastPodroll = $PodcastPodrollTable(this);
@@ -14061,6 +14729,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     folders,
     podcastFolders,
     podcastEpisodeSorts,
+    radioFavourites,
     generatedTranscripts,
     podcastPodroll,
     podcastPeople,
@@ -20299,6 +20968,337 @@ typedef $$PodcastEpisodeSortsTableProcessedTableManager =
       PodcastEpisodeSortRow,
       PrefetchHooks Function()
     >;
+typedef $$RadioFavouritesTableCreateCompanionBuilder =
+    RadioFavouritesCompanion Function({
+      required String stationId,
+      required String name,
+      required String streamUrl,
+      Value<String?> favicon,
+      Value<String?> countryCode,
+      Value<String> languages,
+      Value<bool> hls,
+      required int position,
+      Value<bool> removed,
+      required DateTime updatedAt,
+      required String deviceId,
+      Value<int> rowid,
+    });
+typedef $$RadioFavouritesTableUpdateCompanionBuilder =
+    RadioFavouritesCompanion Function({
+      Value<String> stationId,
+      Value<String> name,
+      Value<String> streamUrl,
+      Value<String?> favicon,
+      Value<String?> countryCode,
+      Value<String> languages,
+      Value<bool> hls,
+      Value<int> position,
+      Value<bool> removed,
+      Value<DateTime> updatedAt,
+      Value<String> deviceId,
+      Value<int> rowid,
+    });
+
+class $$RadioFavouritesTableFilterComposer
+    extends Composer<_$AppDatabase, $RadioFavouritesTable> {
+  $$RadioFavouritesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get stationId => $composableBuilder(
+    column: $table.stationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get streamUrl => $composableBuilder(
+    column: $table.streamUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get favicon => $composableBuilder(
+    column: $table.favicon,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get countryCode => $composableBuilder(
+    column: $table.countryCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get languages => $composableBuilder(
+    column: $table.languages,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hls => $composableBuilder(
+    column: $table.hls,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get removed => $composableBuilder(
+    column: $table.removed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RadioFavouritesTableOrderingComposer
+    extends Composer<_$AppDatabase, $RadioFavouritesTable> {
+  $$RadioFavouritesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get stationId => $composableBuilder(
+    column: $table.stationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get streamUrl => $composableBuilder(
+    column: $table.streamUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get favicon => $composableBuilder(
+    column: $table.favicon,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get countryCode => $composableBuilder(
+    column: $table.countryCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get languages => $composableBuilder(
+    column: $table.languages,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get hls => $composableBuilder(
+    column: $table.hls,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get removed => $composableBuilder(
+    column: $table.removed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RadioFavouritesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RadioFavouritesTable> {
+  $$RadioFavouritesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get stationId =>
+      $composableBuilder(column: $table.stationId, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get streamUrl =>
+      $composableBuilder(column: $table.streamUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get favicon =>
+      $composableBuilder(column: $table.favicon, builder: (column) => column);
+
+  GeneratedColumn<String> get countryCode => $composableBuilder(
+    column: $table.countryCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get languages =>
+      $composableBuilder(column: $table.languages, builder: (column) => column);
+
+  GeneratedColumn<bool> get hls =>
+      $composableBuilder(column: $table.hls, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<bool> get removed =>
+      $composableBuilder(column: $table.removed, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+}
+
+class $$RadioFavouritesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RadioFavouritesTable,
+          RadioFavouriteRow,
+          $$RadioFavouritesTableFilterComposer,
+          $$RadioFavouritesTableOrderingComposer,
+          $$RadioFavouritesTableAnnotationComposer,
+          $$RadioFavouritesTableCreateCompanionBuilder,
+          $$RadioFavouritesTableUpdateCompanionBuilder,
+          (
+            RadioFavouriteRow,
+            BaseReferences<
+              _$AppDatabase,
+              $RadioFavouritesTable,
+              RadioFavouriteRow
+            >,
+          ),
+          RadioFavouriteRow,
+          PrefetchHooks Function()
+        > {
+  $$RadioFavouritesTableTableManager(
+    _$AppDatabase db,
+    $RadioFavouritesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RadioFavouritesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RadioFavouritesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RadioFavouritesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> stationId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> streamUrl = const Value.absent(),
+                Value<String?> favicon = const Value.absent(),
+                Value<String?> countryCode = const Value.absent(),
+                Value<String> languages = const Value.absent(),
+                Value<bool> hls = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<bool> removed = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RadioFavouritesCompanion(
+                stationId: stationId,
+                name: name,
+                streamUrl: streamUrl,
+                favicon: favicon,
+                countryCode: countryCode,
+                languages: languages,
+                hls: hls,
+                position: position,
+                removed: removed,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String stationId,
+                required String name,
+                required String streamUrl,
+                Value<String?> favicon = const Value.absent(),
+                Value<String?> countryCode = const Value.absent(),
+                Value<String> languages = const Value.absent(),
+                Value<bool> hls = const Value.absent(),
+                required int position,
+                Value<bool> removed = const Value.absent(),
+                required DateTime updatedAt,
+                required String deviceId,
+                Value<int> rowid = const Value.absent(),
+              }) => RadioFavouritesCompanion.insert(
+                stationId: stationId,
+                name: name,
+                streamUrl: streamUrl,
+                favicon: favicon,
+                countryCode: countryCode,
+                languages: languages,
+                hls: hls,
+                position: position,
+                removed: removed,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RadioFavouritesTable, RadioFavouriteRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $RadioFavouritesTable,
+                    RadioFavouriteRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RadioFavouritesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RadioFavouritesTable,
+      RadioFavouriteRow,
+      $$RadioFavouritesTableFilterComposer,
+      $$RadioFavouritesTableOrderingComposer,
+      $$RadioFavouritesTableAnnotationComposer,
+      $$RadioFavouritesTableCreateCompanionBuilder,
+      $$RadioFavouritesTableUpdateCompanionBuilder,
+      (
+        RadioFavouriteRow,
+        BaseReferences<_$AppDatabase, $RadioFavouritesTable, RadioFavouriteRow>,
+      ),
+      RadioFavouriteRow,
+      PrefetchHooks Function()
+    >;
 typedef $$GeneratedTranscriptsTableCreateCompanionBuilder =
     GeneratedTranscriptsCompanion Function({
       required String id,
@@ -21702,6 +22702,8 @@ class $AppDatabaseManager {
       $$PodcastFoldersTableTableManager(_db, _db.podcastFolders);
   $$PodcastEpisodeSortsTableTableManager get podcastEpisodeSorts =>
       $$PodcastEpisodeSortsTableTableManager(_db, _db.podcastEpisodeSorts);
+  $$RadioFavouritesTableTableManager get radioFavourites =>
+      $$RadioFavouritesTableTableManager(_db, _db.radioFavourites);
   $$GeneratedTranscriptsTableTableManager get generatedTranscripts =>
       $$GeneratedTranscriptsTableTableManager(_db, _db.generatedTranscripts);
   $$PodcastPodrollTableTableManager get podcastPodroll =>

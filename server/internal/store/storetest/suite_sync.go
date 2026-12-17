@@ -146,6 +146,23 @@ var syncKinds = []struct {
 			}
 			return c.GeneratedTranscript.Size, true
 		}},
+	{"radio favourite",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{RadioFavourite: []store.SyncRadioFavourite{radioEntry("curated:rac1", n, st)}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.RadioFavourite == nil {
+				return 0, false
+			}
+			return c.RadioFavourite.Position, true
+		}},
+}
+
+// radioEntry is a favourite station at the given position.
+func radioEntry(id string, pos int64, st store.SyncStamp) store.SyncRadioFavourite {
+	cc, icon := "ES", "https://radio.example/logo.png"
+	return store.SyncRadioFavourite{StationID: id, Name: "RAC1", StreamURL: "https://radio.example/live.mp3", Favicon: &icon,
+		CountryCode: &cc, Languages: []string{"ca", "catalan"}, HLS: false, Position: pos, SyncStamp: st}
 }
 
 // transcriptEntry is generated-transcript metadata whose size is n and whose
@@ -224,6 +241,8 @@ func changeID(c store.SyncChange) string {
 		return "folder:" + c.Folder.ID
 	case c.PodcastFolder != nil:
 		return "podcastfolder:" + c.PodcastFolder.FeedURL
+	case c.RadioFavourite != nil:
+		return "radio:" + c.RadioFavourite.StationID
 	case c.EpisodeArchive != nil:
 		return "archive:" + c.EpisodeArchive.FeedURL + "|" + c.EpisodeArchive.GUID
 	case c.ListeningStat != nil:
@@ -1288,6 +1307,48 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		r = sync(t, s, u, 4, store.SyncChanges{EpisodeSort: []store.SyncEpisodeSort{cleared}}, 500)
 		if len(r.Changes) != 1 || r.Changes[0].EpisodeSort == nil || r.Changes[0].EpisodeSort.Sort != nil {
 			t.Fatalf("cleared = %+v", r.Changes)
+		}
+	})
+	sub("radio favourites keep the station snapshot, order and tombstone, apart from every other kind", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		a := radioEntry("8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64", 0, stamp(base, "app"))
+		b := radioEntry("curated:flaix", 1, stamp(base, "app"))
+		b.Favicon, b.CountryCode, b.Languages, b.HLS = nil, nil, []string{}, true
+		r := sync(t, s, u, 0, store.SyncChanges{RadioFavourite: []store.SyncRadioFavourite{a, b}}, 500)
+		if len(r.Changes) != 2 || r.Cursor != 2 {
+			t.Fatalf("changes = %d, cursor %d", len(r.Changes), r.Cursor)
+		}
+		for i, want := range []store.SyncRadioFavourite{a, b} {
+			got := r.Changes[i].RadioFavourite
+			if got == nil || !reflect.DeepEqual(*got, want) || r.Changes[i].Seq != int64(i+1) {
+				t.Errorf("item %d = %+v (seq %d), want %+v", i, got, r.Changes[i].Seq, want)
+			}
+		}
+		// Reorder and remove: the whole item is replaced by a newer stamp and takes a new seq.
+		moved := b
+		moved.Position, moved.SyncStamp = 0, stamp(base+1, "app")
+		gone := a
+		gone.Position, gone.Removed, gone.SyncStamp = 1, true, stamp(base+1, "app")
+		r = sync(t, s, u, 2, store.SyncChanges{RadioFavourite: []store.SyncRadioFavourite{moved, gone}}, 500)
+		if len(r.Changes) != 2 || r.Changes[0].Seq != 3 || r.Changes[1].Seq != 4 ||
+			r.Changes[0].RadioFavourite.Position != 0 || !r.Changes[1].RadioFavourite.Removed {
+			t.Fatalf("reorder and remove = %+v", r.Changes)
+		}
+		// An older stamp changes nothing and takes no seq.
+		older := moved
+		older.Name, older.SyncStamp = "Old", stamp(base-1, "app")
+		if r := sync(t, s, u, 4, store.SyncChanges{RadioFavourite: []store.SyncRadioFavourite{older}}, 500); len(r.Changes) != 0 || r.Cursor != 4 {
+			t.Fatalf("older stamp applied: %+v", r)
+		}
+		// A change of another kind does not touch a favourite.
+		r = sync(t, s, u, 4, store.SyncChanges{EpisodeSort: []store.SyncEpisodeSort{{FeedURL: "https://f.example/rss", SyncStamp: stamp(base, "app")}}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].RadioFavourite != nil {
+			t.Fatalf("other kind: %+v", r.Changes)
+		}
+		// Another account sees none of it.
+		other := user(t, s, "b@example.com")
+		if got := pull(t, s, other); len(got) != 0 {
+			t.Errorf("another account sees %d items", len(got))
 		}
 	})
 	sub("generated transcripts keep platform, null by default, replaced whole by the stamp", func(t *testing.T, s store.Store) {

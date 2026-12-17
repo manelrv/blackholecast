@@ -125,6 +125,8 @@ void main() {
       WidgetKeys.nextTitle: 'Title N',
       WidgetKeys.skipForwardSeconds: 45,
       WidgetKeys.artworkPath: '/data/widget_artwork.png',
+      // The first save may meet a `live` a previous run left: it removes it.
+      WidgetKeys.live: null,
       WidgetKeys.publishedAtMs: DateTime(2026, 1, 1).millisecondsSinceEpoch,
     });
   });

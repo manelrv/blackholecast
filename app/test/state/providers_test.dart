@@ -10,6 +10,7 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_download_settings.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
+import 'package:blackholecast/domain/radio_station.dart';
 import 'package:blackholecast/data/database/drift_queue_repository.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:blackholecast/data/database/app_database.dart';
@@ -457,6 +458,29 @@ void main() {
       expect(player.playCalls.single.$2.guid, 'other');
       expect(queue.current.map((e) => e.episode.guid), ['q1']);
     });
+
+    test(
+      'tapping a station plays it live and leaves the queue alone',
+      () async {
+        const station = RadioStation(
+          id: 'uuid-1',
+          name: 'Radio Uno',
+          streamUrl: 'https://live.test/uno',
+        );
+        container.read(stationTapProvider)(station);
+        await pumpEventQueue();
+        expect(player.stationCalls, [station]);
+        expect(player.playCalls, isEmpty);
+        expect(player.state.station, station);
+        expect(queue.current.map((e) => e.episode.guid), ['q1']);
+
+        // It never completes into the queue.
+        player.emit(player.state.copyWith(playing: false, completed: true));
+        await pumpEventQueue();
+        expect(player.playCalls, isEmpty);
+        expect(queue.current.map((e) => e.episode.guid), ['q1']);
+      },
+    );
   });
 }
 

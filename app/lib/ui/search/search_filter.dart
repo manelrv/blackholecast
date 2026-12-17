@@ -4,28 +4,36 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_tokens.dart';
 
-/// The quick filters of the search (T2, S5), under the field of the Search
-/// screen and in the desktop panel. [all] shows the groups in order, each cut
-/// to its first results; any other filter shows only its kind, without that
-/// limit.
+/// The quick filters of the search by type (S4.1.2 of
+/// `odd/tasks/live-radio.md`: All · Podcasts · Episodes · Radio), under the
+/// field of the Search screen and in the desktop panel. [all] shows the groups
+/// in order, each cut to its first results; any other filter shows only its
+/// kind, without that limit.
 ///
-/// Transcript matches show under [all] and [episodes] (they are episodes found
-/// by what is said in them). Bookmarks are the listener's own, so they show under [all] and
-/// [podcasts] ("My podcasts"); the link card shows under every filter (it is
-/// the one result of a pasted link).
+/// [podcasts] shows two groups: Following (the followed podcasts) and then
+/// Discover new (the directory). Transcript matches show under [all] and
+/// [episodes] (they are episodes found by what is said in them). Bookmarks are
+/// moments inside an episode, so they show under [all] and [episodes]; the
+/// link card shows under every filter (it is the one result of a pasted
+/// link).
 enum SearchFilter {
   all,
   podcasts,
   episodes,
-  discover;
+  radio;
 
   bool get showsPodcasts => this == all || this == podcasts;
   bool get showsEpisodes => this == all || this == episodes;
 
   /// "In transcripts" (transcripts S3) belongs to [all] and [episodes].
   bool get showsTranscripts => this == all || this == episodes;
-  bool get showsBookmarks => this == all || this == podcasts;
-  bool get showsDiscover => this == all || this == discover;
+  bool get showsBookmarks => this == all || this == episodes;
+
+  /// The directory group ("Discover new") belongs to the podcasts.
+  bool get showsDiscover => this == all || this == podcasts;
+
+  /// Radio stations (live radio, S4.1) show under [all] and [radio].
+  bool get showsRadio => this == all || this == radio;
 
   /// Actions (T3, S6) show under All only.
   bool get showsActions => this == all;
@@ -34,12 +42,12 @@ enum SearchFilter {
     all => l10n.searchFilterAll,
     podcasts => l10n.searchFilterPodcasts,
     episodes => l10n.searchFilterEpisodes,
-    discover => l10n.searchFilterDiscover,
+    radio => l10n.searchFilterRadio,
   };
 }
 
-/// The filter chosen last. Kept for the session only (not stored), shared by
-/// the Search screen and the desktop panel.
+/// The filter chosen last. Kept for the session only (not stored, so there is
+/// no older value to map), shared by the Search screen and the desktop panel.
 final searchFilterProvider =
     NotifierProvider<SearchFilterNotifier, SearchFilter>(
       SearchFilterNotifier.new,
@@ -52,7 +60,7 @@ class SearchFilterNotifier extends Notifier<SearchFilter> {
   void choose(SearchFilter filter) => state = filter;
 }
 
-/// The row of filter chips: All · My podcasts · Episodes · Discover.
+/// The row of filter chips: All · Podcasts · Episodes · Radio.
 class SearchFilterChips extends ConsumerWidget {
   const SearchFilterChips({
     super.key,

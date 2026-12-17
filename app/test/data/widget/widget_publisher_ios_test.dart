@@ -205,9 +205,11 @@ void main() {
         WidgetKeys.skipForwardSeconds,
         WidgetKeys.artworkPath,
         WidgetKeys.publishedAtMs,
+        WidgetKeys.live, // only ever null for a podcast
         ..._labelKeys,
       };
       for (final saved in sink.saved) {
+        expect(saved[WidgetKeys.live], isNull);
         expect(
           allowed.containsAll(saved.keys),
           isTrue,

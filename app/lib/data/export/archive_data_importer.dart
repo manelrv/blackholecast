@@ -131,6 +131,7 @@ const _typeOfKind = {
   SyncKind.smartList: DataImportType.smartLists,
   SyncKind.folder: DataImportType.folders,
   SyncKind.podcastFolder: DataImportType.folders,
+  SyncKind.radioFavourite: DataImportType.radio,
   SyncKind.setting: DataImportType.settings,
   SyncKind.podcastSettings: DataImportType.settings,
   SyncKind.episodeSort: DataImportType.settings,

@@ -322,6 +322,7 @@ void main() {
         'lists.json',
         'folders.json',
         'settings.json',
+        'radio.json',
         'transcripts/index.json',
       ]),
     );
@@ -343,6 +344,7 @@ void main() {
       'lists.json',
       'folders.json',
       'settings.json',
+      'radio.json',
       'transcripts/',
       'milliseconds',
       'UTC',

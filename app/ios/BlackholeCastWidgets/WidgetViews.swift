@@ -84,20 +84,23 @@ struct SkipForwardControl: View {
   var snapshot: PlayerSnapshot
 
   var body: some View {
-    let glyph = VStack(spacing: 0) {
-      Image(systemName: "goforward")
-        .font(.system(size: 22, weight: .regular))
-        .foregroundColor(Tokens.text)
-      Text("\(snapshot.skipSeconds)")
-        .font(.system(size: 10, weight: .semibold))
-        .foregroundColor(Tokens.muted)
-    }
-    .frame(width: 44, height: 44)
-    .accessibilityLabel(snapshot.labels.skipForward)
-    if #available(iOS 17.0, *) {
-      Button(intent: WidgetSkipForwardIntent()) { glyph }.buttonStyle(.plain)
-    } else {
-      glyph
+    // A live station has nothing to skip in.
+    if !snapshot.live {
+      let glyph = VStack(spacing: 0) {
+        Image(systemName: "goforward")
+          .font(.system(size: 22, weight: .regular))
+          .foregroundColor(Tokens.text)
+        Text("\(snapshot.skipSeconds)")
+          .font(.system(size: 10, weight: .semibold))
+          .foregroundColor(Tokens.muted)
+      }
+      .frame(width: 44, height: 44)
+      .accessibilityLabel(snapshot.labels.skipForward)
+      if #available(iOS 17.0, *) {
+        Button(intent: WidgetSkipForwardIntent()) { glyph }.buttonStyle(.plain)
+      } else {
+        glyph
+      }
     }
   }
 }
@@ -294,13 +297,15 @@ struct LargeView: View {
         ZStack {
           RingPlayer(snapshot: snapshot, diameter: 176, coverInset: 17, buttonSize: 56)
           HStack {
-            VStack(alignment: .leading, spacing: 0) {
-              ElapsedText(snapshot: snapshot).font(Tokens.display(13, .bold))
-                .foregroundColor(Tokens.text)
-              Text(snapshot.labels.elapsed).font(.system(size: 11, weight: .medium))
-                .foregroundColor(Tokens.muted).lineLimit(1).minimumScaleFactor(0.8)
+            if !snapshot.live {
+              VStack(alignment: .leading, spacing: 0) {
+                ElapsedText(snapshot: snapshot).font(Tokens.display(13, .bold))
+                  .foregroundColor(Tokens.text)
+                Text(snapshot.labels.elapsed).font(.system(size: 11, weight: .medium))
+                  .foregroundColor(Tokens.muted).lineLimit(1).minimumScaleFactor(0.8)
+              }
+              .frame(width: 72, alignment: .leading)
             }
-            .frame(width: 72, alignment: .leading)
             Spacer()
             // Beside the ring there is room for two short lines only.
             if snapshot.duration != nil {

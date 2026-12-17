@@ -20,6 +20,7 @@ import (
 	"blackholecast/server/internal/httpapi"
 	"blackholecast/server/internal/mailer"
 	"blackholecast/server/internal/podcastindex"
+	"blackholecast/server/internal/radiobrowser"
 	"blackholecast/server/internal/store"
 )
 
@@ -270,7 +271,9 @@ func openStore(ctx context.Context, getenv func(string) string) (store.Store, fu
 // need RESEND_API_KEY (sender MAIL_FROM); without it code requests answer 503
 // mail_unavailable. BLACKHOLECAST_REVIEW_EMAIL with BLACKHOLECAST_REVIEW_CODE
 // enable the store review account (see reviewAccount). Accounts need a store
-// passed in extra (see openStore). The values are never logged.
+// passed in extra (see openStore). Live radio (/v1/radio/*) needs no key and is
+// on unless BLACKHOLECAST_RADIO_ENABLED is false (see radioOption). The values
+// are never logged.
 func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handler {
 	opts := []httpapi.Option{
 		httpapi.WithTrustCFConnectingIP(getenv("BLACKHOLECAST_TRUST_CF_CONNECTING_IP") == "true"),
@@ -304,6 +307,9 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 		read = podcastindex.New(apiKey, apiSecret, ua)
 		opts = append(opts, httpapi.WithSearcher(read), httpapi.WithDiscoverer(read))
 	}
+	if opt := radioOption(getenv, "BlackholeCast-Server/"+version); opt != nil {
+		opts = append(opts, opt)
+	}
 	rwKey := getenv("PODCASTINDEX_RW_KEY")
 	rwSecret := getenv("PODCASTINDEX_RW_SECRET")
 	if rwKey == "" || rwSecret == "" {
@@ -317,6 +323,35 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 		opts = append(opts, httpapi.WithSubmitter(podcastindex.NewSubmitter(read, write)))
 	}
 	return httpapi.NewHandler(opts...)
+}
+
+// radioOption enables live radio (radio-browser.info, no key needed) unless
+// BLACKHOLECAST_RADIO_ENABLED is false (any value strconv.ParseBool reads as
+// false; an unreadable value logs a warning and leaves radio on).
+// BLACKHOLECAST_RADIO_BROWSER_URL (comma-separated API roots, for tests and
+// local runs) replaces the discovery of radio-browser's servers.
+func radioOption(getenv func(string) string, userAgent string) httpapi.Option {
+	if v := strings.TrimSpace(getenv("BLACKHOLECAST_RADIO_ENABLED")); v != "" {
+		on, err := strconv.ParseBool(v)
+		if err != nil {
+			slog.Warn("BLACKHOLECAST_RADIO_ENABLED is not a boolean; radio stays enabled")
+		} else if !on {
+			slog.Warn("radio disabled: BLACKHOLECAST_RADIO_ENABLED is false, radio endpoints answer 503")
+			return nil
+		}
+	}
+	opts := []radiobrowser.Option{radiobrowser.WithUserAgent(userAgent)}
+	if raw := strings.TrimSpace(getenv("BLACKHOLECAST_RADIO_BROWSER_URL")); raw != "" {
+		var urls []string
+		for _, u := range strings.Split(raw, ",") {
+			if u = strings.TrimSpace(u); u != "" {
+				urls = append(urls, u)
+			}
+		}
+		opts = append(opts, radiobrowser.WithBaseURLs(urls...))
+	}
+	slog.Info("radio enabled")
+	return httpapi.WithRadio(radiobrowser.New(opts...))
 }
 
 // mailSettings returns the trimmed RESEND_API_KEY (empty when mail is not

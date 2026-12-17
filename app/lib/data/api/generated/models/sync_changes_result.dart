@@ -13,13 +13,14 @@ import 'sync_listening_stat.dart';
 import 'sync_podcast_folder.dart';
 import 'sync_podcast_settings.dart';
 import 'sync_queue.dart';
+import 'sync_radio_favourite.dart';
 import 'sync_setting.dart';
 import 'sync_smart_list.dart';
 import 'sync_subscription.dart';
 
 part 'sync_changes_result.g.dart';
 
-/// The items of a response. All fourteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder`, `episode_sort` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+/// The items of a response. All fifteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder`, `episode_sort`, `radio_favourite` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -58,6 +59,9 @@ class SyncChangesResult {
 
     /// Omitted means none (the server always sends it, after the other kinds).
     this.episodeSort,
+
+    /// Omitted means none (the server always sends it, after `episode_sort`).
+    this.radioFavourite,
 
     /// Omitted means none (the server always sends it).
     this.generatedTranscript,
@@ -131,6 +135,14 @@ class SyncChangesResult {
   @JsonKey(name: "episode_sort", disallowNullValue: true, includeIfNull: false)
   final List<SyncEpisodeSort>? episodeSort;
 
+  /// Omitted means none (the server always sends it, after `episode_sort`).
+  @JsonKey(
+    name: "radio_favourite",
+    disallowNullValue: true,
+    includeIfNull: false,
+  )
+  final List<SyncRadioFavourite>? radioFavourite;
+
   /// Omitted means none (the server always sends it).
   @JsonKey(
     name: "generated_transcript",
@@ -153,6 +165,7 @@ class SyncChangesResult {
     "folder",
     "podcast_folder",
     "episode_sort",
+    "radio_favourite",
     "generated_transcript",
   };
 

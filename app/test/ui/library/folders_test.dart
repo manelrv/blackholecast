@@ -3,7 +3,6 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/folder.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
-import 'package:blackholecast/ui/library/library_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_folder_icons.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,8 +16,8 @@ import '../../support/pump_app.dart';
 
 final _en = lookupAppLocalizations(const Locale('en'));
 
-/// The "Folders" section header (the selector has a segment of that name).
-final _foldersHeader = find.byKey(const ValueKey('folders-header'));
+/// The Subscriptions header row (title, view button, New folder).
+final _foldersHeader = find.byKey(const ValueKey('subscriptions-header'));
 
 const _idNews = '11111111-1111-4111-8111-111111111111';
 const _idFun = '22222222-2222-4222-8222-222222222222';
@@ -107,7 +106,7 @@ void main() {
     ) async {
       await _open(tester);
       expect(find.text(_en.librarySubscriptionsHeader(4)), findsOneWidget);
-      expect(_foldersHeader, findsNothing);
+      expect(_foldersHeader, findsOneWidget);
       expect(find.byKey(const ValueKey('folder-new')), findsOneWidget);
       for (final t in ['Alpha', 'Bravo', 'Charlie', 'Delta']) {
         expect(libraryPodcast(t), findsOneWidget);
@@ -123,15 +122,6 @@ void main() {
         members: _filed({_alpha: _idNews, _bravo: _idNews}),
       );
       expect(_foldersHeader, findsOneWidget);
-      // The view selector already says "Folders": the section does not
-      // repeat it, it only holds the New folder button.
-      expect(
-        find.descendant(
-          of: find.byType(LibraryScreen),
-          matching: find.text(_en.libraryViewFolders),
-        ),
-        findsOneWidget,
-      );
       expect(
         find.descendant(
           of: _foldersHeader,
@@ -140,7 +130,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(_en.foldersLooseHeader(2)), findsOneWidget);
-      expect(find.text(_en.librarySubscriptionsHeader(4)), findsNothing);
+      expect(find.text(_en.librarySubscriptionsHeader(4)), findsOneWidget);
       // Only the loose podcasts are in the grid below the folders.
       expect(libraryPodcast('Alpha'), findsNothing);
       expect(libraryPodcast('Bravo'), findsNothing);

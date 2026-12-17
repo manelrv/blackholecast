@@ -117,14 +117,18 @@ void main() {
     // The rate button asks Dart for the next speed; the system does not cycle.
     expect(scene, isNot(contains('CPNowPlayingPlaybackRateButton { _ in }')));
     expect(scene, contains('CarPlayBridge.shared.cycleSpeed'));
-    expect(scene, contains('isUpNextButtonEnabled = true'));
-    expect(scene, contains('isAlbumArtistButtonEnabled = true'));
+    // A live station (D52) has no queue, no podcast and no speed.
+    expect(scene, contains('isUpNextButtonEnabled = !live'));
+    expect(scene, contains('isAlbumArtistButtonEnabled = !live'));
+    expect(scene, contains('live ? [] : [CPNowPlayingPlaybackRateButton'));
+    expect(scene, contains('CarPlayBridge.shared.onLiveChanged'));
     final bridge = File('ios/Runner/CarPlayBridge.swift').readAsStringSync();
     expect(bridge, contains('"playbackOptions"'));
     expect(bridge, contains('"nowPlayingPodcast"'));
     expect(bridge, contains('"cycleSpeed"'));
     expect(bridge, contains('"skipBackSeconds"'));
     expect(bridge, contains('"skipForwardSeconds"'));
+    expect(bridge, contains('"live"'));
     expect(bridge, contains('skipBackwardCommand.preferredIntervals'));
     expect(bridge, contains('skipForwardCommand.preferredIntervals'));
     expect(

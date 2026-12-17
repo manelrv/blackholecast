@@ -159,6 +159,7 @@ var errDiscoverBusy = errors.New("discover: too many upstream fetches in flight"
 // fetchGuard holds what the discover caches share: the in-flight slots, the
 // per-fetch deadline and the capped failure log.
 type fetchGuard struct {
+	label   string // names the feature in log lines; "" is "discover"
 	slots   chan struct{}
 	capped  chan struct{} // slots held by capped caches, at most maxCappedFetches
 	timeout time.Duration
@@ -187,8 +188,13 @@ func (l *busyLog) allow() bool {
 	return true
 }
 
-func newFetchGuard(cfg config) *fetchGuard {
+func newFetchGuard(cfg config) *fetchGuard { return newLabeledFetchGuard(cfg, "discover") }
+
+// newLabeledFetchGuard is a guard with its own slots whose log lines start
+// with label (the radio proxy keeps its own budget next to discover's).
+func newLabeledFetchGuard(cfg config, label string) *fetchGuard {
 	return &fetchGuard{
+		label: label,
 		slots: make(chan struct{}, maxDiscoverFetches), capped: make(chan struct{}, maxCappedFetches),
 		timeout: discoverFetchTimeout, backoff: discoverBackoff,
 		logger: cfg.logger, logCap: &rejectLog{now: cfg.now}, busyLog: &busyLog{now: cfg.now},
@@ -228,17 +234,25 @@ func (g *fetchGuard) release(capped bool) {
 // one summary line). Busy lines have their own limiter (one per
 // busyLogWindow) so they cannot use up the cause cap.
 func (g *fetchGuard) fail(endpoint string, err error) {
+	label := g.label
+	if label == "" {
+		label = "discover"
+	}
 	if errors.Is(err, errDiscoverBusy) {
 		if g.busyLog.allow() {
-			g.logger.Warn("discover upstream failed", "endpoint", endpoint, "reason", "busy")
+			g.logger.Warn(label+" upstream failed", "endpoint", endpoint, "reason", "busy")
 		}
 		return
 	}
 	reason := podcastindex.FailureCategory(err)
+	var cat interface{ Category() string }
+	if errors.As(err, &cat) {
+		reason = cat.Category()
+	}
 	if log, summary := g.logCap.next(); log {
-		g.logger.Warn("discover upstream failed", "endpoint", endpoint, "reason", reason)
+		g.logger.Warn(label+" upstream failed", "endpoint", endpoint, "reason", reason)
 	} else if summary {
-		g.logger.Warn("discover failures suppressed",
+		g.logger.Warn(label+" failures suppressed",
 			"limit", rejectLogLimit, "window_seconds", int(rejectLogWindow/time.Second))
 	}
 }
@@ -404,8 +418,14 @@ func registerDiscoverRoutes(mux *http.ServeMux, cfg config) {
 // guard applies the per-IP rate limit, shared by the six endpoints, and
 // parses the query strictly (malformed pairs are a 400, not silently dropped).
 func (h *discoverHandler) guard(next func(http.ResponseWriter, *http.Request, url.Values)) http.HandlerFunc {
+	return limitedQuery(h.cfg, h.limit, next)
+}
+
+// limitedQuery applies a per-IP rate limit and strict query parsing before
+// next.
+func limitedQuery(cfg config, limit *rateLimiter, next func(http.ResponseWriter, *http.Request, url.Values)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if ok, retry := h.limit.allow(clientIP(r, h.cfg.trustCFIP)); !ok {
+		if ok, retry := limit.allow(clientIP(r, cfg.trustCFIP)); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(int(retry/time.Second)+1))
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")
 			return

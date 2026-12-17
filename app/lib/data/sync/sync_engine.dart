@@ -18,6 +18,7 @@ import '../../domain/listening_stats.dart' show parseStatsDay;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart';
+import '../../domain/radio_favourites.dart';
 import '../../domain/smart_list.dart';
 import '../../domain/sync.dart';
 import '../../domain/transcript.dart' show transcriptMaxBytes;
@@ -25,10 +26,14 @@ import '../api/generated/exports.dart';
 import '../database/app_database.dart';
 import '../database/drift_generated_transcripts.dart' show TranscriptQuotaState;
 import '../database/drift_folder_repository.dart' show DriftFolderRepository;
+import '../database/drift_radio_favourites_repository.dart'
+    show DriftRadioFavouritesRepository;
 import '../database/drift_smart_list_repository.dart'
     show DriftSmartListRepository;
 import '../database/episode_search_index.dart';
 import '../database/sync_keys.dart';
+import '../radio/last_station_store.dart'
+    show decodeStoredLastStation, lastStationToJson, storedLastStation;
 import 'queue_projection.dart';
 import 'sync_transport.dart';
 
@@ -295,6 +300,11 @@ class SyncEngine implements SyncRunner {
     )..where((e) => e.deviceId.equals(own))).get()) {
       if (_episodeSortOf(e) != null) see(e.updatedAt);
     }
+    for (final f in await (_db.select(
+      _db.radioFavourites,
+    )..where((f) => f.deviceId.equals(own))).get()) {
+      if (_radioFavouriteOf(f) != null) see(f.updatedAt);
+    }
     for (final t in await (_db.select(
       _db.generatedTranscripts,
     )..where((t) => t.deviceId.equals(own))).get()) {
@@ -512,7 +522,7 @@ class SyncEngine implements SyncRunner {
         (SyncKind.queue, ''),
       for (final s in await (_db.select(
         _db.settings,
-      )..where((r) => r.key.isIn(SyncedSettings.keys))).get())
+      )..where((r) => r.key.isIn(SyncedSettings.syncedKeys))).get())
         (SyncKind.setting, s.key),
       for (final s in await _db.select(_db.podcastPlaybackSettings).get())
         (SyncKind.podcastSettings, s.feedUrl),
@@ -530,6 +540,8 @@ class SyncEngine implements SyncRunner {
         (SyncKind.podcastFolder, m.feedUrl),
       for (final e in await _db.select(_db.podcastEpisodeSorts).get())
         (SyncKind.episodeSort, e.feedUrl),
+      for (final f in await _db.select(_db.radioFavourites).get())
+        (SyncKind.radioFavourite, f.stationId),
       // A live transcript this device does not hold has no blob to go with it.
       for (final t in await _db.select(_db.generatedTranscripts).get())
         if (t.removed || t.downloaded) (SyncKind.generatedTranscript, t.id),
@@ -593,6 +605,10 @@ class SyncEngine implements SyncRunner {
     // rollback) must not get the orders it would drop.
     _sortsAllowed = false;
     _sortsGated = 0;
+    _radioAllowed = false;
+    _radioGated = 0;
+    _lastStationAllowed = false;
+    _lastStationGated = 0;
     for (final chunk in await _plan(uploaded)) {
       cursor = await exchange(chunk);
       await _clearSentRows(chunk);
@@ -601,11 +617,25 @@ class SyncEngine implements SyncRunner {
       }
     }
     // The first answer that lists the capability came during this run: what
-    // waited for it (episode orders, the default order) goes now.
-    if (_sortsAllowed && _sortsGated > 0) {
-      for (final chunk in await _plan(uploaded)) {
+    // waited for it (episode orders, the default order, favourite stations)
+    // goes now.
+    if ((_sortsAllowed && _sortsGated > 0) ||
+        (_radioAllowed && _radioGated > 0) ||
+        (_lastStationAllowed && _lastStationGated > 0)) {
+      var chunks = await _plan(uploaded);
+      var next = 0;
+      while (next < chunks.length) {
+        final chunk = chunks[next++];
         cursor = await exchange(chunk);
         await _clearSentRows(chunk);
+        // An answer without a capability (a rollback during this run): the
+        // chunks still to send were built with items that need it (favourite
+        // stations, orders, the last station). Plan again so those wait, and
+        // the other kinds still go in this run.
+        if (chunks.skip(next).any(_holdsGatedItem)) {
+          chunks = await _plan(uploaded);
+          next = 0;
+        }
       }
     }
   }
@@ -620,18 +650,41 @@ class SyncEngine implements SyncRunner {
   /// `episode_sort` capability.
   bool _answeredCapable = false;
 
+  /// Whether the answer to the last request that carried items listed the
+  /// `radio_favourite` capability.
+  bool _answeredRadio = false;
+
   /// Clears the rows of [chunk] from the outbox, except episode orders and the
   /// default order when the answer to their request did not list the
   /// capability (the server was rolled back since the one before): it ignored
   /// the orders and answered 200, so they are still to be sent.
+  ///
+  /// Favourite stations likewise wait when the answer lacked `radio_favourite`:
+  /// a server rolled back to before them ignores the kind and answers 200.
   Future<void> _clearSentRows(_Chunk chunk) => _clearSent([
     for (final r in chunk.rows)
-      if (_answeredCapable ||
-          !(r.kind == SyncKind.episodeSort ||
-              (r.kind == SyncKind.setting &&
-                  r.itemKey == SyncedSettings.defaultEpisodeSort)))
+      if (r.kind == SyncKind.radioFavourite
+          ? _answeredRadio
+          : _answeredCapable ||
+                !(r.kind == SyncKind.episodeSort ||
+                    (r.kind == SyncKind.setting &&
+                        r.itemKey == SyncedSettings.defaultEpisodeSort)))
         r,
   ]);
+
+  /// Whether [chunk] carries an item whose capability the last answer lacked.
+  bool _holdsGatedItem(_Chunk chunk) => chunk.rows.any(
+    (r) =>
+        (!_radioAllowed && r.kind == SyncKind.radioFavourite) ||
+        (!_lastStationAllowed && _isLastStationRow(r.kind, r.itemKey)) ||
+        (!_sortsAllowed &&
+            (r.kind == SyncKind.episodeSort ||
+                (r.kind == SyncKind.setting &&
+                    r.itemKey == SyncedSettings.defaultEpisodeSort))),
+  );
+
+  static bool _isLastStationRow(String kind, String itemKey) =>
+      kind == SyncKind.setting && itemKey == SyncedSettings.lastStation;
 
   /// Whether the last answer of this run listed the `episode_sort`
   /// capability. Episode orders and the default order are only sent from
@@ -643,6 +696,26 @@ class SyncEngine implements SyncRunner {
 
   /// How many queued orders (and default orders) the last plan held back.
   int _sortsGated = 0;
+
+  /// Whether the last answer of this run listed the `radio_favourite`
+  /// capability. Favourite stations are only sent from then on (a server
+  /// from before them would drop them yet answer 200, so they would count as
+  /// sent); until an answer lists it they wait in the outbox and the other
+  /// kinds go as always.
+  bool _radioAllowed = false;
+
+  /// How many queued favourite stations the last plan held back.
+  int _radioGated = 0;
+
+  /// Whether the last answer of this run listed the `last_station`
+  /// capability. The `last_station` setting is only sent from then on: a
+  /// server from before it refuses the key, and with it the whole request;
+  /// until an answer lists it the value waits in the outbox and the other
+  /// kinds and settings go as always.
+  bool _lastStationAllowed = false;
+
+  /// How many queued `last_station` settings the last plan held back.
+  int _lastStationGated = 0;
 
   /// Sends [changes] with [cursor], then pulls page after page until `more`
   /// is false; every page is applied and its cursor stored in one transaction.
@@ -668,9 +741,18 @@ class SyncEngine implements SyncRunner {
       await _recordClock(response.serverTime, sentAt, receivedAt);
       final capable =
           response.capabilities?.contains(episodeSortCapability) ?? false;
-      await _applyPage(response, chunk, replay, capable);
+      final radio =
+          response.capabilities?.contains(radioFavouriteCapability) ?? false;
+      final lastStation =
+          response.capabilities?.contains(lastStationCapability) ?? false;
+      await _applyPage(response, chunk, replay, capable, radio);
       _sortsAllowed = capable;
-      if (sending != null) _answeredCapable = capable;
+      _radioAllowed = radio;
+      _lastStationAllowed = lastStation;
+      if (sending != null) {
+        _answeredCapable = capable;
+        _answeredRadio = radio;
+      }
       cursor = response.cursor;
       if (!response.more) return cursor;
       sending = null;
@@ -735,6 +817,7 @@ class SyncEngine implements SyncRunner {
         SyncKind.folder => await _folderItemOf(row.itemKey),
         SyncKind.podcastFolder => await _podcastFolderItemOf(row.itemKey),
         SyncKind.episodeSort => await _episodeSortItemOf(row.itemKey),
+        SyncKind.radioFavourite => await _radioFavouriteItemOf(row.itemKey),
         SyncKind.generatedTranscript => await _generatedTranscriptItemOf(
           row.itemKey,
         ),
@@ -747,6 +830,16 @@ class SyncEngine implements SyncRunner {
               (row.kind == SyncKind.setting &&
                   row.itemKey == SyncedSettings.defaultEpisodeSort))) {
         _sortsGated++;
+        continue;
+      }
+      // Favourite stations go only to a server that lists `radio_favourite`.
+      if (!_radioAllowed && row.kind == SyncKind.radioFavourite) {
+        _radioGated++;
+        continue;
+      }
+      // The last station goes only to a server that lists `last_station`.
+      if (!_lastStationAllowed && _isLastStationRow(row.kind, row.itemKey)) {
+        _lastStationGated++;
         continue;
       }
       // A live transcript goes out only with the hash whose bytes this run
@@ -802,6 +895,7 @@ class SyncEngine implements SyncRunner {
       SyncKind.folder,
       SyncKind.podcastFolder,
       SyncKind.episodeSort,
+      SyncKind.radioFavourite,
       SyncKind.generatedTranscript,
     ];
     final sorted = [
@@ -930,10 +1024,21 @@ class SyncEngine implements SyncRunner {
       _validFeedUrl(feedUrl) && _validGuid(feedUrl, guid);
 
   Future<Object?> _settingOf(String name, String deviceId) async {
-    if (!SyncedSettings.keys.contains(name)) return null;
+    if (!SyncedSettings.syncedKeys.contains(name)) return null;
     final raw = await _get(name);
-    final value = raw == null ? null : typedSetting(name, raw);
-    if (value == null) return null;
+    if (raw == null) return null;
+    final Object? value;
+    if (name == SyncedSettings.lastStation) {
+      // null is a value here (nothing played last): only an unreadable text
+      // is dropped.
+      final stored = decodeStoredLastStation(raw);
+      if (stored == null) return null;
+      final station = stored.station;
+      value = station == null ? null : lastStationToJson(station);
+    } else {
+      value = typedSetting(name, raw);
+      if (value == null) return null;
+    }
     final stamp = await (_db.select(
       _db.settingStamps,
     )..where((s) => s.key.equals(name))).getSingleOrNull();
@@ -1125,6 +1230,39 @@ class SyncEngine implements SyncRunner {
     return SyncEpisodeSort(
       feedUrl: row.feedUrl,
       sort: sort,
+      updatedAt: stamp,
+      deviceId: row.deviceId,
+    );
+  }
+
+  Future<Object?> _radioFavouriteItemOf(String itemKey) async {
+    final row = await (_db.select(
+      _db.radioFavourites,
+    )..where((f) => f.stationId.equals(itemKey))).getSingleOrNull();
+    return row == null ? null : _radioFavouriteOf(row);
+  }
+
+  /// The item of a favourite station row (a tombstone carries the whole
+  /// snapshot too), null when the server would refuse it.
+  static SyncRadioFavourite? _radioFavouriteOf(RadioFavouriteRow row) {
+    final station = DriftRadioFavouritesRepository.fromRow(row);
+    final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
+    if (station == null ||
+        station.issues.isNotEmpty ||
+        !_deviceIdValid(row.deviceId) ||
+        stamp < 0) {
+      return null;
+    }
+    return SyncRadioFavourite(
+      stationId: station.id,
+      name: station.name,
+      streamUrl: station.streamUrl,
+      favicon: station.favicon,
+      countryCode: station.countryCode,
+      languages: station.languages,
+      hls: station.hls,
+      position: station.position,
+      removed: row.removed,
       updatedAt: stamp,
       deviceId: row.deviceId,
     );
@@ -1497,6 +1635,7 @@ class SyncEngine implements SyncRunner {
     _Chunk chunk,
     bool replay,
     bool capable,
+    bool radio,
   ) async {
     final sent = chunk.generations;
     final effects = await _write(() async {
@@ -1534,6 +1673,7 @@ class SyncEngine implements SyncRunner {
           folder: pulled.folder,
           podcastFolder: pulled.podcastFolder,
           episodeSort: pulled.episodeSort,
+          radioFavourite: pulled.radioFavourite,
           generatedTranscript: pulled.generatedTranscript,
         ),
         effects,
@@ -1577,6 +1717,34 @@ class SyncEngine implements SyncRunner {
         if (level == SyncKeys.fullPullLevel) {
           await _put(SyncKeys.episodeSortGap, '1');
         }
+      }
+      // Favourite stations, like the orders above: an answer without the
+      // capability did not return them and the cursor moves past them.
+      final radioPulled = await _get(SyncKeys.radioPulled) != null;
+      if (radio) {
+        if (replay) {
+          if (!response.more) {
+            if (await _get(SyncKeys.radioReplayDirty) != null) {
+              // A page of this replay came from a server without the
+              // capability: pull everything once more, next run.
+              await _delete(SyncKeys.radioReplayDirty);
+              await _put(SyncKeys.historyPulled, '9');
+              _replayAbandoned = true;
+            } else {
+              await _put(SyncKeys.radioPulled, '1');
+            }
+          }
+        } else if (!radioPulled) {
+          // First answer that lists it (a server upgrade or the end of a
+          // rollback): the favourites it holds may be behind the cursor. The
+          // replay that starts next run is a clean one.
+          await _delete(SyncKeys.radioReplayDirty);
+          await _put(SyncKeys.historyPulled, '9');
+          _replayAbandoned = true;
+        }
+      } else {
+        if (replay) await _put(SyncKeys.radioReplayDirty, '1');
+        if (radioPulled) await _delete(SyncKeys.radioPulled);
       }
       if (replay) {
         if (response.more) {
@@ -1693,6 +1861,11 @@ class SyncEngine implements SyncRunner {
     for (final e in changes.episodeSort ?? const <SyncEpisodeSort>[]) {
       final o = await _applyEpisodeSort(e, adopt);
       record?.call(SyncKind.episodeSort, feed(e.feedUrl), o);
+    }
+    // Likewise for a server from before favourite stations.
+    for (final f in changes.radioFavourite ?? const <SyncRadioFavourite>[]) {
+      final o = await _applyRadioFavourite(f, adopt);
+      record?.call(SyncKind.radioFavourite, f.stationId, o);
     }
     // Likewise for a server from before generated transcripts.
     for (final g
@@ -1995,8 +2168,12 @@ class SyncEngine implements SyncRunner {
     SyncSetting s,
     bool Function(String, String, String) adopt,
   ) async {
-    if (!SyncedSettings.keys.contains(s.key)) return MergeOutcome.skipped;
-    final stored = _storedSetting(s.key, s.value);
+    if (!SyncedSettings.syncedKeys.contains(s.key)) {
+      return MergeOutcome.skipped;
+    }
+    final stored = s.key == SyncedSettings.lastStation
+        ? storedLastStation(s.value)
+        : _storedSetting(s.key, s.value);
     if (stored == null) return MergeOutcome.skipped;
     final stamp = await (_db.select(
       _db.settingStamps,
@@ -2691,6 +2868,61 @@ class SyncEngine implements SyncRunner {
     return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
+  /// Never queued: a pulled item is already on the server. An item whose
+  /// values are outside the limits is ignored whole.
+  Future<MergeOutcome> _applyRadioFavourite(
+    SyncRadioFavourite f,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final station = FavouriteStation(
+      id: f.stationId,
+      name: f.name,
+      streamUrl: f.streamUrl,
+      favicon: f.favicon,
+      countryCode: f.countryCode,
+      languages: f.languages,
+      hls: f.hls,
+      position: f.position,
+    );
+    if (station.issues.isNotEmpty ||
+        !_deviceIdValid(f.deviceId) ||
+        f.updatedAt < 0) {
+      return MergeOutcome.skipped;
+    }
+    final local = await (_db.select(
+      _db.radioFavourites,
+    )..where((r) => r.stationId.equals(f.stationId))).getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.radioFavourite, f.stationId, f.deviceId),
+      f.updatedAt,
+      f.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return MergeOutcome.skipped;
+    }
+    await _db
+        .into(_db.radioFavourites)
+        .insertOnConflictUpdate(
+          RadioFavouritesCompanion.insert(
+            stationId: f.stationId,
+            name: f.name,
+            streamUrl: f.streamUrl,
+            favicon: Value(f.favicon),
+            countryCode: Value(f.countryCode),
+            languages: Value(
+              DriftRadioFavouritesRepository.encodeLanguages(f.languages),
+            ),
+            hls: Value(f.hls),
+            position: f.position,
+            removed: Value(f.removed),
+            updatedAt: _time(f.updatedAt),
+            deviceId: f.deviceId,
+          ),
+        );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
+  }
+
   /// A counters row of any device. Only the owning device writes a row, so
   /// the stamp rule decides between the copies of one row; a row of another
   /// device is never edited here, only replaced by a newer copy of itself.
@@ -2813,6 +3045,7 @@ class _Built extends _Sent {
       final SyncFolder f => f.toJson(),
       final SyncPodcastFolder m => m.toJson(),
       final SyncEpisodeSort e => e.toJson(),
+      final SyncRadioFavourite r => r.toJson(),
       final SyncGeneratedTranscript g => g.toJson(),
       _ => const <String, Object?>{},
     };
@@ -2837,6 +3070,7 @@ class _Chunk {
   final folders = <SyncFolder>[];
   final podcastFolders = <SyncPodcastFolder>[];
   final episodeSorts = <SyncEpisodeSort>[];
+  final radioFavourites = <SyncRadioFavourite>[];
   final generatedTranscripts = <SyncGeneratedTranscript>[];
   final rows = <_Sent>[];
 
@@ -2874,6 +3108,8 @@ class _Chunk {
         podcastFolders.add(m);
       case final SyncEpisodeSort e:
         episodeSorts.add(e);
+      case final SyncRadioFavourite r:
+        radioFavourites.add(r);
       case final SyncGeneratedTranscript g:
         generatedTranscripts.add(g);
     }
@@ -2900,6 +3136,7 @@ class _Chunk {
           folder: folders,
           podcastFolder: podcastFolders,
           episodeSort: episodeSorts,
+          radioFavourite: radioFavourites,
           generatedTranscript: generatedTranscripts,
         );
 }

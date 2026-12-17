@@ -218,6 +218,27 @@ type SyncEpisodeSort struct {
 	SyncStamp
 }
 
+// SyncRadioFavourite is a favourite radio station (live radio, D52), keyed by
+// StationID (the radio-browser stationuuid or a curated "curated:<slug>" id;
+// not checked against the catalogue), or its tombstone when Removed. It keeps a
+// snapshot of the station, so a favourite survives the station leaving
+// radio-browser: Name, StreamURL (http or https, checked by the caller),
+// Favicon and CountryCode (nil when unknown; the caller has checked them),
+// Languages (never nil in a stored item) and HLS. Position is the place in the
+// user's list (0 first).
+type SyncRadioFavourite struct {
+	StationID   string
+	Name        string
+	StreamURL   string
+	Favicon     *string
+	CountryCode *string
+	Languages   []string
+	HLS         bool
+	Position    int64
+	Removed     bool
+	SyncStamp
+}
+
 // SyncGeneratedTranscript is the metadata of a transcript a device made from an
 // episode's audio (S9), keyed by ID (the lower-case hex SHA-256 of the
 // normalized feed URL, a line feed and the GUID; the caller checks only its
@@ -257,6 +278,7 @@ type SyncChanges struct {
 	Folder          []SyncFolder
 	PodcastFolder   []SyncPodcastFolder
 	EpisodeSort     []SyncEpisodeSort
+	RadioFavourite  []SyncRadioFavourite
 
 	GeneratedTranscript []SyncGeneratedTranscript
 }
@@ -289,6 +311,7 @@ type SyncChange struct {
 	Folder          *SyncFolder
 	PodcastFolder   *SyncPodcastFolder
 	EpisodeSort     *SyncEpisodeSort
+	RadioFavourite  *SyncRadioFavourite
 
 	GeneratedTranscript *SyncGeneratedTranscript
 }

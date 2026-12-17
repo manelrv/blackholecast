@@ -27,6 +27,10 @@ class ControlledAudio implements AudioPlayer {
   final durationCtl = StreamController<Duration?>.broadcast();
   final eventCtl = StreamController<PlaybackEvent>.broadcast();
   final errorCtl = StreamController<PlayerException>.broadcast();
+  final icyCtl = StreamController<IcyMetadata?>.broadcast();
+
+  /// The sources handed to [setAudioSource] (a live HLS stream).
+  final liveSources = <AudioSource>[];
 
   final setUrlCalls = <String>[];
   final setFilePathCalls = <String>[];
@@ -62,6 +66,20 @@ class ControlledAudio implements AudioPlayer {
   Stream<PlaybackEvent> get playbackEventStream => eventCtl.stream;
   @override
   Stream<PlayerException> get errorStream => errorCtl.stream;
+
+  @override
+  Stream<IcyMetadata?> get icyMetadataStream => icyCtl.stream;
+
+  @override
+  Future<Duration?> setAudioSource(
+    AudioSource source, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) async {
+    liveSources.add(source);
+    return null;
+  }
 
   @override
   Future<Duration?> setUrl(

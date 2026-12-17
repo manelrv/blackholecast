@@ -8,26 +8,31 @@ import '../episode/episode_actions_menu.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/podcast.dart';
+import '../../domain/radio_station.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../../state/radio.dart';
 import '../queue/queue_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_effects.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/hairline_rule.dart';
+import 'live_badge.dart';
 import 'player_screen.dart';
 import 'playback_error_text.dart';
 
 /// Compact player for the bottom of a screen. With nothing loaded it offers
-/// the first Continue listening episode ([_ResumeBar]), else it is empty.
+/// the station that played last (S4.8), else the first Continue listening
+/// episode ([_ResumeBar]), else it is empty.
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
 
   /// A long press or a right-click on the bar opens the episode actions (S9).
   Widget _menu(PlaybackState state, Widget bar) {
     final podcast = state.podcast;
-    return podcast == null
+    // A station has no episode actions.
+    return podcast == null || state.live
         ? bar
         : EpisodeMenuRegion(
             podcast: podcast,
@@ -52,7 +57,11 @@ class MiniPlayer extends ConsumerWidget {
       imageUrl: episode.imageUrl ?? state.podcast?.imageUrl,
       subtitle: notice != null
           ? playbackErrorText(l10n, notice)
+          : state.live
+          ? state.liveTitle ?? ''
           : state.podcast?.title ?? '',
+      // "Live" and the stream's own title instead of the podcast name.
+      liveSubtitle: state.live && notice == null,
       semanticsLabel: l10n.playerOpen,
       onTap: () => Navigator.of(context)
           .push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen())),
@@ -64,7 +73,9 @@ class MiniPlayer extends ConsumerWidget {
               style: theme.textTheme.labelLarge?.copyWith(color: colors.muted),
             ),
       playButton: PlayPauseButton(state: state, player: player),
-      progress: _MiniProgress(duration: state.duration),
+      progress: state.live
+          ? const SizedBox(height: 2)
+          : _MiniProgress(duration: state.duration),
     );
   }
 }
@@ -79,6 +90,8 @@ class _ResumeBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final station = ref.watch(resumeStationProvider);
+    if (station != null) return _StationResumeBar(station);
     final items = ref.watch(continueListeningProvider);
     if (items.isEmpty) return const SizedBox.shrink();
     final item = items.first;
@@ -115,6 +128,38 @@ class _ResumeBar extends ConsumerWidget {
   }
 }
 
+/// The mini player with nothing loaded when a station played last (S4.8): its
+/// name and logo and "Live", no position. Nothing loads until Play or a tap
+/// on the bar, which play it live, as a tap on the station does.
+class _StationResumeBar extends ConsumerWidget {
+  const _StationResumeBar(this.station);
+
+  final RadioStation station;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final (podcast, episode) = liveItemOf(station);
+    void resume() => ref.read(stationTapProvider)(station);
+    return _MiniBar(
+      podcastTitle: podcast.title,
+      episode: episode,
+      imageUrl: episode.imageUrl,
+      subtitle: '',
+      liveSubtitle: true,
+      semanticsLabel: l10n.playerPlay,
+      onTap: resume,
+      menu: (bar) => bar,
+      playButton: IconButton(
+        tooltip: l10n.playerPlay,
+        icon: const Icon(Icons.play_arrow),
+        onPressed: resume,
+      ),
+      progress: const SizedBox(height: 2),
+    );
+  }
+}
+
 /// The layout both mini player states share.
 class _MiniBar extends StatelessWidget {
   const _MiniBar({
@@ -128,6 +173,7 @@ class _MiniBar extends StatelessWidget {
     required this.playButton,
     required this.progress,
     this.speed,
+    this.liveSubtitle = false,
   });
 
   final String podcastTitle;
@@ -140,6 +186,9 @@ class _MiniBar extends StatelessWidget {
   final Widget? speed;
   final Widget playButton;
   final Widget progress;
+
+  /// A station plays: the line under the title starts with the live badge.
+  final bool liveSubtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -191,12 +240,30 @@ class _MiniBar extends StatelessWidget {
                                   height: 20 / 15,
                                 ),
                               ),
-                              Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall,
-                              ),
+                              if (liveSubtitle)
+                                Row(
+                                  children: [
+                                    const LiveBadge(compact: true),
+                                    if (subtitle.isNotEmpty) ...[
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          subtitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                )
+                              else
+                                Text(
+                                  subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall,
+                                ),
                             ],
                           ),
                         ),

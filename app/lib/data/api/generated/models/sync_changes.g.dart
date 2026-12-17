@@ -22,6 +22,7 @@ SyncChanges _$SyncChangesFromJson(Map<String, dynamic> json) {
       'folder',
       'podcast_folder',
       'episode_sort',
+      'radio_favourite',
       'generated_transcript',
     ],
   );
@@ -65,6 +66,9 @@ SyncChanges _$SyncChangesFromJson(Map<String, dynamic> json) {
     episodeSort: (json['episode_sort'] as List<dynamic>?)
         ?.map((e) => SyncEpisodeSort.fromJson(e as Map<String, dynamic>))
         .toList(),
+    radioFavourite: (json['radio_favourite'] as List<dynamic>?)
+        ?.map((e) => SyncRadioFavourite.fromJson(e as Map<String, dynamic>))
+        .toList(),
     generatedTranscript: (json['generated_transcript'] as List<dynamic>?)
         ?.map(
           (e) => SyncGeneratedTranscript.fromJson(e as Map<String, dynamic>),
@@ -97,6 +101,7 @@ Map<String, dynamic> _$SyncChangesToJson(
   'folder': ?instance.folder?.map((e) => e.toJson()).toList(),
   'podcast_folder': ?instance.podcastFolder?.map((e) => e.toJson()).toList(),
   'episode_sort': ?instance.episodeSort?.map((e) => e.toJson()).toList(),
+  'radio_favourite': ?instance.radioFavourite?.map((e) => e.toJson()).toList(),
   'generated_transcript': ?instance.generatedTranscript
       ?.map((e) => e.toJson())
       .toList(),

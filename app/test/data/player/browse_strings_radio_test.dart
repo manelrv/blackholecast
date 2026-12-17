@@ -1,0 +1,31 @@
+import 'dart:ui' show Locale;
+
+import 'package:blackholecast/data/player/browse_media_items.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// The car's radio texts in en, es and ca (S6).
+void main() {
+  test('folder, featured and live texts per language', () {
+    final en = browseStringsFor(const Locale('en'));
+    expect(
+      [en.stations, en.featured, en.live],
+      ['Stations', 'Featured', 'Live'],
+    );
+    final es = browseStringsFor(const Locale('es'));
+    expect(
+      [es.stations, es.featured, es.live],
+      ['Emisoras', 'Destacadas', 'En directo'],
+    );
+    final ca = browseStringsFor(const Locale('ca'));
+    expect(
+      [ca.stations, ca.featured, ca.live],
+      ['Emissores', 'Destacades', 'En directe'],
+    );
+  });
+
+  test('a language without translation falls back to English', () {
+    expect(browseLanguage(const Locale('fr')), 'en');
+    expect(browseLanguage(const Locale('ca', 'ES')), 'ca');
+    expect(browseStringsFor(const Locale('fr')).stations, 'Stations');
+  });
+}

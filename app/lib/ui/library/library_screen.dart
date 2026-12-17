@@ -14,10 +14,14 @@ import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import 'folder_card.dart';
 import 'folder_sheets.dart';
+import 'library_section.dart';
+import 'login_unreadable_marker.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
+import '../radio/radio_library.dart';
 import '../../state/providers.dart';
+import '../../state/radio.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_effects.dart';
 import '../theme/bhc_typography.dart';
@@ -102,6 +106,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _search = TextEditingController();
   String _query = '';
 
+  void _setSection(LibrarySection section) =>
+      ref.read(librarySectionProvider.notifier).choose(section);
+
   DateTime Function()? get now => widget.now ?? ref.read(libraryClockProvider);
 
   @override
@@ -147,6 +154,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         const LibraryPreferences();
     final layout = ref.watch(libraryLayoutProvider);
     final hasFolders = layout.folders.isNotEmpty;
+    final view = prefs.viewFor(hasFolders: hasFolders);
+    // The Subscriptions row: the view control next to New folder.
+    final subscriptionsHeader = _SectionHeader(
+      key: const ValueKey('subscriptions-header'),
+      title: l10n.librarySubscriptionsHeader(podcasts.length),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          LibraryViewButton(view: view),
+          const _NewFolderButton(),
+        ],
+      ),
+    );
     final loading = subscriptions.isLoading && subscriptions.value == null;
     final header = ScreenHeader(
       title: l10n.libraryTitle,
@@ -154,8 +174,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       date: now?.call() ?? DateTime.now(),
       dateKey: const ValueKey('library-date-line'),
     );
+    // Podcasts or Radio, the one left open (kept on the device); until it is
+    // read the tab shows what a loading library shows, so it never flickers.
+    final stored = ref.watch(librarySectionProvider);
+    final section = stored.value ?? LibrarySection.podcasts;
+    final sectionSwitch = LibrarySectionSwitch(
+      section: section,
+      onChanged: _setSection,
+    );
     final Widget body;
-    if (loading) {
+    if (section == LibrarySection.radio) {
+      body = RadioLibraryBody(
+        leading: [
+          SliverToBoxAdapter(child: header),
+          SliverToBoxAdapter(child: sectionSwitch),
+        ],
+      );
+    } else if (loading || stored.isLoading) {
       body = Column(
         children: [
           header,
@@ -166,6 +201,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       body = Column(
         children: [
           header,
+          sectionSwitch,
           Expanded(
             child: EmptyState(
               icon: Icons.library_music_outlined,
@@ -185,26 +221,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           slivers: [
             SliverToBoxAdapter(child: header),
             const SliverToBoxAdapter(child: RefreshProgressLine()),
-            SliverToBoxAdapter(child: LibraryViewSelector(view: prefs.view)),
-            if (prefs.view == LibraryView.all)
+            SliverToBoxAdapter(child: sectionSwitch),
+            SliverToBoxAdapter(child: subscriptionsHeader),
+            if (view == LibraryView.all)
               ..._allPodcasts(prefs.sort, podcasts)
-            else if (!hasFolders) ...[
-              SliverToBoxAdapter(
-                child: _SectionHeader(
-                  title: l10n.librarySubscriptionsHeader(podcasts.length),
-                  trailing: const _NewFolderButton(),
-                ),
-              ),
-              SliverPodcastGrid(podcasts: podcasts, now: now),
-            ] else ...[
-              SliverToBoxAdapter(
-                // The view selector already says "Folders": no title, only
-                // the New folder button.
-                child: _SectionHeader(
-                  key: const ValueKey('folders-header'),
-                  trailing: const _NewFolderButton(),
-                ),
-              ),
+            else if (!hasFolders)
+              SliverPodcastGrid(podcasts: podcasts, now: now)
+            else ...[
               _FolderGrid(entries: layout.folders, now: now),
               if (layout.loose.isNotEmpty) ...[
                 SliverToBoxAdapter(
@@ -516,7 +539,7 @@ class _SubscriptionCell extends ConsumerWidget {
                 PositionedDirectional(
                   start: 6,
                   bottom: 6,
-                  child: _LoginUnreadableMarker(feedUrl: podcast.feedUrl),
+                  child: LoginUnreadableMarker(feedUrl: podcast.feedUrl),
                 ),
               ],
             ),
@@ -534,32 +557,6 @@ class _SubscriptionCell extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// A small warning on a library row whose feed was skipped because its saved
-/// login cannot be read (the podcast screen explains and offers to sign in).
-class _LoginUnreadableMarker extends ConsumerWidget {
-  const _LoginUnreadableMarker({required this.feedUrl});
-
-  final Uri feedUrl;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final problem = ref.watch(refreshProblemProvider(feedUrl)).value;
-    if (problem != RefreshProblem.loginUnreadable) {
-      return const SizedBox.shrink();
-    }
-    final l10n = AppLocalizations.of(context);
-    return Tooltip(
-      message: l10n.libraryLoginUnreadable,
-      child: Icon(
-        Icons.lock_outline,
-        size: 20,
-        semanticLabel: l10n.libraryLoginUnreadable,
-        color: Theme.of(context).colorScheme.error,
       ),
     );
   }

@@ -116,6 +116,31 @@ void main() {
     expect(find.textContaining(l10n.importTypeHistory), findsNothing);
   });
 
+  testWidgets('the summary names the favourite radio stations in the app '
+      'language', (tester) async {
+    final importer = FakeDataImporter();
+    await openAndTap(
+      tester,
+      importer,
+      FakeDataArchivePicker(bytes: [1]),
+      locale: 'es',
+    );
+    await tester.tap(find.byKey(const ValueKey('data-import-confirm-action')));
+    await tester.pump();
+    importer.complete(
+      const DataImportSummary(
+        counts: {DataImportType.radio: DataImportCounts(added: 2, skipped: 1)},
+      ),
+    );
+    await tester.pumpAndSettle();
+    final es = lookupAppLocalizations(const Locale('es'));
+    expect(es.importTypeRadio, 'Emisoras de radio');
+    expect(
+      find.text(es.importAllCounts(es.importTypeRadio, 2, 0, 1)),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('cancelling the confirmation imports nothing', (tester) async {
     final importer = FakeDataImporter();
     await openAndTap(tester, importer, FakeDataArchivePicker(bytes: [1]));

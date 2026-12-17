@@ -11,6 +11,10 @@ import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
+import 'package:blackholecast/data/radio/last_station_store.dart';
+import 'package:blackholecast/domain/last_station.dart';
+import 'package:blackholecast/domain/radio_station.dart';
+import 'package:blackholecast/state/radio.dart' show lastStationStoreProvider;
 import 'package:blackholecast/data/widget/widget_commands.dart';
 import 'package:blackholecast/data/widget/widget_publisher.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
@@ -257,6 +261,18 @@ void main() {
     await pumpEventQueue();
   });
 
+  test(
+    'without a configured radio API the car Library is the podcasts',
+    () async {
+      final overrides = await boot(initService: (builder) async => builder());
+      final container = ProviderContainer(overrides: overrides);
+      addTearDown(container.dispose);
+      final handler = container.read(audioHandlerProvider);
+      expect(await handler.getChildren('radios:featured'), isEmpty);
+      expect(await handler.getChildren('tab:library'), isEmpty);
+    },
+  );
+
   test('serves CarPlay through the injected channel', () async {
     const channel = MethodChannel('blackholecast/carplay_test');
     await boot(
@@ -335,6 +351,21 @@ void main() {
     addTearDown(container.dispose);
     expect(scheduler.calls, 1);
     expect(container.read(episodePlayerProvider), same(player));
+  });
+
+  test('keeps the last station played in the device database (S4.8)', () async {
+    final overrides = await boot(initService: (builder) async => builder());
+    final container = ProviderContainer(overrides: overrides);
+    addTearDown(container.dispose);
+    const station = RadioStation(
+      id: 'kexp',
+      name: 'KEXP',
+      streamUrl: 'https://radio.test/kexp',
+    );
+    final store = container.read(lastStationStoreProvider);
+    expect(store, isA<SettingsLastStationStore>());
+    await store.write(LastStation(station, DateTime.now()));
+    expect((await SettingsLastStationStore(db).read())!.station, station);
   });
 
   test('wires the handler and the session over one player', () async {

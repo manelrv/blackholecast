@@ -124,8 +124,32 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
   /// text has not changed since.
   bool _dismissed = false;
 
-  /// The row of the panel the keyboard is on; -1 for none (the field).
-  int _highlight = -1;
+  /// The row of the panel the keyboard is on, by [PanelItem.id] (null for
+  /// none: the field), so it stays on the same row when rows come or go
+  /// before it. [_highlightAt] is where that row was last seen.
+  String? _highlightId;
+  int _highlightAt = -1;
+
+  void _clearHighlight() {
+    _highlightId = null;
+    _highlightAt = -1;
+  }
+
+  /// The index of the highlighted row in [items]. A row that is gone gives
+  /// way to the one before its last place, or to none.
+  int _highlightIn(List<PanelItem> items) {
+    final id = _highlightId;
+    if (id == null) return -1;
+    final found = items.indexWhere((item) => item.id == id);
+    if (found >= 0) return _highlightAt = found;
+    final previous = math.min(_highlightAt - 1, items.length - 1);
+    if (previous < 0) {
+      _clearHighlight();
+      return -1;
+    }
+    _highlightId = items[previous].id;
+    return _highlightAt = previous;
+  }
 
   @override
   void initState() {
@@ -154,7 +178,7 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
       // The Search destination answers from here on.
       _search.clear();
       _dismissed = true;
-      _highlight = -1;
+      _clearHighlight();
     }
   }
 
@@ -185,7 +209,7 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     if (widget.searchActive) return;
     setState(() {
       _dismissed = false;
-      _highlight = -1;
+      _clearHighlight();
     });
     if (_hasText) _search.setQuery(_controller.text);
   }
@@ -207,7 +231,7 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     ref.read(searchInputProvider.notifier).setText(text);
     setState(() {
       _dismissed = false;
-      _highlight = -1;
+      _clearHighlight();
     });
     if (!widget.searchActive) _search.setQuery(text);
   }
@@ -295,11 +319,14 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
         }
         return KeyEventResult.handled;
       }
-      final last = _items.length - 1;
+      final items = _items;
+      final current = _highlightIn(items);
+      final next = key == LogicalKeyboardKey.arrowDown
+          ? math.min(current + 1, items.length - 1)
+          : math.max(current - 1, -1);
       setState(() {
-        _highlight = key == LogicalKeyboardKey.arrowDown
-            ? math.min(_highlight + 1, last)
-            : math.max(_highlight - 1, -1);
+        _highlightId = next < 0 ? null : items[next].id;
+        _highlightAt = next;
       });
       return KeyEventResult.handled;
     }
@@ -312,8 +339,9 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
         return KeyEventResult.handled;
       }
       final items = _items;
-      if (_highlight >= 0 && _highlight < items.length) {
-        _activate(items[_highlight]);
+      final highlighted = _highlightIn(items);
+      if (highlighted >= 0) {
+        _activate(items[highlighted]);
         return KeyEventResult.handled;
       }
     }
@@ -337,6 +365,7 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
         .toDouble();
     final top = field.bottom + BhcSpacing.xs;
     final items = _items;
+    final highlight = _highlightIn(items);
     final shelves = _hasText ? null : _shelves;
     return Positioned(
       left: left,
@@ -354,14 +383,14 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
           child: shelves != null
               ? DiscoverPanel(
                   rows: shelves,
-                  highlight: math.min(_highlight, items.length - 1),
+                  highlight: highlight,
                   onActivate: (p) =>
                       _activate(PanelDiscover(discoverResult(p))),
                 )
               : SearchPanel(
                   results: _search.results,
                   items: items,
-                  highlight: math.min(_highlight, items.length - 1),
+                  highlight: highlight,
                   query: _controller.text.trim(),
                   onActivate: _activate,
                   onRetry: _search.retry,

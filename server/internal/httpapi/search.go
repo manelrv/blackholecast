@@ -40,6 +40,8 @@ type Searcher interface {
 type config struct {
 	searcher   Searcher
 	discoverer Discoverer
+	radio      RadioSource
+	radioData  []byte // curated radio list; nil = the embedded one (tests set it)
 	submitter  Submitter
 	logger     *slog.Logger
 	now        func() time.Time

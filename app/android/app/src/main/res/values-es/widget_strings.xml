@@ -11,4 +11,5 @@
     <string name="widget_pause">Pausar</string>
     <string name="widget_skip_forward">Avanzar %1$d segundos</string>
     <string name="widget_artwork">Carátula del episodio</string>
+    <string name="widget_live">En directo</string>
 </resources>

@@ -136,6 +136,7 @@ String _typeLabel(AppLocalizations l10n, DataImportType type) => switch (type) {
   DataImportType.queue => l10n.importTypeQueue,
   DataImportType.smartLists => l10n.importTypeSmartLists,
   DataImportType.folders => l10n.importTypeFolders,
+  DataImportType.radio => l10n.importTypeRadio,
   DataImportType.settings => l10n.importTypeSettings,
   DataImportType.transcripts => l10n.importTypeTranscripts,
 };

@@ -104,3 +104,17 @@ abstract interface class LiveEffectsEngine implements PlaybackEngine {
   /// Pushes the effects now in force to the loaded file.
   Future<void> applyEffects();
 }
+
+/// An engine that can play a live radio stream and report what it says is
+/// playing. Only the standard engine does; a station never plays on the
+/// effects engine (local files only).
+abstract interface class LiveStreamEngine implements PlaybackEngine {
+  /// The title the stream sends along with the audio (ICY `StreamTitle`), as
+  /// it changes; null or empty when it sends none. Listened to only while a
+  /// station plays.
+  Stream<String?> get icyTitles;
+
+  /// Loads the live stream at [url] (HLS when [hls], whatever the URL looks
+  /// like), from its live edge. Returns when the source is ready.
+  Future<void> loadLive(String url, {bool hls = false});
+}

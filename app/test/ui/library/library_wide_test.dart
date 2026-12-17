@@ -25,10 +25,10 @@ void main() {
     await _open(tester, 2000);
     final cover = tester.getSize(libraryPodcast('Alpha'));
     expect(cover.width, lessThanOrEqualTo(180));
-    // The view selector does not stretch across the whole window.
+    // The view control is compact: a 48 dp button, not a full-width bar.
     expect(
-      tester.getSize(find.byKey(const ValueKey('library-view'))).width,
-      lessThanOrEqualTo(480),
+      tester.getSize(find.byKey(const ValueKey('library-view'))),
+      const Size(48, 48),
     );
   });
 

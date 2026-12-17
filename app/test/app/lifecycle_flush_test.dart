@@ -23,6 +23,7 @@ import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_download_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/fake_queue_repository.dart';
+import '../support/fake_radio.dart';
 import '../support/pump_app.dart';
 
 base class _Names extends ProviderObserver {
@@ -181,6 +182,10 @@ void main() {
           ),
           bookmarkRepositoryProvider.overrideWithValue(
             FakeBookmarkRepository(),
+          ),
+          // Home's "Your stations" row reads the favourites, a database read.
+          radioFavouritesRepositoryProvider.overrideWithValue(
+            FakeRadioFavouritesRepository(),
           ),
           smartListRepositoryProvider.overrideWithValue(
             FakeSmartListRepository(),

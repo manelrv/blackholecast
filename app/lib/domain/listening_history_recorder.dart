@@ -67,7 +67,10 @@ class ListeningHistoryRecorder {
   /// Keeps writes in order; failures are dropped.
   Future<void> _writes = Future.value();
 
+  /// A station (live) is never a load that counts toward the history.
   static bool _sameLoad(PlaybackState a, PlaybackState b) =>
+      !a.live &&
+      !b.live &&
       a.episode != null &&
       b.episode != null &&
       a.loadId == b.loadId &&

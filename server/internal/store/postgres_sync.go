@@ -169,6 +169,18 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
+		for _, f := range in.Changes.RadioFavourite {
+			f.UpdatedAt = ClampUpdatedAt(f.UpdatedAt, in.Now)
+			languages := f.Languages
+			if languages == nil {
+				languages = []string{} // NOT NULL: no languages is an empty array
+			}
+			if err := next(upsertRadioFavourite, func(seq int64) []any {
+				return []any{in.UserID, f.StationID, f.Name, f.StreamURL, f.Favicon, f.CountryCode, languages, f.HLS, f.Position, f.Removed, f.UpdatedAt, f.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
 		var stale []string
 		gts := slices.Clone(in.Changes.GeneratedTranscript)
 		slices.SortStableFunc(gts, func(a, b SyncGeneratedTranscript) int { return strings.Compare(a.ID, b.ID) })
@@ -297,6 +309,13 @@ INSERT INTO sync_episode_sorts AS t (user_id, feed_url, sort, updated_at, device
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (user_id, feed_url) DO UPDATE SET sort = EXCLUDED.sort, updated_at = EXCLUDED.updated_at,
   device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertRadioFavourite = `
+INSERT INTO sync_radio_favourites AS t (user_id, station_id, name, stream_url, favicon, country_code, languages, hls, position, removed, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+ON CONFLICT (user_id, station_id) DO UPDATE SET name = EXCLUDED.name, stream_url = EXCLUDED.stream_url, favicon = EXCLUDED.favicon,
+  country_code = EXCLUDED.country_code, languages = EXCLUDED.languages, hls = EXCLUDED.hls, position = EXCLUDED.position,
+  removed = EXCLUDED.removed, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertGeneratedTranscript = `
 INSERT INTO sync_generated_transcripts AS t (user_id, id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at, device_id, seq, platform)
@@ -598,6 +617,26 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 			return nil, fail("sync", err)
 		}
 		c.EpisodeSort = &e
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, station_id, name, stream_url, favicon, country_code, languages, hls, position, removed, updated_at, device_id
+		FROM sync_radio_favourites WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var f SyncRadioFavourite
+		if err := rows.Scan(&c.Seq, &f.StationID, &f.Name, &f.StreamURL, &f.Favicon, &f.CountryCode, &f.Languages, &f.HLS, &f.Position, &f.Removed, &f.UpdatedAt, &f.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.RadioFavourite = &f
 		out = append(out, c)
 	}
 	rows.Close()

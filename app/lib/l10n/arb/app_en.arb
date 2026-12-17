@@ -26,7 +26,7 @@
   "@searchOrPasteUrl": {
     "description": "Title of the search screen, label of its text field."
   },
-  "searchHint": "Type a podcast name, or paste a feed URL.",
+  "searchHint": "Type a podcast or station name, or paste a feed URL.",
   "@searchHint": {
     "description": "Shown under the search field while it is empty."
   },
@@ -42,7 +42,7 @@
   "@searchRetry": {
     "description": "Button that repeats a failed search."
   },
-  "searchFieldHint": "Podcasts, or paste a feed URL",
+  "searchFieldHint": "Podcasts, stations, or paste a feed URL",
   "@searchFieldHint": {
     "description": "Hint of the search field on the Search tab."
   },
@@ -100,9 +100,9 @@
   "@searchLoading": {
     "description": "Screen reader label of the loading placeholder rows."
   },
-  "searchGroupPodcasts": "Your podcasts",
+  "searchGroupPodcasts": "Following",
   "@searchGroupPodcasts": {
-    "description": "Heading of the search results group with the podcasts the user follows."
+    "description": "Heading of the search results group with the podcasts the user follows, first of the two podcast groups."
   },
   "searchGroupEpisodes": "Episodes",
   "@searchGroupEpisodes": {
@@ -148,9 +148,9 @@
     "description": "Title of the search action that opens a library folder; name is the folder's name.",
     "placeholders": {"name": {"type": "String"}}
   },
-  "searchGroupDiscover": "Discover",
+  "searchGroupDiscover": "Discover new",
   "@searchGroupDiscover": {
-    "description": "Heading of the search results group with podcasts from the directory."
+    "description": "Heading of the search results group with podcasts from the directory the user does not follow yet, after the followed ones."
   },
   "searchSeeAll": "{count, plural, one{See {count} result} other{See all {count}}}",
   "@searchSeeAll": {
@@ -169,17 +169,13 @@
   "@searchFilterAll": {
     "description": "Quick filter of the search: every group."
   },
-  "searchFilterPodcasts": "My podcasts",
+  "searchFilterPodcasts": "Podcasts",
   "@searchFilterPodcasts": {
-    "description": "Quick filter of the search: the podcasts the user follows (and their bookmarks)."
+    "description": "Quick filter of the search: podcasts, the ones the user follows first and then the directory (S4.1.2)."
   },
   "searchFilterEpisodes": "Episodes",
   "@searchFilterEpisodes": {
     "description": "Quick filter of the search: episodes of the followed podcasts."
-  },
-  "searchFilterDiscover": "Discover",
-  "@searchFilterDiscover": {
-    "description": "Quick filter of the search: the podcast directory."
   },
   "searchFiltersLabel": "Filter results",
   "@searchFiltersLabel": {
@@ -340,6 +336,10 @@
   "playerConnectionLost": "Connection lost. Playback can resume when you’re back online.",
   "@playerConnectionLost": {
     "description": "Playback stopped after the stream lost its network connection."
+  },
+  "playerLive": "Live",
+  "@playerLive": {
+    "description": "Shown in place of the progress bar while a live radio station plays, and as the station's now-playing line when it sends no title."
   },
   "playerConnectError": "Couldn't connect to the audio server.",
   "@playerConnectError": {
@@ -2403,6 +2403,10 @@
   "@carListsEmpty": {
     "description": "Empty-state title of the Lists tab on the car screen (CarPlay); no instructions, the car cannot create lists."
   },
+  "carStationsSection": "Stations",
+  "@carStationsSection": {
+    "description": "Folder that is the first row of the Library tab on the car screen (Android Auto, CarPlay): the favourite stations, then Featured."
+  },
   "smartListNewCard": "New list",
   "@smartListNewCard": {
     "description": "Label of the card that creates a smart list."
@@ -3230,17 +3234,22 @@
   "@submitThanks": {
     "description": "Quiet SnackBar after a podcast added by link was also submitted to the open podcast index."
   },
-  "libraryViewLabel": "Podcasts view",
-  "@libraryViewLabel": {
-    "description": "Accessibility label of the Folders | All selector of the library."
+  "libraryViewTooltip": "Podcasts view: {view}. Tap to change",
+  "@libraryViewTooltip": {
+    "description": "Tooltip and accessibility label of the compact view button in the Subscriptions row of the library; names the current view (All or Folders) and the action.",
+    "placeholders": {
+      "view": {
+        "type": "String"
+      }
+    }
   },
   "libraryViewFolders": "Folders",
   "@libraryViewFolders": {
-    "description": "Segment of the library selector: folder cards and loose podcasts."
+    "description": "Item of the library view menu: folder cards and loose podcasts."
   },
   "libraryViewAll": "All",
   "@libraryViewAll": {
-    "description": "Segment of the library selector: every subscription in one list."
+    "description": "Item of the library view menu: every subscription in one list."
   },
   "librarySearchHint": "Search your podcasts",
   "@librarySearchHint": {
@@ -4254,5 +4263,105 @@
   "@widgetRemaining": {
     "description": "Widget (iOS) time left of the episode; time is formatted by the system, like \"38 min\".",
     "placeholders": {"time": {"type": "String"}}
+  },
+  "librarySectionLabel": "Library section",
+  "@librarySectionLabel": {
+    "description": "Accessibility label of the Podcasts | Radio selector of the library."
+  },
+  "librarySectionPodcasts": "Podcasts",
+  "@librarySectionPodcasts": {
+    "description": "Option of the library selector that shows the subscriptions."
+  },
+  "librarySectionRadio": "Radio",
+  "@librarySectionRadio": {
+    "description": "Option of the library selector that shows live radio stations."
+  },
+  "radioFavouritesHeader": "{count, plural, one{1 favourite station} other{{count} favourite stations}}",
+  "@radioFavouritesHeader": {
+    "description": "Section header above the favourite radio stations, with their number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "radioFeaturedHeader": "Featured",
+  "@radioFeaturedHeader": {
+    "description": "Section header above the featured radio stations of the chosen country."
+  },
+  "radioCountryChange": "Change country",
+  "@radioCountryChange": {
+    "description": "Tooltip and accessibility label of the button that opens the country picker of the radio shelves."
+  },
+  "radioCountryTitle": "Country",
+  "@radioCountryTitle": {
+    "description": "Title of the country picker of the radio shelves."
+  },
+  "radioCountrySearchHint": "Search countries",
+  "@radioCountrySearchHint": {
+    "description": "Hint of the search field of the country picker."
+  },
+  "radioCountryNone": "No country matches.",
+  "@radioCountryNone": {
+    "description": "Shown in the country picker when the search text matches no country."
+  },
+  "radioFavouriteAdd": "Add {name} to favourites",
+  "@radioFavouriteAdd": {
+    "description": "Tooltip and accessibility label of the heart that makes a radio station a favourite.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "radioFavouriteRemove": "Remove {name} from favourites",
+  "@radioFavouriteRemove": {
+    "description": "Tooltip and accessibility label of the heart that removes a radio station from the favourites.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "radioFavouriteSaveFailed": "Couldn't save this station.",
+  "@radioFavouriteSaveFailed": {
+    "description": "Snack bar shown when a radio station cannot be saved as a favourite."
+  },
+  "radioUnavailable": "Radio isn't available right now.",
+  "@radioUnavailable": {
+    "description": "Shown when the server could not give radio stations (switched off or the catalogue did not answer)."
+  },
+  "radioOffline": "You're offline. Your favourite stations are still here.",
+  "@radioOffline": {
+    "description": "Shown in the radio shelves when the device has no connection."
+  },
+  "radioRetry": "Try again",
+  "@radioRetry": {
+    "description": "Button that asks for the radio stations again after a failure."
+  },
+  "radioFeaturedEmpty": "No featured stations for {country} yet.",
+  "@radioFeaturedEmpty": {
+    "description": "Shown when the chosen country has no featured radio stations.",
+    "placeholders": {
+      "country": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStationsTitle": "Your stations",
+  "@homeStationsTitle": {
+    "description": "Title of the Home row with the favourite radio stations."
+  },
+  "searchGroupRadio": "Radio",
+  "@searchGroupRadio": {
+    "description": "Heading of the search results group with radio stations."
+  },
+  "searchFilterRadio": "Radio",
+  "@searchFilterRadio": {
+    "description": "Quick filter of the search: radio stations."
+  },
+  "importTypeRadio": "Radio stations",
+  "@importTypeRadio": {
+    "description": "Data type name in the import summary."
   }
 }

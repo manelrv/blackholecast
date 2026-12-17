@@ -83,6 +83,15 @@ open formats any app or script can read.
   `removed`, `updatedAt`, `deviceId`) and `podcastFolders`, which folder each
   podcast is in (`feedUrl`, `folderId`, null = outside any folder,
   `updatedAt`, `deviceId`).
+- `radio.json`: `radioFavourites`, your favourite radio stations, in your order
+  (`position` from 0): `stationId` (a radio-browser station id, or a
+  `curated:` id of ours), `name`, `streamUrl`, `favicon` (null when the station
+  has no logo), `countryCode` (ISO 3166-1 alpha-2, null when unknown),
+  `languages` (codes or names, as radio-browser gives them), `hls` (true when
+  the stream is HLS), `position`, `removed`, `updatedAt`, `deviceId`. Each item
+  keeps the station's data, so it plays without asking the catalogue. Archives
+  made before live radio have no `radio.json`: importing one leaves your
+  favourite stations as they are.
 - `settings.json`: `settings`, the playback settings that sync between your
   devices (`key`, `value` as text, `updatedAt`, `deviceId`; `updatedAt` is null
   for a value never changed by you), and `podcastSettings`, the settings of

@@ -175,11 +175,31 @@ void main() {
     });
   });
 
+  group('the view to show', () {
+    test('All comes before Folders', () {
+      expect(LibraryView.values, [LibraryView.all, LibraryView.folders]);
+    });
+
+    test('no choice: Folders with a folder, All without', () {
+      const none = LibraryPreferences();
+      expect(none.viewFor(hasFolders: true), LibraryView.folders);
+      expect(none.viewFor(hasFolders: false), LibraryView.all);
+    });
+
+    test('a stored choice wins either way', () {
+      const all = LibraryPreferences(view: LibraryView.all);
+      const folders = LibraryPreferences(view: LibraryView.folders);
+      expect(all.viewFor(hasFolders: true), LibraryView.all);
+      expect(folders.viewFor(hasFolders: false), LibraryView.folders);
+    });
+  });
+
   group('stored values', () {
-    test('parse reads names, anything else is the default', () {
+    test('parse reads names, anything else is null (no choice)', () {
       expect(LibraryView.parse('all'), LibraryView.all);
-      expect(LibraryView.parse(null), LibraryView.folders);
-      expect(LibraryView.parse('x'), LibraryView.folders);
+      expect(LibraryView.parse('folders'), LibraryView.folders);
+      expect(LibraryView.parse(null), isNull);
+      expect(LibraryView.parse('x'), isNull);
       expect(PodcastSort.parse('mostListened'), PodcastSort.mostListened);
       expect(PodcastSort.parse(null), PodcastSort.latestEpisode);
       expect(PodcastSort.parse('x'), PodcastSort.latestEpisode);

@@ -32,6 +32,7 @@ func NewHandler(opts ...Option) http.Handler {
 	mux.HandleFunc("GET /health", handleHealth)
 	mux.HandleFunc("GET /v1/search/podcasts", newSearchHandler(cfg).serve)
 	registerDiscoverRoutes(mux, cfg)
+	registerRadioRoutes(mux, cfg)
 	registerAccountRoutes(mux, cfg)
 	h := requireToken(cfg, mux)
 	if cfg.stats != nil {

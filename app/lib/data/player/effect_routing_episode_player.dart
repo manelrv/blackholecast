@@ -8,6 +8,7 @@ import '../../domain/playback_effects.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_effects.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../../domain/radio_station.dart';
 import 'just_audio_episode_player.dart';
 import 'playback_engine.dart';
 
@@ -131,6 +132,18 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
   }) async {
     if (!await _choose(podcast, episode)) return;
     await _core.play(podcast, episode, exactStart: exactStart);
+  }
+
+  /// A station is a stream, never a local file: it always plays on the
+  /// standard engine, whatever the effects say.
+  @override
+  Future<void> playStation(RadioStation station) async {
+    // Invalidates a request still choosing an engine for an episode.
+    _request++;
+    _choosing = false;
+    _local = false;
+    _core.selectEngine(_standard);
+    await _core.playStation(station);
   }
 
   /// Starts [episode] at [at] (source time), on the engine the rule picks.
