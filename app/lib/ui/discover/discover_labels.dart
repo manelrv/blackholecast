@@ -51,23 +51,32 @@ String discoverCategoryName(String name, String languageCode) =>
   ),
 };
 
-/// The podcasts of [entries] the user does not follow.
+/// The podcasts of [entries] the user does not follow, each feed once (the
+/// first listing wins: a directory can list one feed under URLs that differ in
+/// case or the default port, inbox I43).
 List<ForYouEntry> unfollowedForYou(
   Iterable<ForYouEntry> entries,
   Set<Uri> followed,
-) => [
-  for (final e in entries)
-    if (!followed.contains(normalizeFeedUrl(e.podcast.feedUrl))) e,
-];
+) {
+  final seen = {...followed};
+  return [
+    for (final e in entries)
+      if (seen.add(normalizeFeedUrl(e.podcast.feedUrl))) e,
+  ];
+}
 
-/// The podcasts of [podcasts] the user does not follow.
+/// The podcasts of [podcasts] the user does not follow, each feed once (as
+/// [unfollowedForYou]).
 List<DiscoverPodcast> unfollowedPodcasts(
   Iterable<DiscoverPodcast> podcasts,
   Set<Uri> followed,
-) => [
-  for (final p in podcasts)
-    if (!followed.contains(normalizeFeedUrl(p.feedUrl))) p,
-];
+) {
+  final seen = {...followed};
+  return [
+    for (final p in podcasts)
+      if (seen.add(normalizeFeedUrl(p.feedUrl))) p,
+  ];
+}
 
 /// A directory podcast as a search result, to open or follow it the way a
 /// search result is.

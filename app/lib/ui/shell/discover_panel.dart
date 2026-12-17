@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/discover.dart';
 import '../../domain/discover_ranking.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/discover.dart';
 import '../discover/discover_labels.dart';
@@ -26,14 +27,14 @@ class DiscoverPanelRows {
       state.forYou,
       followed,
     ).take(discoverPanelRows).toList();
-    final shown = {for (final e in forYou) e.podcast.feedUrl};
-    final trending = [
-      for (final p in unfollowedPodcasts(
-        state.trending?.value ?? const <DiscoverPodcast>[],
-        followed,
-      ))
-        if (!shown.contains(p.feedUrl)) p,
-    ].take(discoverPanelRows).toList();
+    // A podcast once across both shelves (For you wins).
+    final trending = unfollowedPodcasts(
+      state.trending?.value ?? const <DiscoverPodcast>[],
+      {
+        ...followed,
+        for (final e in forYou) normalizeFeedUrl(e.podcast.feedUrl),
+      },
+    ).take(discoverPanelRows).toList();
     return DiscoverPanelRows(forYou, trending);
   }
 
