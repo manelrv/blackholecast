@@ -39,7 +39,11 @@ const browseRootExtras = <String, dynamic>{
 audio.MediaItem browseMediaItem(BrowseItem item) => audio.MediaItem(
   id: item.id,
   title: item.title,
-  artist: item.podcastTitle,
+  // Android Auto reads a row's subtitle from the artist line when there is
+  // no display title (`MediaMetadataCompat.getDescription`), so a station
+  // ("En directo" or the stream's title) puts it there; a node's
+  // `displaySubtitle` is not shown by it, and stays as it is.
+  artist: item.podcastTitle ?? (item.playable ? item.subtitle : null),
   album: item.podcastTitle,
   displaySubtitle: item.subtitle,
   artUri: item.artUri,

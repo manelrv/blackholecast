@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:audio_service/audio_service.dart' as audio;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 // audio_service's `subscribeToChildren` returns an rxdart stream; rxdart is
 // its dependency and is not declared in our pubspec.
 import 'package:rxdart/rxdart.dart' show BehaviorSubject, ValueStream;
@@ -159,6 +161,10 @@ audio.MediaItem? mediaItemFor(
   );
 }
 
+/// `PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN` (-1 ms): the session has no
+/// position to show.
+const positionUnknown = Duration(milliseconds: -1);
+
 /// The system playback state for [state]: controls, actions, processing state
 /// and position. Nothing loaded is idle, without controls.
 ///
@@ -169,6 +175,11 @@ audio.MediaItem? mediaItemFor(
 /// stays on ±seconds. With [queueControl] the session accepts
 /// skip-to-queue-item (the Android Auto queue); it adds no button.
 ///
+/// With [liveUnknownPosition] a station publishes `PLAYBACK_POSITION_UNKNOWN`
+/// (-1) as its position: Android's media session otherwise extrapolates a
+/// position from 0 and Android Auto draws a progress bar ("0:05 / 0:00") for a
+/// stream with no duration. Android only: iOS would take -1 as elapsed time.
+///
 /// The system may always ask for a speed ([audio.MediaAction.setSpeed]): on
 /// iOS that enables `changePlaybackRateCommand`, which CarPlay's Now Playing
 /// speed button drives; Android adds no button for it.
@@ -178,6 +189,7 @@ audio.PlaybackState playbackStateFor(
   bool bookmarkControl = false,
   bool speedControl = false,
   bool queueControl = false,
+  bool liveUnknownPosition = false,
 }) {
   if (state.episode == null) {
     return audio.PlaybackState(
@@ -203,6 +215,7 @@ audio.PlaybackState playbackStateFor(
           ? audio.AudioProcessingState.loading
           : audio.AudioProcessingState.ready,
       playing: playing,
+      updatePosition: liveUnknownPosition ? positionUnknown : Duration.zero,
       errorMessage: failed ? '${state.error}' : null,
     );
   }
@@ -310,13 +323,17 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     this._bookmarkControl = false,
     this._speedControl = false,
     this._queueInSession = false,
+    bool? liveUnknownPosition,
     this._onBookmark,
     this._browse,
     this._radio,
     this._coverFile,
     BrowseStrings Function()? browseStrings,
     this._browseDebounce = const Duration(seconds: 1),
-  }) : _browseStrings =
+  }) : _liveUnknownPosition =
+           liveUnknownPosition ??
+           defaultTargetPlatform == TargetPlatform.android,
+       _browseStrings =
            browseStrings ??
            (() => browseStringsFor(PlatformDispatcher.instance.locale)) {
     _publish(_player.state);
@@ -332,6 +349,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final bool _bookmarkControl;
   final bool _speedControl;
   final bool _queueInSession;
+  final bool _liveUnknownPosition;
   final Future<void> Function()? _onBookmark;
   final BrowseSource? _browse;
   final RadioBrowseSource? _radio;
@@ -402,6 +420,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
       bookmarkControl: _bookmarkControl,
       speedControl: _speedControl,
       queueControl: _queueInSession,
+      liveUnknownPosition: _liveUnknownPosition,
     );
     if (episodeChanged || _worthPublishing(playbackState.value, next)) {
       playbackState.add(next);
@@ -458,6 +477,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
         !_sameList(_controlKeys(last), _controlKeys(next))) {
       return true;
     }
+    // No position (a station on Android): nothing to drift from.
+    if (next.updatePosition == positionUnknown) return false;
     // `position` extrapolates from updateTime only while playing and ready;
     // otherwise it is the last published position, which only a seek moves.
     final drift = (next.updatePosition - last.position).abs();
