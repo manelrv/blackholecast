@@ -97,18 +97,21 @@ void main() {
     expect(p.state.liveTitle, isNull);
   });
 
-  test('a fresh title of the next station equal to the last one is shown', () async {
-    final e = FakePlaybackEngine('icy');
-    final p = JustAudioEpisodePlayer(engine: e);
-    addTearDown(p.dispose);
-    await p.playStation(a);
-    e.icyCtl.add('News');
-    await FakePlaybackEngine.pumpMicrotasks();
-    await p.playStation(b);
-    e.icyCtl.add('News');
-    await FakePlaybackEngine.pumpMicrotasks();
-    expect(p.state.liveTitle, 'News');
-  });
+  test(
+    'a fresh title of the next station equal to the last one is shown',
+    () async {
+      final e = FakePlaybackEngine('icy');
+      final p = JustAudioEpisodePlayer(engine: e);
+      addTearDown(p.dispose);
+      await p.playStation(a);
+      e.icyCtl.add('News');
+      await FakePlaybackEngine.pumpMicrotasks();
+      await p.playStation(b);
+      e.icyCtl.add('News');
+      await FakePlaybackEngine.pumpMicrotasks();
+      expect(p.state.liveTitle, 'News');
+    },
+  );
 
   test(
     'station B rejects station A title replayed after B reconnects',

@@ -300,27 +300,30 @@ void main() {
       );
     });
 
-    testWidgets('Episodes shows its episodes, all of them, and your bookmarks', (tester) async {
-      await open(tester, serviceOf(episodes: 7));
-      await typeAndSearch(tester, 'alpha');
-      await tester.tap(find.byKey(const ValueKey('search-filter-episodes')));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'Episodes shows its episodes, all of them, and your bookmarks',
+      (tester) async {
+        await open(tester, serviceOf(episodes: 7));
+        await typeAndSearch(tester, 'alpha');
+        await tester.tap(find.byKey(const ValueKey('search-filter-episodes')));
+        await tester.pumpAndSettle();
 
-      expect(groupLabel('episodes'), findsOneWidget);
-      expect(groupLabel('podcasts'), findsNothing);
-      expect(groupLabel('bookmarks'), findsOneWidget);
-      expect(top('bookmarks'), lessThan(top('episodes')));
-      expect(find.text('Zeta'), findsNothing);
-      for (var i = 1; i <= 7; i++) {
-        expect(
-          find.byKey(
-            ValueKey('search-episode-${alpha.feedUrl}-Alpha story $i'),
-          ),
-          findsOneWidget,
-        );
-      }
-      expect(find.textContaining('See all'), findsNothing);
-    });
+        expect(groupLabel('episodes'), findsOneWidget);
+        expect(groupLabel('podcasts'), findsNothing);
+        expect(groupLabel('bookmarks'), findsOneWidget);
+        expect(top('bookmarks'), lessThan(top('episodes')));
+        expect(find.text('Zeta'), findsNothing);
+        for (var i = 1; i <= 7; i++) {
+          expect(
+            find.byKey(
+              ValueKey('search-episode-${alpha.feedUrl}-Alpha story $i'),
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(find.textContaining('See all'), findsNothing);
+      },
+    );
 
     testWidgets('Podcasts shows Following then Discover new (the directory), '
         'nothing else', (tester) async {
@@ -358,9 +361,10 @@ void main() {
           (w) =>
               w.key is ValueKey<String> &&
               (w.key! as ValueKey<String>).value.startsWith('search-group-') &&
-              !const ['podcasts', 'discover'].contains(
-                (w.key! as ValueKey<String>).value.substring(13),
-              ) &&
+              !const [
+                'podcasts',
+                'discover',
+              ].contains((w.key! as ValueKey<String>).value.substring(13)) &&
               tester.getTopLeft(find.byWidget(w)).dy > top('podcasts') &&
               tester.getTopLeft(find.byWidget(w)).dy < top('discover'),
         );

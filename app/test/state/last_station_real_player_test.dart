@@ -41,10 +41,12 @@ void main() {
     final network = FakeNetworkStatus();
     final player = JustAudioEpisodePlayer(audio: audio, network: network);
     addTearDown(player.dispose);
-    final app = ProviderContainer(overrides: [
-      episodePlayerProvider.overrideWithValue(player),
-      lastStationStoreProvider.overrideWithValue(d.lastStation),
-    ]);
+    final app = ProviderContainer(
+      overrides: [
+        episodePlayerProvider.overrideWithValue(player),
+        lastStationStoreProvider.overrideWithValue(d.lastStation),
+      ],
+    );
     addTearDown(app.dispose);
     app.read(lastStationTrackerProvider);
     await app.read(lastStationProvider.future);
@@ -63,10 +65,14 @@ void main() {
 
     Future<void> reconnect(int expectedLoads) async {
       network.set(NetworkType.none);
-      audio.errorCtl.add(PlayerException(
-        0, 'Source error', 0,
-        networkFailurePosition: const Duration(seconds: 42),
-      ));
+      audio.errorCtl.add(
+        PlayerException(
+          0,
+          'Source error',
+          0,
+          networkFailurePosition: const Duration(seconds: 42),
+        ),
+      );
       await pumpEventQueue();
       expect(player.state.waitingForNetwork, isTrue);
       network.set(NetworkType.wifi);
@@ -102,45 +108,54 @@ void main() {
     expect(await d.setting('last_station'), 'null');
   });
 
-  test('a real live dropout reopens the stream without writing a station again', () {
-    fakeAsync((time) {
-      final engine = FakePlaybackEngine('standard');
-      final player = JustAudioEpisodePlayer(
-        engine: engine,
-        streamResolver: StreamResolver(
-          createClient: () => MockClient((_) async => http.Response('', 404)),
-        ),
-      );
-      final store = CountingStationStore();
-      final app = ProviderContainer(overrides: [
-        episodePlayerProvider.overrideWithValue(player),
-        lastStationStoreProvider.overrideWithValue(store),
-      ]);
-      app.read(lastStationTrackerProvider);
-      time.flushMicrotasks();
-      const station = RadioStation(
-        id: 's', name: 'S', streamUrl: 'https://radio.example/s',
-      );
-      unawaited(player.playStation(station));
-      time.flushMicrotasks();
-      engine.statusCtl.add(const EngineStatus(playing: true));
-      time.flushMicrotasks();
-      final load = player.state.loadId;
-      expect((store.writes, store.value?.station), (1, station));
+  test(
+    'a real live dropout reopens the stream without writing a station again',
+    () {
+      fakeAsync((time) {
+        final engine = FakePlaybackEngine('standard');
+        final player = JustAudioEpisodePlayer(
+          engine: engine,
+          streamResolver: StreamResolver(
+            createClient: () => MockClient((_) async => http.Response('', 404)),
+          ),
+        );
+        final store = CountingStationStore();
+        final app = ProviderContainer(
+          overrides: [
+            episodePlayerProvider.overrideWithValue(player),
+            lastStationStoreProvider.overrideWithValue(store),
+          ],
+        );
+        app.read(lastStationTrackerProvider);
+        time.flushMicrotasks();
+        const station = RadioStation(
+          id: 's',
+          name: 'S',
+          streamUrl: 'https://radio.example/s',
+        );
+        unawaited(player.playStation(station));
+        time.flushMicrotasks();
+        engine.statusCtl.add(const EngineStatus(playing: true));
+        time.flushMicrotasks();
+        final load = player.state.loadId;
+        expect((store.writes, store.value?.station), (1, station));
 
-      engine.statusCtl.add(const EngineStatus(playing: false, completed: true));
-      time.flushMicrotasks();
-      expect(player.state.waitingForNetwork, isTrue);
-      time.elapse(const Duration(seconds: 1));
-      expect(engine.liveLoads, hasLength(2));
-      engine.statusCtl.add(const EngineStatus(playing: true));
-      time.flushMicrotasks();
-      expect(player.state.loadId, load);
-      expect(player.state.waitingForNetwork, isFalse);
-      expect((store.writes, store.value?.station), (1, station));
-      app.dispose();
-      unawaited(player.dispose());
-      time.flushMicrotasks();
-    });
-  });
+        engine.statusCtl.add(
+          const EngineStatus(playing: false, completed: true),
+        );
+        time.flushMicrotasks();
+        expect(player.state.waitingForNetwork, isTrue);
+        time.elapse(const Duration(seconds: 1));
+        expect(engine.liveLoads, hasLength(2));
+        engine.statusCtl.add(const EngineStatus(playing: true));
+        time.flushMicrotasks();
+        expect(player.state.loadId, load);
+        expect(player.state.waitingForNetwork, isFalse);
+        expect((store.writes, store.value?.station), (1, station));
+        app.dispose();
+        unawaited(player.dispose());
+        time.flushMicrotasks();
+      });
+    },
+  );
 }

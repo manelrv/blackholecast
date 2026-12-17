@@ -614,7 +614,9 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       // Nothing else was found and the stations are still coming: not "no
       // results" yet.
       body = const SearchSkeleton(key: ValueKey('search-skeleton'));
-    } else if (filter == SearchFilter.radio && radio != null && radio.hasError) {
+    } else if (filter == SearchFilter.radio &&
+        radio != null &&
+        radio.hasError) {
       body = _status(
         context,
         radioErrorMessage(

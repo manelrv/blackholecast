@@ -17,7 +17,10 @@ void main() {
     final gate = Completer<void>();
     final directory = FakeSearchRepository([resultOf('Zeta')])
       ..gate = gate.future;
-    await harness.pump(tester, service: harness.serviceOf(directory: directory));
+    await harness.pump(
+      tester,
+      service: harness.serviceOf(directory: directory),
+    );
     await tester.tap(harness.barField);
     await tester.enterText(harness.barField, 'alpha');
     await tester.pump();
@@ -27,10 +30,12 @@ void main() {
     expect(find.text('Zeta'), findsNothing);
 
     SearchHitRow? selection() => tester
-        .widgetList<SearchHitRow>(find.descendant(
-          of: harness.panel,
-          matching: find.byType(SearchHitRow),
-        ))
+        .widgetList<SearchHitRow>(
+          find.descendant(
+            of: harness.panel,
+            matching: find.byType(SearchHitRow),
+          ),
+        )
         .where((row) => row.highlighted)
         .singleOrNull;
 
@@ -45,13 +50,18 @@ void main() {
     final selectionAfterReply = selection()?.title;
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(find.byType(EpisodeDetailScreen), findsOneWidget,
-        reason: 'highlight after reply: $selectionAfterReply; '
-            'preview count: ${find.byType(PodcastPreviewScreen).evaluate().length}');
+    expect(
+      find.byType(EpisodeDetailScreen),
+      findsOneWidget,
+      reason:
+          'highlight after reply: $selectionAfterReply; '
+          'preview count: ${find.byType(PodcastPreviewScreen).evaluate().length}',
+    );
   });
 
-  testWidgets('a highlighted row that disappears gives way to the one before',
-      (tester) async {
+  testWidgets('a highlighted row that disappears gives way to the one before', (
+    tester,
+  ) async {
     await harness.pump(tester);
     await tester.tap(harness.barField);
     await tester.enterText(harness.barField, 'alpha');
@@ -60,10 +70,9 @@ void main() {
     await tester.pumpAndSettle();
 
     List<String> highlighted() => [
-      for (final row in tester.widgetList<SearchHitRow>(find.descendant(
-        of: harness.panel,
-        matching: find.byType(SearchHitRow),
-      )))
+      for (final row in tester.widgetList<SearchHitRow>(
+        find.descendant(of: harness.panel, matching: find.byType(SearchHitRow)),
+      ))
         if (row.highlighted) row.title,
     ];
 
