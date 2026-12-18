@@ -159,6 +159,24 @@ void main() {
       await _pump(tester, const []);
       expect(find.text('SUN, MAY 10'), findsOneWidget);
     });
+
+    testWidgets('the date line moves to the next day at midnight', (
+      tester,
+    ) async {
+      var clock = DateTime(2026, 11, 24, 23, 59);
+      await pumpApp(
+        tester,
+        FakePodcastRepository(const []),
+        tab: ShellTab.home,
+        overrides: [homeClockProvider.overrideWithValue(() => clock)],
+      );
+      expect(find.text('TUE, NOV 24'), findsOneWidget);
+
+      clock = clock.add(const Duration(minutes: 2));
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(find.text('WED, NOV 25'), findsOneWidget);
+    });
   });
 
   group('new episodes', () {

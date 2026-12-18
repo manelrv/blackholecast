@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart'
         immutable,
         mapEquals,
         setEquals;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
@@ -2133,6 +2134,50 @@ final homeClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 final libraryClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
+
+/// The local date (midnight) of [homeClockProvider]'s time, renewed at the next
+/// local midnight and when the app resumes (a suspended app runs no timer).
+/// Home and Library watch it because they compute day-dependent content (date
+/// line, new-episode dots and groups, relative dates) at build time and no
+/// feed refresh emission rebuilds them any more when nothing shown changed.
+final localDayProvider = NotifierProvider<LocalDayNotifier, DateTime>(
+  LocalDayNotifier.new,
+);
+
+class LocalDayNotifier extends Notifier<DateTime> {
+  Timer? _timer;
+
+  DateTime _today() {
+    final now = ref.read(homeClockProvider)();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  @override
+  DateTime build() {
+    final listener = AppLifecycleListener(onResume: _renew);
+    ref.onDispose(() {
+      _timer?.cancel();
+      listener.dispose();
+    });
+    final today = _today();
+    _schedule(today);
+    return today;
+  }
+
+  void _schedule(DateTime today) {
+    _timer?.cancel();
+    final next = DateTime(today.year, today.month, today.day + 1);
+    final wait = next.difference(ref.read(homeClockProvider)());
+    _timer = Timer(wait.isNegative ? Duration.zero : wait, _renew);
+  }
+
+  /// Takes the clock's date; fires early or on resume, it just reschedules.
+  void _renew() {
+    final today = _today();
+    if (today != state) state = today;
+    _schedule(today);
+  }
+}
 
 final _completedDownloadsProvider = Provider<AsyncValue<_CompletedDownloads>>(
   (ref) => ref.watch(downloadsProvider).whenData(_CompletedDownloads.new),
