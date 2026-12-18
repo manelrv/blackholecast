@@ -468,4 +468,10 @@ func (s *server) remove(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-var templates = template.Must(template.New("admin").Parse(pageTemplates))
+// emailOff and emailOn wrap the signed-in address in Cloudflare's
+// email_off markers; html/template drops comments written in the template
+// itself, so they are inserted as trusted HTML.
+var templates = template.Must(template.New("admin").Funcs(template.FuncMap{
+	"emailOff": func() template.HTML { return "<!--email_off-->" },
+	"emailOn":  func() template.HTML { return "<!--/email_off-->" },
+}).Parse(pageTemplates))

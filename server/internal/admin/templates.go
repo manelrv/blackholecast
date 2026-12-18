@@ -16,7 +16,7 @@ const pageTemplates = `
 
 {{define "list"}}{{template "head"}}
 <h1>Announcements</h1>
-<p>Signed in as <!--email_off-->{{.Email}}<!--/email_off-->. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a></p>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a></p>
 <section id="current"><h2>Current</h2>{{template "rows" .Current}}</section>
 <section id="scheduled"><h2>Scheduled</h2>{{template "rows" .Scheduled}}</section>
 <section id="ended"><h2>Ended</h2>{{template "rows" .Ended}}</section>

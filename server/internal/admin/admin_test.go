@@ -706,3 +706,15 @@ func TestRefusalsAreLoggedWithTheirReason(t *testing.T) {
 		}
 	}
 }
+
+// Cloudflare's email obfuscation rewrites addresses in HTML into a link that
+// a script (blocked by our CSP) decodes; the email_off markers keep the
+// signed-in address readable. html/template drops comments written in the
+// template, so the markers must reach the page.
+func TestSignedInEmailIsOutsideEmailObfuscation(t *testing.T) {
+	s := newSite(t, storetest.NewFake())
+	body := s.do(req{path: "/"}).Body.String()
+	if !strings.Contains(body, "<!--email_off-->maintainer@example.com<!--/email_off-->") {
+		t.Errorf("body lacks the email_off markers around the email:\n%s", body)
+	}
+}
