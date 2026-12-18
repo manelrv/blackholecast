@@ -35,6 +35,7 @@ import 'package:blackholecast/data/radio/radio_api.dart';
 import 'package:blackholecast/data/radio/library_section_store.dart';
 import 'package:blackholecast/data/radio/radio_country_store.dart';
 import 'package:blackholecast/domain/radio_favourites.dart';
+import 'package:blackholecast/state/announcements.dart';
 import 'package:blackholecast/state/discover.dart';
 import 'package:blackholecast/state/radio.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -47,6 +48,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_announcements.dart';
 import 'fake_appearance_repository.dart';
 import 'fake_auto_downloader.dart';
 import 'fake_auto_transcription_support.dart';
@@ -253,6 +255,12 @@ Future<void> pumpApp(
         lastStationStoreProvider.overrideWithValue(
           lastStationStore ?? MemoryLastStationStore(),
         ),
+        // No server and no database: announcements fetch nothing unless a
+        // test brings its own api in `overrides`.
+        if (!overrides.any((o) => o.origin == announcementsStoreProvider))
+          announcementsStoreProvider.overrideWithValue(
+            MemoryAnnouncementsStore(),
+          ),
         deviceRegionProvider.overrideWithValue(deviceRegion),
         radioSearchDebounceProvider.overrideWithValue(Duration.zero),
         // The synced transcript ledger and the quota flag are database reads:

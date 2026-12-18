@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../state/announcements.dart';
 import '../state/feed_refresh_controller.dart';
 import '../state/providers.dart';
 
@@ -46,7 +47,10 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
     if (every != null) _timer = Timer.periodic(every, (_) => _refresh());
     _listener = AppLifecycleListener(onResume: _resume);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _refresh();
+      if (mounted) {
+        _refresh();
+        _announce();
+      }
     });
   }
 
@@ -54,6 +58,18 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
     // A suspended app ran no midnight timer: take the day first.
     ref.read(localDayProvider.notifier).renew();
     _refresh();
+    _announce();
+  }
+
+  /// The announcements of our server (D53), in the background and after the
+  /// feed refresh was started: never awaited, failures silent (S6). Not on
+  /// the periodic tick: a desktop window asks on open and resume only.
+  void _announce() {
+    unawaited(
+      ref
+          .read(announcementsControllerProvider.notifier)
+          .refresh(lang: Localizations.maybeLocaleOf(context)?.languageCode),
+    );
   }
 
   void _refresh() {

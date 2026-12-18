@@ -19,6 +19,7 @@ import '../../state/providers.dart';
 import '../../state/radio.dart';
 import '../../state/transcribe_requests.dart';
 import '../add_podcast/add_podcast_screen.dart';
+import '../announcements/announcement_widgets.dart';
 import '../home/home_screen.dart';
 import '../episode/ivoox_preview_notice.dart';
 import '../home/new_episodes.dart';
@@ -397,28 +398,31 @@ class _AppShellState extends ConsumerState<AppShell> {
       .read(screenPreferencesRepositoryProvider)
       .setSidebarCollapsed(collapsed);
 
-  Widget _content() => Stack(
-    key: _contentKey,
-    fit: StackFit.expand,
-    children: [
-      for (final tab in _tabs)
-        if (_visited.contains(tab))
-          Offstage(
-            offstage: tab != _current,
-            child: TickerMode(
-              enabled: tab == _current,
-              child: ExcludeFocus(
-                excluding: tab != _current,
-                child: Navigator(
-                  key: _keys[tab.index],
-                  observers: [_observers[tab.index]],
-                  onGenerateRoute: (_) =>
-                      MaterialPageRoute<void>(builder: (_) => _root(tab)),
+  // The banner of a critical announcement sits above every tab (S3).
+  Widget _content() => AnnouncementBannerFrame(
+    child: Stack(
+      key: _contentKey,
+      fit: StackFit.expand,
+      children: [
+        for (final tab in _tabs)
+          if (_visited.contains(tab))
+            Offstage(
+              offstage: tab != _current,
+              child: TickerMode(
+                enabled: tab == _current,
+                child: ExcludeFocus(
+                  excluding: tab != _current,
+                  child: Navigator(
+                    key: _keys[tab.index],
+                    observers: [_observers[tab.index]],
+                    onGenerateRoute: (_) =>
+                        MaterialPageRoute<void>(builder: (_) => _root(tab)),
+                  ),
                 ),
               ),
             ),
-          ),
-    ],
+      ],
+    ),
   );
 
   @override

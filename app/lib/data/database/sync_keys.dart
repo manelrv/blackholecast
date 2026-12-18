@@ -263,6 +263,16 @@ abstract final class LocalSettings {
   /// GUID). Everything in it comes from the directory; a device cache, never
   /// in [SyncedSettings.keys].
   static const discoverCachePrefix = 'discover_cache:';
+
+  /// The last good list of server announcements (D53): JSON text, shown
+  /// filtered by date on the device when the server cannot be reached. A
+  /// device cache, never in [SyncedSettings.keys].
+  static const announcementsCache = 'announcements_cache';
+
+  /// The ids of the announcements the user closed (D53, S1): a JSON list of
+  /// strings, device only and never synced; the server learns nothing about
+  /// it. Never in [SyncedSettings.keys].
+  static const announcementsDismissed = 'announcements_dismissed';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`
