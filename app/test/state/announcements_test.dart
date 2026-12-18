@@ -228,4 +228,35 @@ void main() {
     expect(cardIds(c), ['new']);
     expect(store.list.map((a) => a.id), ['new']);
   });
+
+  for (final failureFirst in [true, false]) {
+    test(
+      'a newer failure preserves the older success ($failureFirst)',
+      () async {
+        final api = FakeAnnouncementsApi()..manual = true;
+        final store = MemoryAnnouncementsStore();
+        final c = container(api, store);
+        final controller = controllerOf(c);
+
+        final older = controller.refresh();
+        final newer = controller.refresh();
+        await settle();
+        expect(api.pending, hasLength(2));
+
+        if (failureFirst) {
+          api.pending[1].completeError(StateError('offline'));
+          await newer;
+        }
+        api.pending[0].complete([announcementOf('only-good')]);
+        await older;
+        if (!failureFirst) {
+          api.pending[1].completeError(StateError('offline'));
+          await newer;
+        }
+
+        expect(cardIds(c), ['only-good']);
+        expect(store.list.map((a) => a.id), ['only-good']);
+      },
+    );
+  }
 }
