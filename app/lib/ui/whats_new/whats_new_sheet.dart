@@ -14,26 +14,37 @@ const whatsNewDialogWidth = 440.0;
 
 /// Start-up check (S2 of `odd/tasks/announcements.md`): decides with
 /// [decideWhatsNew], records the build, and shows the notes once after the
-/// first frame, when that is the decision. [context] is the shell's. The
-/// build is recorded once the sheet is closed.
-Future<void> checkWhatsNew(BuildContext context, WidgetRef ref) async {
+/// first frame, when that is the decision. [context] is the shell's.
+/// [existingInstall] is read by the caller before the welcome runs (the
+/// welcome flag was already set), so a first install is not mistaken for an
+/// update on its second launch. With [deferShow] (the welcome is on screen)
+/// a `show` waits for the next launch and records nothing. The build is
+/// recorded once the sheet is closed.
+Future<void> checkWhatsNew(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool existingInstall,
+  bool deferShow = false,
+}) async {
   final repository = ref.read(whatsNewRepositoryProvider);
   final build = ref.read(appBuildProvider);
   final last = await repository.lastBuild();
   if (last != null && build <= last) return;
-  final notes = last == null
+  final notes = last == null && !existingInstall
       ? null
       : await ref.read(whatsNewNotesLoaderProvider)(build);
   switch (decideWhatsNew(
     lastBuild: last,
     build: build,
     hasNotes: notes != null,
+    existingInstall: existingInstall,
   )) {
     case WhatsNewDecision.nothing:
       return;
     case WhatsNewDecision.record:
       await repository.record(build);
     case WhatsNewDecision.show:
+      if (deferShow) return;
       await _afterFirstFrame();
       if (!context.mounted) return;
       await showWhatsNew(context, notes!);

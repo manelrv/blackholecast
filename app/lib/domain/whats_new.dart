@@ -13,17 +13,19 @@ enum WhatsNewDecision {
 }
 
 /// The rule (S2 of `odd/tasks/announcements.md`): every new build with notes
-/// shows them once, not only a version change. No recorded build is a first
-/// install (or the first launch of the build that brought this feature): the
-/// build is recorded and nothing shows. The same build or an older one
-/// (downgrade) does nothing; a newer one without notes is recorded silently.
+/// shows them once, not only a version change. No recorded build is either a
+/// first install (the build is recorded, nothing shows) or an [existingInstall]
+/// that updated to the first build with this feature (it is told like any
+/// update). The same build or an older one (downgrade) does nothing; a newer
+/// one without notes is recorded silently.
 WhatsNewDecision decideWhatsNew({
   required int? lastBuild,
   required int build,
   required bool hasNotes,
+  required bool existingInstall,
 }) {
-  if (lastBuild == null) return WhatsNewDecision.record;
-  if (build <= lastBuild) return WhatsNewDecision.nothing;
+  if (lastBuild == null && !existingInstall) return WhatsNewDecision.record;
+  if (lastBuild != null && build <= lastBuild) return WhatsNewDecision.nothing;
   return hasNotes ? WhatsNewDecision.show : WhatsNewDecision.record;
 }
 

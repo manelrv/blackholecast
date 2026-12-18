@@ -59,9 +59,48 @@ void main() {
     tester,
   ) async {
     final store = InMemoryWhatsNewRepository();
-    await open(tester, store: store, notes: {18: notes18});
+    await open(
+      tester,
+      store: store,
+      notes: {18: notes18},
+      welcome: InMemoryWelcomeRepository(seen: false),
+    );
     expect(sheet, findsNothing);
     expect(await store.lastBuild(), 18);
+  });
+
+  testWidgets('an existing user updating to the feature shows the notes once', (
+    tester,
+  ) async {
+    // No recorded build, but the welcome flag is already set: not a first
+    // install.
+    final store = InMemoryWhatsNewRepository();
+    await open(
+      tester,
+      store: store,
+      notes: {18: notes18},
+      welcome: InMemoryWelcomeRepository(seen: true),
+    );
+    expect(sheet, findsOneWidget);
+    await tester.tap(find.text(l10nOf('en').whatsNewDone));
+    await tester.pumpAndSettle();
+    expect(await store.lastBuild(), 18);
+  });
+
+  testWidgets('a first install that sees the welcome records, no sheet later', (
+    tester,
+  ) async {
+    final store = InMemoryWhatsNewRepository();
+    final welcome = InMemoryWelcomeRepository(seen: false);
+    await open(tester, store: store, notes: {18: notes18}, welcome: welcome);
+    expect(find.byKey(const ValueKey('welcome-next')), findsOneWidget);
+    expect(sheet, findsNothing);
+    expect(await store.lastBuild(), 18);
+    // The welcome is now seen; the next launch must not read as an update.
+    await welcome.markSeen();
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, store: store, notes: {18: notes18}, welcome: welcome);
+    expect(sheet, findsNothing);
   });
 
   testWidgets('an update to a build with notes shows once, not after restart', (

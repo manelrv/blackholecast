@@ -122,12 +122,31 @@ class _AppShellState extends ConsumerState<AppShell> {
     unawaited(_startupChecks());
   }
 
-  /// The welcome first; what's new only when the welcome did not show, so the
-  /// two never meet.
+  /// The welcome first; what's new does not show over it (an update that
+  /// would meet the welcome shows it on the next launch). The welcome flag,
+  /// read before the welcome sets it, tells an existing install from a first
+  /// one, so what's new does not skip the first build that has it.
   Future<void> _startupChecks() async {
+    final existing = await ref.read(welcomeRepositoryProvider).isSeen();
+    if (!existing) {
+      if (!mounted) return;
+      // The welcome stays open until the listener leaves it: a first install
+      // is recorded before it, never shown what's new.
+      await checkWhatsNew(
+        context,
+        ref,
+        existingInstall: false,
+        deferShow: true,
+      );
+    }
     final welcomeShown = await _checkWelcome();
-    if (welcomeShown || !mounted) return;
-    await checkWhatsNew(context, ref);
+    if (!mounted || !existing) return;
+    await checkWhatsNew(
+      context,
+      ref,
+      existingInstall: true,
+      deferShow: welcomeShown,
+    );
   }
 
   /// First run (S2 of `odd/tasks/first-run.md`): once the library and the
