@@ -91,6 +91,8 @@ class AnnouncementsState {
 class AnnouncementsController extends Notifier<AnnouncementsState> {
   Future<void>? _loaded;
   Timer? _timer;
+  int _asked = 0;
+  int _applied = 0;
 
   @override
   AnnouncementsState build() {
@@ -158,11 +160,17 @@ class AnnouncementsController extends Notifier<AnnouncementsState> {
       final api = ref.read(announcementsApiProvider);
       if (!api.configured) return;
       await _loaded;
+      final ticket = ++_asked;
       final list = await api.fetch(
         platform: announcementPlatformName(defaultTargetPlatform.name),
         build: appBuild,
         lang: lang,
       );
+      // Two asks can overlap (open and resume): an answer that finishes after
+      // a later ask's is older and must not replace it, on screen or on the
+      // device.
+      if (ticket < _applied) return;
+      _applied = ticket;
       // A closed id is forgotten once its end has passed, not because one
       // response leaves it out; a returned id carries its current end.
       final now = _now;

@@ -10,6 +10,10 @@ class FakeAnnouncementsApi implements AnnouncementsApi {
   List<AppAnnouncement> list;
   Object? error;
   bool hang = false;
+
+  /// When true each [fetch] waits on its own completer in [pending].
+  bool manual = false;
+  final pending = <Completer<List<AppAnnouncement>>>[];
   final queries = <({String? platform, int? build, String? lang})>[];
 
   @override
@@ -22,6 +26,11 @@ class FakeAnnouncementsApi implements AnnouncementsApi {
     String? lang,
   }) {
     queries.add((platform: platform, build: build, lang: lang));
+    if (manual) {
+      final c = Completer<List<AppAnnouncement>>();
+      pending.add(c);
+      return c.future;
+    }
     if (hang) return Completer<List<AppAnnouncement>>().future;
     final error = this.error;
     if (error != null) return Future.error(error);

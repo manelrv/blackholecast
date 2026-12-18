@@ -185,4 +185,47 @@ void main() {
     await controller.refresh();
     expect(c.read(announcementsControllerProvider).criticalAt(now), isEmpty);
   });
+
+  test('a failed fetch after a good one keeps both notices, in memory and '
+      'on the device', () async {
+    final api = FakeAnnouncementsApi([
+      announcementOf('c', critical: true),
+      announcementOf('i'),
+    ]);
+    final store = MemoryAnnouncementsStore();
+    final c = container(api, store);
+    final controller = controllerOf(c);
+    await controller.refresh();
+    for (final error in [
+      StateError('503'),
+      TimeoutException('slow'),
+      const FormatException('invalid json'),
+      const FormatException('missing key announcements'),
+    ]) {
+      api.error = error;
+      await controller.refresh();
+      final state = c.read(announcementsControllerProvider);
+      expect(state.criticalAt(now).map((a) => a.id), ['c'], reason: '$error');
+      expect(state.cardsAt(now).map((a) => a.id), ['i'], reason: '$error');
+      expect(store.list.map((a) => a.id), ['c', 'i'], reason: '$error');
+    }
+  });
+
+  test('an older answer that arrives after a newer one does not replace it, '
+      'on screen or on the device', () async {
+    final api = FakeAnnouncementsApi()..manual = true;
+    final store = MemoryAnnouncementsStore();
+    final c = container(api, store);
+    final controller = controllerOf(c);
+    final first = controller.refresh();
+    final second = controller.refresh();
+    await settle();
+    expect(api.pending, hasLength(2));
+    api.pending[1].complete([announcementOf('new')]);
+    await second;
+    api.pending[0].complete([announcementOf('old')]);
+    await first;
+    expect(cardIds(c), ['new']);
+    expect(store.list.map((a) => a.id), ['new']);
+  });
 }
