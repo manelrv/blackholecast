@@ -116,5 +116,47 @@ void main() {
       await tester.pump(const Duration(hours: 1));
       expect(repo.refreshAllCalls, 1);
     });
+
+    testWidgets('resuming renews the local day, as no timer runs suspended', (
+      tester,
+    ) async {
+      repo = FakePodcastRepository([]);
+      var clock = DateTime(2026, 11, 24, 22);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            feedRefreshControllerProvider.overrideWithValue(
+              FeedRefreshController(repo, clock: () => clock),
+            ),
+            homeClockProvider.overrideWithValue(() => clock),
+          ],
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Consumer(
+              builder: (context, ref, _) {
+                ref.watch(localDayProvider);
+                return const RefreshOnResume(child: SizedBox());
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(RefreshOnResume)),
+      );
+      expect(container.read(localDayProvider), DateTime(2026, 11, 24));
+
+      clock = DateTime(2026, 11, 25, 8);
+      final binding = tester.binding;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+      expect(container.read(localDayProvider), DateTime(2026, 11, 25));
+    });
   });
 }

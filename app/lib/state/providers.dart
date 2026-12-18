@@ -13,7 +13,6 @@ import 'package:flutter/foundation.dart'
         immutable,
         mapEquals,
         setEquals;
-import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
@@ -887,9 +886,13 @@ final coverCacheManagerProvider = Provider<CoverCacheManager>(
   (ref) => CoverCacheManager(),
 );
 
-final subscriptionsProvider = StreamProvider<List<Podcast>>(
-  (ref) => ref.watch(podcastRepositoryProvider).watchSubscriptions(),
-);
+final subscriptionsProvider = StreamProvider<List<Podcast>>((ref) {
+  // Day-dependent screens (date lines, new-episode dots, relative labels,
+  // "published within N days") rebuild on the subscriptions. A refresh that
+  // changes nothing no longer emits, so the day change re-reads the list once.
+  ref.watch(localDayProvider);
+  return ref.watch(podcastRepositoryProvider).watchSubscriptions();
+});
 
 /// Foreground audio player, disposed with the container.
 ///
@@ -2136,10 +2139,12 @@ final libraryClockProvider = Provider<DateTime Function()>(
 );
 
 /// The local date (midnight) of [homeClockProvider]'s time, renewed at the next
-/// local midnight and when the app resumes (a suspended app runs no timer).
-/// Home and Library watch it because they compute day-dependent content (date
-/// line, new-episode dots and groups, relative dates) at build time and no
-/// feed refresh emission rebuilds them any more when nothing shown changed.
+/// local midnight (a timer) and when the app resumes (`RefreshOnResume` calls
+/// [LocalDayNotifier.renew]; a suspended app runs no timer).
+/// [subscriptionsProvider] watches it, so every screen that computes
+/// day-dependent content (date line, new-episode dots and groups, relative
+/// dates) at build time from the subscriptions is rebuilt on a day change,
+/// though a feed refresh that changes nothing shown no longer emits.
 final localDayProvider = NotifierProvider<LocalDayNotifier, DateTime>(
   LocalDayNotifier.new,
 );
@@ -2154,11 +2159,7 @@ class LocalDayNotifier extends Notifier<DateTime> {
 
   @override
   DateTime build() {
-    final listener = AppLifecycleListener(onResume: _renew);
-    ref.onDispose(() {
-      _timer?.cancel();
-      listener.dispose();
-    });
+    ref.onDispose(() => _timer?.cancel());
     final today = _today();
     _schedule(today);
     return today;
@@ -2168,11 +2169,11 @@ class LocalDayNotifier extends Notifier<DateTime> {
     _timer?.cancel();
     final next = DateTime(today.year, today.month, today.day + 1);
     final wait = next.difference(ref.read(homeClockProvider)());
-    _timer = Timer(wait.isNegative ? Duration.zero : wait, _renew);
+    _timer = Timer(wait.isNegative ? Duration.zero : wait, renew);
   }
 
   /// Takes the clock's date; fires early or on resume, it just reschedules.
-  void _renew() {
+  void renew() {
     final today = _today();
     if (today != state) state = today;
     _schedule(today);

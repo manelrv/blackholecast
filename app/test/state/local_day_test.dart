@@ -1,18 +1,9 @@
 import 'package:blackholecast/state/providers.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The legal way back from paused: hidden, inactive, then resumed.
-void _suspendAndResume(WidgetTester tester) {
-  final binding = tester.binding;
-  binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-  binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-  binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-  binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-  binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-  binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-}
+import '../support/fake_podcast_repository.dart';
+import '../support/pump_app.dart';
 
 void main() {
   group('localDayProvider', () {
@@ -35,9 +26,7 @@ void main() {
       container.dispose();
     });
 
-    testWidgets('renews when the app resumes, as no timer runs suspended', (
-      tester,
-    ) async {
+    test('renew() takes the new day when the clock moved on', () {
       var now = DateTime(2026, 11, 24, 22);
       final container = ProviderContainer(
         overrides: [homeClockProvider.overrideWithValue(() => now)],
@@ -47,9 +36,15 @@ void main() {
       expect(container.read(localDayProvider), DateTime(2026, 11, 24));
 
       now = DateTime(2026, 11, 25, 8);
-      _suspendAndResume(tester);
+      container.read(localDayProvider.notifier).renew();
 
       expect(container.read(localDayProvider), DateTime(2026, 11, 25));
+    });
+
+    test('a plain container, without a Flutter binding, reads and disposes '
+        'it', () {
+      final container = ProviderContainer();
+      expect(container.read(localDayProvider), isA<DateTime>());
       container.dispose();
     });
 
@@ -65,12 +60,39 @@ void main() {
       container.listen(localDayProvider, (_, _) => notifications++);
 
       now = DateTime(2026, 11, 24, 18);
-      _suspendAndResume(tester);
+      container.read(localDayProvider.notifier).renew();
       await tester.pump(const Duration(hours: 1));
 
       expect(container.read(localDayProvider), DateTime(2026, 11, 24));
       expect(notifications, 0);
       container.dispose();
+    });
+
+    test('a day change reloads the subscriptions and keeps the previous list '
+        'meanwhile', () async {
+      var now = DateTime(2026, 11, 24, 22);
+      final container = ProviderContainer(
+        overrides: [
+          homeClockProvider.overrideWithValue(() => now),
+          podcastRepositoryProvider.overrideWithValue(
+            FakePodcastRepository([podcastOf('Alpha')]),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(subscriptionsProvider, (_, _) {});
+      await container.read(subscriptionsProvider.future);
+
+      now = DateTime(2026, 11, 25, 8);
+      container.read(localDayProvider.notifier).renew();
+
+      final during = container.read(subscriptionsProvider);
+      expect(during.isLoading, isTrue);
+      expect(during.value?.map((p) => p.title), ['Alpha']);
+      await container.read(subscriptionsProvider.future);
+      expect(container.read(subscriptionsProvider).value?.map((p) => p.title), [
+        'Alpha',
+      ]);
     });
   });
 }

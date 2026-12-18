@@ -44,8 +44,8 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final DateTime Function() clock =
         this.clock ?? ref.watch(homeClockProvider);
-    // Rebuild at midnight and on resume: the content below depends on the day.
-    ref.watch(localDayProvider);
+    // The subscriptions re-emit at midnight and on resume (localDayProvider):
+    // the content below depends on the day.
     // Not known yet: nothing of the empty state and nothing of the lists
     // either, so a fresh install never flashes them.
     final subscriptions = ref.watch(subscriptionsProvider).value;

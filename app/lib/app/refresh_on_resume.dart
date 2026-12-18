@@ -44,10 +44,16 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
     super.initState();
     final every = widget.every;
     if (every != null) _timer = Timer.periodic(every, (_) => _refresh());
-    _listener = AppLifecycleListener(onResume: _refresh);
+    _listener = AppLifecycleListener(onResume: _resume);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _refresh();
     });
+  }
+
+  void _resume() {
+    // A suspended app ran no midnight timer: take the day first.
+    ref.read(localDayProvider.notifier).renew();
+    _refresh();
   }
 
   void _refresh() {
