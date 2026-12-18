@@ -271,6 +271,7 @@ type flightCache[V any] struct {
 	guard   *fetchGuard
 	entries map[string]flightEntry[V]
 	calls   map[string]*call[V]
+	gen     uint64 // bumped by clear; a fetch started before it is not stored
 }
 
 type flightEntry[V any] struct {
@@ -282,6 +283,7 @@ type flightEntry[V any] struct {
 
 type call[V any] struct {
 	done chan struct{}
+	gen  uint64
 	v    V
 	err  error
 }
@@ -308,7 +310,7 @@ func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.
 	busy := false
 	if !running && !(have && now.Before(e.retryAfter)) {
 		if c.nested || c.guard.acquire(c.capped) {
-			f, running = &call[V]{done: make(chan struct{})}, true
+			f, running = &call[V]{done: make(chan struct{}), gen: c.gen}, true
 			c.calls[key] = f
 			go c.run(context.WithoutCancel(ctx), key, f, fetch)
 		} else {
@@ -334,6 +336,15 @@ func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.
 	return f.v, false, f.err
 }
 
+// clear drops every entry, and the result of any fetch already running, so the
+// next call reads upstream again.
+func (c *flightCache[V]) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = make(map[string]flightEntry[V])
+	c.gen++
+}
+
 func (c *flightCache[V]) run(ctx context.Context, key string, f *call[V], fetch func(context.Context) (V, time.Duration, error)) {
 	ctx, cancel := context.WithTimeout(ctx, c.guard.timeout)
 	defer cancel()
@@ -355,6 +366,11 @@ func (c *flightCache[V]) store(key string, f *call[V], v V, ttl time.Duration, e
 	defer c.mu.Unlock()
 	delete(c.calls, key)
 	now := c.now()
+	if f.gen != c.gen {
+		// Cleared while it ran: its callers get the answer, the cache does not keep it.
+		f.v, f.err = v, err
+		return
+	}
 	if err != nil {
 		f.err = err
 		if e, ok := c.entries[key]; ok {

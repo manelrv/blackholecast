@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"blackholecast/server/internal/store"
@@ -16,6 +17,31 @@ import (
 // announcements_unavailable.
 func WithAnnouncements(s store.AnnouncementStore) Option {
 	return func(c *config) { c.announcements = s }
+}
+
+// AnnouncementsInvalidator lets the backoffice drop the announcements cache of
+// this process after a write, so the change shows at once. Other replicas keep
+// their entry until its 1-minute TTL ends. The zero value is ready; pass it
+// with WithAnnouncementsInvalidator and call Invalidate from the writer.
+type AnnouncementsInvalidator struct {
+	mu sync.Mutex
+	fn func()
+}
+
+// Invalidate drops the cached answers; it does nothing before the handler
+// exists.
+func (i *AnnouncementsInvalidator) Invalidate() {
+	i.mu.Lock()
+	fn := i.fn
+	i.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}
+
+// WithAnnouncementsInvalidator connects inv to the announcements cache.
+func WithAnnouncementsInvalidator(inv *AnnouncementsInvalidator) Option {
+	return func(c *config) { c.announcementsInv = inv }
 }
 
 // announcementsCacheTTL is how long an answer is kept, so app opens do not
@@ -69,6 +95,11 @@ func registerAnnouncementRoutes(mux *http.ServeMux, cfg config) {
 		cfg:   cfg,
 		limit: newRateLimiter(cfg.rateLimit, cfg.rateWindow, cfg.now),
 		cache: newFlightCache[announcementsSnapshot]("announcements", cfg.cacheSize, cfg.now, newLabeledFetchGuard(cfg, "announcements")),
+	}
+	if inv := cfg.announcementsInv; inv != nil {
+		inv.mu.Lock()
+		inv.fn = h.cache.clear
+		inv.mu.Unlock()
 	}
 	mux.HandleFunc("GET /v1/announcements", limitedQuery(cfg, h.limit, h.serve))
 }
