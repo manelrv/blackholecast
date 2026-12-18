@@ -204,7 +204,8 @@ func TestVerifierT2OutputAuditAndRejectedState(t *testing.T) {
 		}
 	}
 	log := logs.String()
-	if strings.Count(log, "\n") != 1 || !strings.Contains(log, "publisher=editor@example.com id="+id) {
+	// One audit line; the refused request adds its own "admin request refused".
+	if strings.Count(log, "msg=\"announcement ") != 1 || !strings.Contains(log, "publisher=editor@example.com id="+id) {
 		t.Errorf("audit = %q", log)
 	}
 	for _, marker := range []string{"Title marker", "Body marker", "link-marker"} {

@@ -287,7 +287,7 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 	want := map[string]string{
 		"Content-Security-Policy": "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 		"Cache-Control":           "no-store",
-		"Referrer-Policy":         "no-referrer",
+		"Referrer-Policy":         "same-origin",
 		"X-Content-Type-Options":  "nosniff",
 	}
 	for name, r := range map[string]req{
@@ -672,5 +672,37 @@ func TestTheFormOffersTheServersAllowlists(t *testing.T) {
 	}
 	if css := s.do(req{path: "/admin.css"}); css.Code != 200 || !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") {
 		t.Errorf("css: %d %q", css.Code, css.Header().Get("Content-Type"))
+	}
+}
+
+// A browser sends "Origin: null" with a form POST when the page that holds the
+// form says Referrer-Policy: no-referrer, so every save was refused; the
+// policy must keep the Origin on same-origin requests.
+func TestFormPagesKeepTheOriginForTheirPost(t *testing.T) {
+	s := newSite(t, storetest.NewFake())
+	for _, path := range []string{"/", "/announcements/new"} {
+		if got := s.do(req{path: path}).Header().Get("Referrer-Policy"); got != "same-origin" {
+			t.Errorf("%s: Referrer-Policy = %q, want same-origin", path, got)
+		}
+	}
+}
+
+// A refused request says why in the server log (never in the answer, never
+// the token), so a refusal in production can be told apart.
+func TestRefusalsAreLoggedWithTheirReason(t *testing.T) {
+	s := newSite(t, storetest.NewFake())
+	cases := map[string]req{
+		"token":  {path: "/", noToken: true},
+		"origin": {method: "POST", path: "/announcements", form: goodForm(s.token("/announcements/new")), headers: map[string]string{"Origin": "null"}},
+		"csrf":   {method: "POST", path: "/announcements", form: goodForm("bad")},
+	}
+	for reason, r := range cases {
+		s.logs.Reset()
+		if rec := s.do(r); rec.Code != 403 || strings.TrimSpace(rec.Body.String()) != "Forbidden" {
+			t.Fatalf("%s: %d %q", reason, rec.Code, rec.Body)
+		}
+		if out := s.logs.String(); !strings.Contains(out, "admin request refused") || !strings.Contains(out, "reason="+reason) {
+			t.Errorf("%s: log = %q", reason, out)
+		}
 	}
 }

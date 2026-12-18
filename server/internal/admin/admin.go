@@ -103,7 +103,9 @@ func (s *server) secure(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("Cache-Control", "no-store")
-		h.Set("Referrer-Policy", "no-referrer")
+		// same-origin, not no-referrer: with no-referrer a browser sends
+		// "Origin: null" with the form POST, which the write guard refuses.
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Content-Type-Options", "nosniff")
 		next.ServeHTTP(w, r)
 	})
@@ -132,11 +134,18 @@ func (s *server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, err := s.verifier.Verify(r.Context(), r.Header.Get("Cf-Access-Jwt-Assertion"))
 		if err != nil {
-			http.Error(w, "Forbidden", http.StatusForbidden)
+			s.refuse(w, "token")
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, id)))
 	})
+}
+
+// refuse answers 403 with no detail and logs which check refused the request
+// (never the token or the form), so a refusal can be diagnosed.
+func (s *server) refuse(w http.ResponseWriter, reason string) {
+	s.log.Warn("admin request refused", "reason", reason)
+	http.Error(w, "Forbidden", http.StatusForbidden)
 }
 
 func identity(r *http.Request) access.Identity {
@@ -160,11 +169,11 @@ func (s *server) guard(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			if r.Header.Get("Origin") != "https://"+s.host {
-				http.Error(w, "Forbidden", http.StatusForbidden)
+				s.refuse(w, "origin")
 				return
 			}
 			if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-				http.Error(w, "Forbidden", http.StatusForbidden)
+				s.refuse(w, "fetch-site")
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, maxForm)
@@ -173,7 +182,7 @@ func (s *server) guard(h http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 			if !hmac.Equal([]byte(r.PostForm.Get("csrf")), []byte(s.csrfToken(identity(r)))) {
-				http.Error(w, "Forbidden", http.StatusForbidden)
+				s.refuse(w, "csrf")
 				return
 			}
 		}
