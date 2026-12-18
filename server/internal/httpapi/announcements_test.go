@@ -254,14 +254,10 @@ func TestAnnouncementsAreCachedForAMinute(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock.advance(2 * time.Second)
-	rec := do(h, target, "") // the expired entry is served once while it refreshes
-	if rec.Header().Get("X-Cache") != "stale" {
-		t.Errorf("X-Cache = %q, want stale", rec.Header().Get("X-Cache"))
+	rec := do(h, target, "") // expired, store healthy: read again before answering
+	if rec.Header().Get("X-Cache") != "" || s.count() != 3 || len(decodeAnn(t, rec)) != 2 {
+		t.Errorf("X-Cache = %q reads = %d body = %s", rec.Header().Get("X-Cache"), s.count(), rec.Body)
 	}
-	eventually(t, "refresh", func() bool { return s.count() == 3 })
-	eventually(t, "the new announcement", func() bool {
-		return len(decodeAnn(t, do(h, target, ""))) == 2
-	})
 }
 
 func TestAnnouncementsServeAnExpiredAnswerWhenTheStoreFails(t *testing.T) {
@@ -445,5 +441,34 @@ func TestAnnouncementsInvalidatorDiscardsAReadInFlight(t *testing.T) {
 	<-done
 	if got := decodeAnn(t, do(h, "/v1/announcements", "")); len(got) != 2 {
 		t.Fatalf("the old snapshot was cached: %v", got)
+	}
+}
+
+// A healthy store never loses a notice to cache age: stale answers and 503 are
+// only for a failing read.
+func TestAnnouncementsHealthyStoreNeverLosesNoticesToCacheAge(t *testing.T) {
+	critical := annOf("c")
+	critical.Kind, critical.Critical, critical.EndsAt = "update", true, t0.Add(48*time.Hour)
+	ids := func(rec *httptest.ResponseRecorder) string {
+		var out []string
+		for _, a := range decodeAnn(t, rec) {
+			out = append(out, a["id"].(string))
+		}
+		return strings.Join(out, ",")
+	}
+	n := annOf("n")
+	n.EndsAt = t0.Add(48 * time.Hour)
+	for _, idle := range []time.Duration{2 * time.Minute, 10 * time.Minute, 2 * time.Hour} {
+		t.Run(idle.String(), func(t *testing.T) {
+			s := newAnnStore(t, critical, n)
+			clock := &testClock{t: t0}
+			h := newAnnHandler(s, clock)
+			do(h, "/v1/announcements", "")
+			clock.advance(idle)
+			rec := do(h, "/v1/announcements", "")
+			if rec.Code != 200 || rec.Header().Get("X-Cache") != "" || ids(rec) != "c,n" {
+				t.Errorf("after %v idle: %d X-Cache=%q %s", idle, rec.Code, rec.Header().Get("X-Cache"), rec.Body)
+			}
+		})
 	}
 }

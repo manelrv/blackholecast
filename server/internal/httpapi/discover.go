@@ -262,16 +262,20 @@ func (g *fetchGuard) fail(endpoint string, err error) {
 // entry stays until evicted and is served at once while one background fetch
 // refreshes it; if that fetch fails the key is left alone for the backoff.
 type flightCache[V any] struct {
-	mu      sync.Mutex
-	name    string // endpoint, for the failure log
-	capped  bool   // counts against the guard's capped places
-	nested  bool   // looked up from inside another cache's fetch, which already holds a slot
-	max     int
-	now     func() time.Time
-	guard   *fetchGuard
-	entries map[string]flightEntry[V]
-	calls   map[string]*call[V]
-	gen     uint64 // bumped by clear; a fetch started before it is not stored
+	mu     sync.Mutex
+	name   string // endpoint, for the failure log
+	capped bool   // counts against the guard's capped places
+	nested bool   // looked up from inside another cache's fetch, which already holds a slot
+	// blockingStale, when set, makes an expired entry wait for its refresh and
+	// be served stale only if that refresh fails; an entry expired for longer
+	// than blockingStale is not served at all (a failed refresh is an error).
+	blockingStale time.Duration
+	max           int
+	now           func() time.Time
+	guard         *fetchGuard
+	entries       map[string]flightEntry[V]
+	calls         map[string]*call[V]
+	gen           uint64 // bumped by clear; a fetch started before it is not stored
 }
 
 type flightEntry[V any] struct {
@@ -306,6 +310,9 @@ func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.
 		c.mu.Unlock()
 		return e.v, false, nil
 	}
+	if have && c.blockingStale > 0 && !now.Before(e.expires.Add(c.blockingStale)) {
+		have = false
+	}
 	f, running := c.calls[key]
 	busy := false
 	if !running && !(have && now.Before(e.retryAfter)) {
@@ -322,8 +329,19 @@ func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.
 	if busy {
 		c.guard.fail(c.name, errDiscoverBusy)
 	}
-	if have {
+	if have && (c.blockingStale == 0 || f == nil) {
 		return e.v, true, nil
+	}
+	if have {
+		select {
+		case <-f.done:
+		case <-ctx.Done():
+			return v, false, ctx.Err()
+		}
+		if f.err != nil {
+			return e.v, true, nil
+		}
+		return f.v, false, nil
 	}
 	if busy {
 		return v, false, errDiscoverBusy
