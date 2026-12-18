@@ -67,6 +67,8 @@ func TestValidateRejectsWithTheFieldName(t *testing.T) {
 		{"NUL in the English body", "texts.en.body", func(a *Announcement) { a.Texts.EN.Body = "visible\u0000body" }},
 		{"NUL in the Catalan title", "texts.ca.title", func(a *Announcement) { a.Texts.CA = &Text{Title: "a\u0000b", Body: "ok"} }},
 		{"NUL in the Spanish body", "texts.es.body", func(a *Announcement) { a.Texts.ES = &Text{Title: "ok", Body: "a\u0000b"} }},
+		{"NUL in the Spanish title", "texts.es.title", func(a *Announcement) { a.Texts.ES = &Text{Title: "a\u0000b", Body: "ok"} }},
+		{"NUL in the Catalan body", "texts.ca.body", func(a *Announcement) { a.Texts.CA = &Text{Title: "ok", Body: "a\u0000b"} }},
 		{"NUL in the link", "link", func(a *Announcement) { a.Link = ptr("https://example.com/a\u0000b") }},
 		{"empty link", "link", func(a *Announcement) { a.Link = ptr("") }},
 		{"unknown platform", "platforms", func(a *Announcement) { a.Platforms = []string{"ios", "web"} }},
