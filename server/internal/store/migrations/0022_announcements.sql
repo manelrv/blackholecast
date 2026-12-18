@@ -33,11 +33,15 @@ CREATE OR REPLACE FUNCTION admin.are_language_codes(a text[]) RETURNS boolean
     LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
     AS $$ SELECT NOT EXISTS (SELECT 1 FROM unnest(a) AS x WHERE x IS NULL OR x !~ '^[a-z]{2,3}$') $$;
 
--- Text with at least one character that is not ASCII white space, 1 to n
--- characters. The Go validation uses the same rule.
+-- Text of 1 to n characters that is not only white space. White space is the
+-- set of Go's unicode.IsSpace written out (\t \n \v \f \r, space, U+0085,
+-- U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000),
+-- so the rule depends on no locale or Unicode table; the Go validation uses the
+-- same code points.
 CREATE OR REPLACE FUNCTION admin.is_text(t text, n integer) RETURNS boolean
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
-    AS $$ SELECT t IS NULL OR (char_length(t) BETWEEN 1 AND n AND t !~ '^[ \t\n\r\f\v]*$') $$;
+    AS $$ SELECT t IS NULL OR (char_length(t) BETWEEN 1 AND n
+        AND t !~ '^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$') $$;
 
 CREATE TABLE IF NOT EXISTS admin.announcements (
     id         text PRIMARY KEY CHECK (char_length(id) <= 64 AND id ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
@@ -51,10 +55,12 @@ CREATE TABLE IF NOT EXISTS admin.announcements (
     body_es    text CHECK (admin.is_text(body_es, 500)),
     title_ca   text CHECK (admin.is_text(title_ca, 80)),
     body_ca    text CHECK (admin.is_text(body_ca, 500)),
-    -- https, a host, no credentials, no white space or control characters, and
-    -- every % starts a two-digit escape.
+    -- The same expression as announcementLink in store/announcements.go: scheme
+    -- https (any case), a host, an optional port of 1 to 5 digits, no
+    -- credentials, then only printable ASCII URL characters with every % a
+    -- two-digit escape (anything else must be percent-encoded).
     link       text CHECK (octet_length(link) <= 2048
-                           AND link ~ '^https://[^/?#@%[:space:][:cntrl:]]+([/?#]([^%[:space:][:cntrl:]]|%[0-9A-Fa-f]{2})*)?$'),
+                           AND link ~ '^[Hh][Tt][Tt][Pp][Ss]://([A-Za-z0-9._~!$&''()*+,;=-]|%[0-9A-Fa-f]{2})+(:[0-9]{1,5})?([/?#]([]A-Za-z0-9._~:/?#[@!$&''()*+,;=-]|%[0-9A-Fa-f]{2})*)?$'),
     platforms  text[] NOT NULL DEFAULT '{}' CHECK (platforms <@ ARRAY['ios', 'android', 'macos', 'windows', 'linux'] AND admin.is_set(platforms)),
     min_build  integer CHECK (min_build >= 1),
     max_build  integer CHECK (max_build >= 1),

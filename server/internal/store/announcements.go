@@ -83,13 +83,17 @@ const (
 var (
 	announcementID   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	announcementLang = regexp.MustCompile(`^[a-z]{2,3}$`)
-	// announcementLink is the rule of the link CHECK in migration 0022: https,
-	// a host, no credentials, white space or control characters, and every %
-	// starts a two-digit escape.
-	announcementLink = regexp.MustCompile(`^https://[^/?#@%[:space:][:cntrl:]]+([/?#]([^%[:space:][:cntrl:]]|%[0-9A-Fa-f]{2})*)?$`)
-	// announcementBlank is text made only of ASCII white space, which the
-	// title and body checks of the migration refuse too.
-	announcementBlank = regexp.MustCompile(`^[ \t\n\r\f\v]*$`)
+	// announcementLink is the rule of the link CHECK in migration 0022, the
+	// same expression on both sides and no locale in either: scheme https (any
+	// case), a host, an optional port of 1 to 5 digits, no credentials, then
+	// only printable ASCII URL characters (RFC 3986 unreserved and reserved)
+	// with every % starting a two-digit escape. Anything else, an accented
+	// letter or an em space for instance, must be percent-encoded.
+	announcementLink = regexp.MustCompile(`^[Hh][Tt][Tt][Pp][Ss]://([A-Za-z0-9._~!$&'()*+,;=-]|%[0-9A-Fa-f]{2})+(:[0-9]{1,5})?([/?#]([]A-Za-z0-9._~:/?#[@!$&'()*+,;=-]|%[0-9A-Fa-f]{2})*)?$`)
+	// announcementBlank is text made only of white space, from the list of
+	// Go's unicode.IsSpace written out (the migration's is_text has the same
+	// code points, so neither side depends on a locale or a Unicode table).
+	announcementBlank = regexp.MustCompile(`^[\t\n\v\f\r \x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]*$`)
 )
 
 // ErrAlreadyExists is returned by CreateAnnouncement when the id is taken.
@@ -138,7 +142,7 @@ func (a Announcement) Validate() error {
 	}
 	if a.Link != nil {
 		if len(*a.Link) > MaxAnnouncementLink || !announcementLink.MatchString(*a.Link) {
-			return invalid("link", "must be an https URL of at most 2048 bytes, without credentials, spaces or a bare %")
+			return invalid("link", "must be an https URL of at most 2048 bytes, without credentials, in ASCII (anything else percent-encoded)")
 		}
 	}
 	if err := validSet("platforms", a.Platforms, func(p string) bool { return slices.Contains(AnnouncementPlatforms, p) },
