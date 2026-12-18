@@ -5,6 +5,8 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/theme/bhc_folder_icons.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
+import 'package:blackholecast/state/providers.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,6 +60,7 @@ Future<_Setup> _open(
   Map<String, String?> members = const {},
   List<Podcast>? podcasts,
   String locale = 'en',
+  List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
@@ -72,6 +75,7 @@ Future<_Setup> _open(
     queue: queue,
     episodeStates: states,
     locale: locale,
+    overrides: overrides,
   );
   return _Setup(repo, queue, states);
 }
@@ -290,6 +294,37 @@ void main() {
       await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
       expect(find.text('A1'), findsWidgets);
+    });
+
+    testWidgets('an open folder drops the expired new-episode dot', (
+      tester,
+    ) async {
+      // Newest published 18 Nov 00:00: 6 d 23 h 59 min old before midnight
+      // (new, window is 7 days), a minute over it after.
+      final weekly = podcastOf(
+        'Weekly',
+        episodes: [episodeOf('W1', publishedAt: DateTime(2026, 11, 18))],
+      );
+      var clock = DateTime(2026, 11, 24, 23, 59);
+      await _open(
+        tester,
+        podcasts: [weekly],
+        folders: [_folder(_idNews, 'News')],
+        members: _filed({weekly: _idNews}),
+        overrides: [
+          homeClockProvider.overrideWithValue(() => clock),
+          libraryClockProvider.overrideWithValue(() => clock),
+        ],
+      );
+      await _openFolder(tester, _idNews);
+      final dot = find.byKey(const ValueKey('new-episode-dot'));
+      expect(dot, findsOneWidget);
+
+      clock = DateTime(2026, 11, 25, 0, 1);
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pump();
+
+      expect(dot, findsNothing);
     });
 
     testWidgets('an empty folder says how to fill it', (tester) async {

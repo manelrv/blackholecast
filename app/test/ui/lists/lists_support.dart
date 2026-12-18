@@ -67,6 +67,8 @@ Future<ListsSetup> openHomeWith(
   Size? size,
   FolderRepository? folders,
   List<Override> overrides = const [],
+  List<Podcast>? podcasts,
+  DateTime Function()? clock,
 }) async {
   if (size != null) {
     tester.view.physicalSize = size;
@@ -79,7 +81,7 @@ Future<ListsSetup> openHomeWith(
   final states = FakeEpisodeStateRepository();
   await pumpApp(
     tester,
-    FakePodcastRepository([alpha, bravo]),
+    FakePodcastRepository(podcasts ?? [alpha, bravo]),
     smartLists: repo,
     folders: folders,
     queue: queue,
@@ -88,7 +90,7 @@ Future<ListsSetup> openHomeWith(
     locale: locale,
     tab: ShellTab.home,
     overrides: [
-      smartListClockProvider.overrideWithValue(() => listsNow),
+      smartListClockProvider.overrideWithValue(clock ?? () => listsNow),
       ...overrides,
     ],
   );

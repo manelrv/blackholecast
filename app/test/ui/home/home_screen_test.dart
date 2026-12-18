@@ -159,9 +159,56 @@ void main() {
       await _pump(tester, const []);
       expect(find.text('SUN, MAY 10'), findsOneWidget);
     });
+
+    testWidgets('the date line moves to the next day at midnight', (
+      tester,
+    ) async {
+      var clock = DateTime(2026, 11, 24, 23, 59);
+      await pumpApp(
+        tester,
+        FakePodcastRepository(const []),
+        tab: ShellTab.home,
+        overrides: [homeClockProvider.overrideWithValue(() => clock)],
+      );
+      expect(find.text('TUE, NOV 24'), findsOneWidget);
+
+      clock = clock.add(const Duration(minutes: 2));
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(find.text('WED, NOV 25'), findsOneWidget);
+    });
   });
 
   group('new episodes', () {
+    testWidgets('See all updates its relative labels at midnight', (
+      tester,
+    ) async {
+      final daily = _show('Daily', {
+        'D1': DateTime(2026, 11, 24, 12),
+        'D2': DateTime(2026, 11, 24, 11),
+      });
+      var clock = DateTime(2026, 11, 24, 23, 59);
+      await pumpApp(
+        tester,
+        FakePodcastRepository([daily]),
+        tab: ShellTab.home,
+        overrides: [homeClockProvider.overrideWithValue(() => clock)],
+      );
+      final all = find.byKey(const ValueKey('home-new-episodes-all'));
+      await _reveal(tester, all);
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(l10n.historyToday), findsWidgets);
+      expect(find.textContaining(l10n.historyYesterday), findsNothing);
+
+      clock = DateTime(2026, 11, 25, 0, 1);
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pump();
+
+      expect(find.textContaining(l10n.historyYesterday), findsWidgets);
+      expect(find.textContaining(l10n.historyToday), findsNothing);
+    });
+
     final alpha = _show('Alpha', {
       'Fresh': _today,
       'Yesterdays': _yesterday,

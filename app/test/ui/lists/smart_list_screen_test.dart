@@ -1,10 +1,12 @@
 import 'package:blackholecast/domain/smart_list.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/home/home_screen.dart';
 import 'package:blackholecast/ui/lists/smart_list_editor_screen.dart';
 import 'package:blackholecast/ui/lists/smart_list_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/pump_app.dart';
 import 'lists_support.dart';
 
 SmartList _all() => listOf(name: 'Morning');
@@ -44,6 +46,35 @@ void main() {
       );
     },
   );
+
+  testWidgets('an open date-filtered list drops an expired episode', (
+    tester,
+  ) async {
+    // Published 24 Nov 00:00: 23 h 59 min old before midnight (within 1 day),
+    // 24 h 1 min after.
+    final daily = podcastOf(
+      'Daily',
+      episodes: [episodeOf('D1', publishedAt: DateTime(2026, 11, 24))],
+    );
+    var clock = DateTime(2026, 11, 24, 23, 59);
+    await openHomeWith(
+      tester,
+      podcasts: [daily],
+      lists: [
+        listOf(definition: const SmartListDefinition(publishedWithinDays: 1)),
+      ],
+      clock: () => clock,
+      overrides: [homeClockProvider.overrideWithValue(() => clock)],
+    );
+    await openListScreen(tester);
+    expect(find.text('D1'), findsOneWidget);
+
+    clock = DateTime(2026, 11, 25, 0, 1);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump();
+
+    expect(find.text('D1'), findsNothing);
+  });
 
   testWidgets('an empty list says so and cannot play', (tester) async {
     await openHomeWith(

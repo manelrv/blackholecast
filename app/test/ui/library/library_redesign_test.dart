@@ -1,6 +1,7 @@
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/library/continue_listening_row.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/theme/bhc_theme.dart';
@@ -102,6 +103,29 @@ void main() {
         expect(tester.getSize(find.byType(ScreenHeader)).height, lessThan(64));
       });
     }
+
+    testWidgets('the date line moves to the next day at midnight', (
+      tester,
+    ) async {
+      var now = DateTime(2026, 11, 24, 23, 59);
+      await pumpApp(
+        tester,
+        FakePodcastRepository([podcastOf('Alpha')]),
+        overrides: [
+          libraryClockProvider.overrideWithValue(() => now),
+          homeClockProvider.overrideWithValue(() => now),
+        ],
+      );
+      String dateLine() => tester
+          .widget<Text>(find.byKey(const ValueKey('library-date-line')))
+          .data!;
+      expect(dateLine(), 'TUE, NOV 24');
+
+      now = now.add(const Duration(minutes: 2));
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(dateLine(), 'WED, NOV 25');
+    });
 
     testWidgets('the library screen shows the title and the app name nowhere '
         'in the header', (tester) async {

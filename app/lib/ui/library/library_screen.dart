@@ -147,6 +147,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // The subscriptions re-emit at midnight and on resume (localDayProvider):
+    // the date line and dots depend on the day.
     final subscriptions = ref.watch(subscriptionsProvider);
     final podcasts = subscriptions.value ?? const <Podcast>[];
     final prefs =

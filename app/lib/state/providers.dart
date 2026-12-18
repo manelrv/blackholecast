@@ -886,9 +886,13 @@ final coverCacheManagerProvider = Provider<CoverCacheManager>(
   (ref) => CoverCacheManager(),
 );
 
-final subscriptionsProvider = StreamProvider<List<Podcast>>(
-  (ref) => ref.watch(podcastRepositoryProvider).watchSubscriptions(),
-);
+final subscriptionsProvider = StreamProvider<List<Podcast>>((ref) {
+  // Day-dependent screens (date lines, new-episode dots, relative labels,
+  // "published within N days") rebuild on the subscriptions. A refresh that
+  // changes nothing no longer emits, so the day change re-reads the list once.
+  ref.watch(localDayProvider);
+  return ref.watch(podcastRepositoryProvider).watchSubscriptions();
+});
 
 /// Foreground audio player, disposed with the container.
 ///
@@ -2133,6 +2137,48 @@ final homeClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 final libraryClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
+
+/// The local date (midnight) of [homeClockProvider]'s time, renewed at the next
+/// local midnight (a timer) and when the app resumes (`RefreshOnResume` calls
+/// [LocalDayNotifier.renew]; a suspended app runs no timer).
+/// [subscriptionsProvider] watches it, so every screen that computes
+/// day-dependent content (date line, new-episode dots and groups, relative
+/// dates) at build time from the subscriptions is rebuilt on a day change,
+/// though a feed refresh that changes nothing shown no longer emits.
+final localDayProvider = NotifierProvider<LocalDayNotifier, DateTime>(
+  LocalDayNotifier.new,
+);
+
+class LocalDayNotifier extends Notifier<DateTime> {
+  Timer? _timer;
+
+  DateTime _today() {
+    final now = ref.read(homeClockProvider)();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  @override
+  DateTime build() {
+    ref.onDispose(() => _timer?.cancel());
+    final today = _today();
+    _schedule(today);
+    return today;
+  }
+
+  void _schedule(DateTime today) {
+    _timer?.cancel();
+    final next = DateTime(today.year, today.month, today.day + 1);
+    final wait = next.difference(ref.read(homeClockProvider)());
+    _timer = Timer(wait.isNegative ? Duration.zero : wait, renew);
+  }
+
+  /// Takes the clock's date; fires early or on resume, it just reschedules.
+  void renew() {
+    final today = _today();
+    if (today != state) state = today;
+    _schedule(today);
+  }
+}
 
 final _completedDownloadsProvider = Provider<AsyncValue<_CompletedDownloads>>(
   (ref) => ref.watch(downloadsProvider).whenData(_CompletedDownloads.new),
