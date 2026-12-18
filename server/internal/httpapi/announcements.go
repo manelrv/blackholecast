@@ -24,7 +24,8 @@ func WithAnnouncements(s store.AnnouncementStore) Option {
 const announcementsCacheTTL = time.Minute
 
 // announcementsStaleCap is how long past its fresh TTL a cached snapshot may
-// still be served when the store cannot be read. Past it the answer is 503:
+// still be served, and only when the store cannot be read (with a healthy store
+// an expired entry is refreshed before answering). Past it the answer is 503:
 // the app ignores failures silently (S6), which is better than a notice that
 // may have ended or been deleted.
 const announcementsStaleCap = 3 * time.Minute
@@ -70,6 +71,7 @@ func registerAnnouncementRoutes(mux *http.ServeMux, cfg config) {
 		limit: newRateLimiter(cfg.rateLimit, cfg.rateWindow, cfg.now),
 		cache: newFlightCache[announcementsSnapshot]("announcements", cfg.cacheSize, cfg.now, newLabeledFetchGuard(cfg, "announcements")),
 	}
+	h.cache.blockingStale = announcementsStaleCap
 	mux.HandleFunc("GET /v1/announcements", limitedQuery(cfg, h.limit, h.serve))
 }
 
