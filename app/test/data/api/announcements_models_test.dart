@@ -22,7 +22,7 @@ void main() {
     expect(response.announcements, hasLength(2));
     final first = response.announcements[0];
     expect(first.id, 'outage-1');
-    expect(first.kind, AnnouncementKind.outage);
+    expect(first.kind, 'outage');
     expect(first.critical, isTrue);
     expect(first.title, 'Interrupció');
     expect(first.body, 'Cos en català');
@@ -30,7 +30,7 @@ void main() {
     expect(first.startsAt, DateTime.utc(2026, 11, 20, 11));
     expect(first.endsAt, DateTime.utc(2026, 11, 20, 13));
     expect(response.announcements[1].link, isNull);
-    expect(response.announcements[1].kind, AnnouncementKind.maintenance);
+    expect(response.announcements[1].kind, 'maintenance');
   });
 
   test('decodes an empty list', () {
@@ -51,6 +51,18 @@ void main() {
       AnnouncementsResponse.fromJson(json).announcements.first.id,
       'outage-1',
     );
+  });
+
+  test('an unknown kind does not discard other announcements', () {
+    final json = _json();
+    final list = (json['announcements']! as List).cast<Map<String, Object?>>();
+    list[0]['kind'] = 'celebration';
+
+    final response = AnnouncementsResponse.fromJson(json);
+
+    expect(response.announcements, hasLength(2));
+    expect(response.announcements[0].kind, 'celebration');
+    expect(response.announcements[1].kind, 'maintenance');
   });
 
   test('rejects an announcement missing a required field', () {

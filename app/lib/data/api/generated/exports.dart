@@ -2,7 +2,6 @@
 
 export 'models/account.dart';
 export 'models/announcement.dart';
-export 'models/announcement_kind.dart';
 export 'models/announcements_response.dart';
 export 'models/categories_response.dart';
 export 'models/code_request.dart';

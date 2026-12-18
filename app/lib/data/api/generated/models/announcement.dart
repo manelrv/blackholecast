@@ -2,8 +2,6 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import 'announcement_kind.dart';
-
 part 'announcement.g.dart';
 
 @JsonSerializable(
@@ -15,6 +13,8 @@ class Announcement {
   const Announcement({
     /// Stable slug (lower-case letters, digits and single hyphens, at most 64). The app stores it on the device when the user dismisses the announcement.
     required this.id,
+
+    /// What the announcement is about. Today one of `maintenance`, `outage`, `feature`, `update` or `info` (the server only publishes those), but the set is open: an app treats a value it does not know as `info` instead of failing, so adding a kind never breaks an older app.
     required this.kind,
 
     /// Shown as a banner that cannot be dismissed, while it is current.
@@ -40,13 +40,9 @@ class Announcement {
   @JsonKey(required: true, disallowNullValue: true)
   final String id;
 
-  @JsonKey(
-    required: true,
-    disallowNullValue: true,
-    fromJson: Announcement._read_kind,
-    toJson: Announcement._write_kind,
-  )
-  final AnnouncementKind kind;
+  /// What the announcement is about. Today one of `maintenance`, `outage`, `feature`, `update` or `info` (the server only publishes those), but the set is open: an app treats a value it does not know as `info` instead of failing, so adding a kind never breaks an older app.
+  @JsonKey(required: true, disallowNullValue: true)
+  final String kind;
 
   /// Shown as a banner that cannot be dismissed, while it is current.
   @JsonKey(required: true, disallowNullValue: true)
@@ -97,11 +93,6 @@ class Announcement {
     includeToJson: false,
   )
   final Map<String, Object?> additionalProperties;
-
-  static AnnouncementKind _read_kind(Object? value) =>
-      AnnouncementKind.fromJson(value);
-
-  static Object? _write_kind(AnnouncementKind value) => value.toJson();
 
   static DateTime _read_startsAt(Object? value) =>
       DateTime.parse(value as String).toUtc();

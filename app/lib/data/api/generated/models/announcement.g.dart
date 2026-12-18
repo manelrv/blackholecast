@@ -31,7 +31,7 @@ Announcement _$AnnouncementFromJson(Map<String, dynamic> json) {
   );
   return Announcement(
     id: json['id'] as String,
-    kind: Announcement._read_kind(json['kind']),
+    kind: json['kind'] as String,
     critical: json['critical'] as bool,
     title: json['title'] as String,
     body: json['body'] as String,
@@ -50,7 +50,7 @@ Announcement _$AnnouncementFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$AnnouncementToJson(Announcement instance) =>
     <String, dynamic>{
       'id': instance.id,
-      'kind': ?Announcement._write_kind(instance.kind),
+      'kind': instance.kind,
       'critical': instance.critical,
       'title': instance.title,
       'body': instance.body,
