@@ -31,6 +31,8 @@ import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:blackholecast/state/chapter_downloads.dart';
 import 'package:blackholecast/state/discover.dart';
 import 'package:blackholecast/state/first_run.dart';
+import 'package:blackholecast/state/whats_new.dart';
+import 'package:blackholecast/app/app_info.dart' show appBuild;
 import 'package:blackholecast/state/providers.dart';
 
 import 'dart:io';
@@ -789,6 +791,8 @@ void main() {
     final overrides = (await tester.runAsync(() async {
       // Not a first run: the welcome would otherwise show over Home.
       await SettingsWelcomeRepository(db).markSeen();
+      // Nor an update: what's new would otherwise ask the real database.
+      await SettingsWhatsNewRepository(db).record(appBuild);
       return boot(initService: (_) async => throw StateError('no service'));
     }))!;
     await tester.pumpWidget(

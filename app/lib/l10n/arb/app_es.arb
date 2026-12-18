@@ -1141,5 +1141,7 @@
   "homeStationsTitle": "Tus emisoras",
   "searchGroupRadio": "Radio",
   "searchFilterRadio": "Radio",
-  "importTypeRadio": "Emisoras de radio"
+  "importTypeRadio": "Emisoras de radio",
+  "whatsNewTitle": "Novedades",
+  "whatsNewDone": "Entendido"
 }

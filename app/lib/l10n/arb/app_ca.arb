@@ -1141,5 +1141,7 @@
   "homeStationsTitle": "Les teves emissores",
   "searchGroupRadio": "Ràdio",
   "searchFilterRadio": "Ràdio",
-  "importTypeRadio": "Emissores de ràdio"
+  "importTypeRadio": "Emissores de ràdio",
+  "whatsNewTitle": "Novetats",
+  "whatsNewDone": "Entesos"
 }

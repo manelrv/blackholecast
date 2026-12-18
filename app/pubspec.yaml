@@ -100,6 +100,7 @@ flutter:
     - assets/themes/standard.json
     - assets/themes/terminal-fosforo.json
     - assets/themes/escritorio-chaflan.json
+    - assets/whats_new/
     - packages/whisper_engine/third_party/whisper.cpp/LICENSE
   fonts:
     # Space Grotesk (SIL OFL 1.1). No SemiBold upstream: w600 renders as Bold.

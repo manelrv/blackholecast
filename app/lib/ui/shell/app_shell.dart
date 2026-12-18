@@ -33,6 +33,7 @@ import '../queue/queue_screen.dart';
 import '../settings/settings_screen.dart';
 import '../transcripts/generated_transcripts_screen.dart';
 import '../welcome/welcome_flow.dart';
+import '../whats_new/whats_new_sheet.dart';
 import '../you/you_screen.dart';
 import 'now_playing_column.dart';
 import 'player_only_view.dart';
@@ -118,15 +119,24 @@ class _AppShellState extends ConsumerState<AppShell> {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted) _dispatcher.attach(_runShortcut);
     });
-    unawaited(_checkWelcome());
+    unawaited(_startupChecks());
+  }
+
+  /// The welcome first; what's new only when the welcome did not show, so the
+  /// two never meet.
+  Future<void> _startupChecks() async {
+    final welcomeShown = await _checkWelcome();
+    if (welcomeShown || !mounted) return;
+    await checkWhatsNew(context, ref);
   }
 
   /// First run (S2 of `odd/tasks/first-run.md`): once the library and the
   /// account are known, a fresh install shows the welcome and an existing
   /// user (subscriptions or a session) gets the flag set without seeing it.
-  Future<void> _checkWelcome() async {
+  /// Whether it showed the welcome.
+  Future<bool> _checkWelcome() async {
     final welcome = ref.read(welcomeRepositoryProvider);
-    if (await welcome.isSeen()) return;
+    if (await welcome.isSeen()) return false;
     // Listened to while their first value is awaited: a provider nobody
     // listens to is not started by a read.
     final listening = [
@@ -143,7 +153,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         l.close();
       }
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     switch (decideWelcome(
       seen: false,
       subscriptions: subscriptions.length,
@@ -151,11 +161,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     )) {
       case WelcomeDecision.show:
         await showWelcome(context, ref);
+        return true;
       case WelcomeDecision.markSeen:
         await welcome.markSeen();
       case WelcomeDecision.nothing:
         break;
     }
+    return false;
   }
 
   @override

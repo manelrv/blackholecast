@@ -4363,5 +4363,9 @@
   "importTypeRadio": "Radio stations",
   "@importTypeRadio": {
     "description": "Data type name in the import summary."
-  }
+  },
+  "whatsNewTitle": "What's new",
+  "@whatsNewTitle": {"description": "Title of the sheet shown once after the app updates to a new build, above the list of changes."},
+  "whatsNewDone": "Got it",
+  "@whatsNewDone": {"description": "Button that closes the what's-new sheet."}
 }

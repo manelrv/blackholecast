@@ -258,6 +258,11 @@ abstract final class LocalSettings {
   /// [SyncedSettings.keys]: each device decides for itself.
   static const welcomeSeen = 'welcome_seen';
 
+  /// The latest build whose what's-new was handled (shown, or recorded with
+  /// nothing to show), as an integer. Never in [SyncedSettings.keys]: each
+  /// device updates on its own.
+  static const whatsNewBuild = 'whats_new_build';
+
   /// Prefix of the keys that hold the Discover cache (T5): `discover_cache:`
   /// plus a name, the value JSON text (trending, categories, podcasts by
   /// GUID). Everything in it comes from the directory; a device cache, never
