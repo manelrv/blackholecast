@@ -47,3 +47,20 @@ func SchemaURL(t *testing.T) string {
 	u.RawQuery = q.Encode()
 	return u.String()
 }
+
+// EmptyAnnouncements empties admin.announcements. That table lives in the
+// admin schema, which every test schema shares (the announcements are kept
+// apart from the app's tables), so a test that reads announcements starts by
+// emptying it. Call it after the migrations ran (store.Open).
+func EmptyAnnouncements(t *testing.T, url string) {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal("cannot connect to the test database")
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, "TRUNCATE admin.announcements"); err != nil {
+		t.Fatalf("empty admin.announcements: %v", err)
+	}
+}

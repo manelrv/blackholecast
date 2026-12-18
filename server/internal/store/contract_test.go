@@ -32,3 +32,19 @@ func TestPostgresSatisfiesBlobContract(t *testing.T) {
 		return p
 	})
 }
+
+// The announcements live in the shared admin schema, not in the per-test
+// schema, so each store starts by emptying that table.
+func TestPostgresSatisfiesAnnouncementContract(t *testing.T) {
+	pgtest.SchemaURL(t) // skips without TEST_DATABASE_URL, before any subtest
+	storetest.RunAnnouncements(t, func(t *testing.T) store.AnnouncementStore {
+		u := pgtest.SchemaURL(t)
+		p, err := store.Open(context.Background(), u)
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		t.Cleanup(p.Close)
+		pgtest.EmptyAnnouncements(t, u)
+		return p
+	})
+}
