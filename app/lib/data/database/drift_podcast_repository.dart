@@ -86,8 +86,11 @@ class DriftPodcastRepository implements PodcastRepository {
   /// its rows were the highest, and every rewrite stores the hash of the body
   /// it read; `revision` stands in for a row without one. Unlike `revision`,
   /// the hash stays put when a refresh finds the feed unchanged or fails. A
-  /// rewrite of the same body changes the cap ("Load more") or only drops
-  /// kept episodes (a new count), so the cap completes the signature.
+  /// rewrite of the same body is "Load more" (a new cap) or a subscribe,
+  /// which stamps `updated_at` (and may decode the same bytes differently),
+  /// so both complete the signature. A feed with no episode rows has nothing
+  /// to rewrite: without a hash it skips the revision too, so a feed that came
+  /// by sync and keeps failing does not wake every listener.
   Future<Map<String, String>> _signatures(List<PodcastRow> rows) async {
     if (rows.isEmpty) return const {};
     final marks = List.filled(rows.length, '?').join(',');
@@ -104,9 +107,13 @@ class DriftPodcastRepository implements PodcastRepository {
     };
     return {
       for (final r in rows)
-        r.feedUrl:
-            '${r.bodyHash ?? 'r${r.revision}'}:${r.episodeCap}:'
-            '${stats[r.feedUrl] ?? '0:0'}',
+        r.feedUrl: [
+          r.bodyHash ??
+              (stats.containsKey(r.feedUrl) ? 'r${r.revision}' : 'none'),
+          r.episodeCap,
+          r.updatedAt.microsecondsSinceEpoch,
+          stats[r.feedUrl] ?? '0:0',
+        ].join(':'),
     };
   }
 

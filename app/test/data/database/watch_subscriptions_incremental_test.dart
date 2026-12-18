@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:blackholecast/data/database/app_database.dart';
@@ -316,6 +317,72 @@ void main() {
       expect(emissions.last[1].episodes.map((e) => e.guid), ['b1', 'b2']);
     });
   });
+
+  test('adding a followed feed again shows the episodes as decoded now, '
+      'even from the same bytes', () async {
+    // The hash covers the bytes; the charset decides the text.
+    var charset = 'utf-8';
+    final bytes = _feedXml('Alpha', ['a1']).replaceFirst('Ep a1', 'Café');
+    final repository = DriftPodcastRepository(
+      db,
+      FeedFetcher(
+        client: MockClient(
+          (_) async => http.Response.bytes(
+            latin1.encode(bytes),
+            200,
+            headers: {'content-type': 'application/rss+xml; charset=$charset'},
+          ),
+        ),
+        userAgent: 'test',
+      ),
+      clock: () => now,
+    );
+    await repository.subscribe(uri('a'));
+    final emissions = <List<Podcast>>[];
+    final sub = repository.watchSubscriptions().listen(emissions.add);
+    addTearDown(sub.cancel);
+    await settle();
+    expect(emissions.last.single.episodes.single.title, isNot('Café'));
+
+    charset = 'iso-8859-1';
+    now = now.add(const Duration(minutes: 1));
+    await repository.subscribe(uri('a'));
+    await settle();
+
+    expect(emissions.last.single.episodes.single.title, 'Café');
+    expect(_fingerprint(emissions.last), _fingerprint(await fullLoad()));
+  });
+
+  test(
+    'a failed first fetch of a feed that came by sync emits nothing',
+    () async {
+      await db
+          .into(db.podcasts)
+          .insert(
+            PodcastsCompanion.insert(
+              feedUrl: uri('a').toString(),
+              title: 'Alpha',
+              type: 'episodic',
+              addedAt: now,
+              updatedAt: now,
+              deviceId: 'remote',
+            ),
+          );
+      final repository = repo(); // No body for a: the server answers 404.
+      final emissions = <List<Podcast>>[];
+      final sub = repository.watchSubscriptions().listen(emissions.add);
+      addTearDown(sub.cancel);
+      await settle();
+      expect(emissions, hasLength(1));
+
+      final summary = await repository.refreshAll();
+      await settle();
+
+      expect(summary.failed, 1);
+      expect(await repository.watchRefreshProblem(uri('a')).first, isNotNull);
+      expect(emissions, hasLength(1));
+    },
+  );
 
   /// Like the OPML import: [count] feeds, 4 at a time, each fetch takes a
   /// while.
