@@ -51,16 +51,17 @@ type config struct {
 	appToken   string
 	trustCFIP  bool
 
-	store        store.Store
-	blobs        store.BlobStore
-	transcripts  TranscriptLimits
-	cleanupTime  time.Duration
-	mailer       mailer.Mailer
-	codePerEmail int
-	codePerIP    int
-	codeRateWin  time.Duration
-	reviewEmail  string
-	reviewCode   string
+	store         store.Store
+	blobs         store.BlobStore
+	announcements store.AnnouncementStore
+	transcripts   TranscriptLimits
+	cleanupTime   time.Duration
+	mailer        mailer.Mailer
+	codePerEmail  int
+	codePerIP     int
+	codeRateWin   time.Duration
+	reviewEmail   string
+	reviewCode    string
 
 	stats *errsummary.Counters
 }

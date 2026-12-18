@@ -65,6 +65,9 @@ func run(addr string) error {
 	defer closeStore()
 	if st != nil {
 		extra = append(extra, httpapi.WithStore(st))
+		if as, ok := st.(store.AnnouncementStore); ok {
+			extra = append(extra, httpapi.WithAnnouncements(as))
+		}
 		if ts, ok := st.(transcriptStore); ok {
 			extra = append(extra, httpapi.WithTranscripts(ts))
 			purgedBlobs := make(chan struct{})
