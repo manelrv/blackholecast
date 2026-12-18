@@ -32,6 +32,7 @@ type Config struct {
 	Invalidate func()           // drops the GET /v1/announcements cache of this process after a write
 	Now        func() time.Time // default time.Now
 	Logger     *slog.Logger     // receives the audit lines; default slog.Default()
+	Timeout    time.Duration    // deadline of each request, so a stuck store call frees its connection; default 5 s
 }
 
 const (
@@ -49,6 +50,7 @@ type server struct {
 	log        *slog.Logger
 	zone       *time.Location
 	csrfKey    []byte
+	timeout    time.Duration
 }
 
 // New returns the backoffice handler. It never serves anything without a
@@ -69,6 +71,10 @@ func New(c Config) (http.Handler, error) {
 	if s.log == nil {
 		s.log = slog.Default()
 	}
+	s.timeout = c.Timeout
+	if s.timeout <= 0 {
+		s.timeout = 5 * time.Second
+	}
 	if s.invalidate == nil {
 		s.invalidate = func() {}
 	}
@@ -86,7 +92,7 @@ func New(c Config) (http.Handler, error) {
 	mux.HandleFunc("POST /announcements/{id}/delete", s.guard(s.remove))
 	// Authentication comes before routing: a request without a valid token
 	// gets the same 403 whatever the path or method.
-	return s.secure(s.authenticate(mux)), nil
+	return s.secure(s.contain(s.authenticate(mux))), nil
 }
 
 type ctxKey struct{}
@@ -100,6 +106,23 @@ func (s *server) secure(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Content-Type-Options", "nosniff")
 		next.ServeHTTP(w, r)
+	})
+}
+
+// contain gives every request a deadline (store calls use its context) and
+// turns a panic into the fixed 500, so one admin request cannot hold a pool
+// connection for long or take the process's API down with it.
+func (s *server) contain(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), s.timeout)
+		defer cancel()
+		defer func() {
+			if recover() != nil {
+				s.log.Error("admin handler panicked")
+				http.Error(w, "Something went wrong. Try again.", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -121,12 +144,13 @@ func identity(r *http.Request) access.Identity {
 	return id
 }
 
-// csrfToken is the per-session proof: an HMAC of the Access identity with a
-// key that lives in this process, so a form from before a restart is refused
-// and asked again.
+// csrfToken is the per-session proof: an HMAC of the Access identity and of
+// the login (the token's iat) with a key that lives in this process. A form
+// from before a restart, or from before Access renewed the login, is refused
+// and has to be loaded again.
 func (s *server) csrfToken(id access.Identity) string {
 	m := hmac.New(sha256.New, s.csrfKey)
-	m.Write([]byte(id.Subject + "\x00" + strings.ToLower(id.Email)))
+	m.Write([]byte(id.Subject + "\x00" + strings.ToLower(id.Email) + "\x00" + strconv.FormatInt(id.IssuedAt, 10)))
 	return hex.EncodeToString(m.Sum(nil))
 }
 

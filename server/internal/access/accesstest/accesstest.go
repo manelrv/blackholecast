@@ -25,6 +25,7 @@ const Audience = "test-aud-tag"
 type Issuer struct {
 	URL string // the team domain (a local test server)
 	key *rsa.PrivateKey
+	iat int64 // fixed, so every token of this issuer is one login (the CSRF token follows iat)
 }
 
 // New starts the fake team; it stops with the test.
@@ -45,7 +46,7 @@ func New(t testing.TB) *Issuer {
 		}}})
 	}))
 	t.Cleanup(srv.Close)
-	return &Issuer{URL: srv.URL, key: key}
+	return &Issuer{URL: srv.URL, key: key, iat: time.Now().Unix() - 5}
 }
 
 // Verifier returns a Verifier for this team and audience.
@@ -64,7 +65,7 @@ func (i *Issuer) Token(t testing.TB, email, sub string) string {
 	now := time.Now().Unix()
 	h, _ := json.Marshal(map[string]any{"alg": "RS256", "kid": "test-kid", "typ": "JWT"})
 	c, _ := json.Marshal(map[string]any{
-		"iss": i.URL, "aud": []string{Audience}, "exp": now + 3600, "nbf": now - 5, "iat": now - 5,
+		"iss": i.URL, "aud": []string{Audience}, "exp": now + 3600, "nbf": i.iat, "iat": i.iat,
 		"email": email, "sub": sub, "type": "app",
 	})
 	in := b64(h) + "." + b64(c)

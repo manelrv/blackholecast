@@ -336,12 +336,14 @@ func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.
 	return f.v, false, f.err
 }
 
-// clear drops every entry, and the result of any fetch already running, so the
-// next call reads upstream again.
+// clear drops every entry and the result of any fetch already running, and
+// stops new callers from joining it: a call that starts after clear returns
+// never gets a read that started before it.
 func (c *flightCache[V]) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.entries = make(map[string]flightEntry[V])
+	c.calls = make(map[string]*call[V])
 	c.gen++
 }
 
@@ -364,7 +366,9 @@ func (c *flightCache[V]) run(ctx context.Context, key string, f *call[V], fetch 
 func (c *flightCache[V]) store(key string, f *call[V], v V, ttl time.Duration, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.calls, key)
+	if c.calls[key] == f { // a flight that started after a clear() is not ours to remove
+		delete(c.calls, key)
+	}
 	now := c.now()
 	if f.gen != c.gen {
 		// Cleared while it ran: its callers get the answer, the cache does not keep it.

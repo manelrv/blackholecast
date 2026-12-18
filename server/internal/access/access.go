@@ -49,8 +49,9 @@ type Config struct {
 
 // Identity is who the token says the caller is.
 type Identity struct {
-	Email   string
-	Subject string
+	Email    string
+	Subject  string
+	IssuedAt int64 // the token's iat (Unix seconds), 0 when it has none: one value per Access login
 }
 
 // Verifier checks tokens. Safe for concurrent use.
@@ -82,9 +83,14 @@ func NewVerifier(c Config) (*Verifier, error) {
 			v.emails[e] = true
 		}
 	}
-	if v.client == nil {
+	if c.Client == nil {
 		v.client = &http.Client{Timeout: fetchTimeout}
+	} else {
+		cc := *c.Client // a copy, so the caller's client keeps its own redirect rule
+		v.client = &cc
 	}
+	// The keys come from the configured URL only: a redirect is a failure.
+	v.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	if v.now == nil {
 		v.now = time.Now
 	}
@@ -99,6 +105,7 @@ type claims struct {
 	Aud   json.RawMessage `json:"aud"`
 	Exp   *float64        `json:"exp"`
 	Nbf   *float64        `json:"nbf"`
+	Iat   *float64        `json:"iat"`
 	Email string          `json:"email"`
 	Sub   string          `json:"sub"`
 }
@@ -143,11 +150,18 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Identity, error) {
 	if c.Nbf != nil && now.Add(leeway).Before(unix(*c.Nbf)) {
 		return Identity{}, ErrInvalid
 	}
+	if c.Iat != nil && now.Add(leeway).Before(unix(*c.Iat)) {
+		return Identity{}, ErrInvalid
+	}
 	email := strings.TrimSpace(c.Email)
 	if email == "" || (len(v.emails) > 0 && !v.emails[strings.ToLower(email)]) {
 		return Identity{}, ErrInvalid
 	}
-	return Identity{Email: email, Subject: c.Sub}, nil
+	id := Identity{Email: email, Subject: c.Sub}
+	if c.Iat != nil {
+		id.IssuedAt = int64(*c.Iat)
+	}
+	return id, nil
 }
 
 func unix(f float64) time.Time { return time.Unix(int64(f), 0) }
