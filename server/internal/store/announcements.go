@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -78,11 +77,19 @@ const (
 	MaxAnnouncementBody      = 500
 	MaxAnnouncementLink      = 2048
 	MaxAnnouncementLanguages = 20
+	maxAnnouncementBuild     = 1<<31 - 1 // a Postgres integer
 )
 
 var (
 	announcementID   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	announcementLang = regexp.MustCompile(`^[a-z]{2,3}$`)
+	// announcementLink is the rule of the link CHECK in migration 0022: https,
+	// a host, no credentials, white space or control characters, and every %
+	// starts a two-digit escape.
+	announcementLink = regexp.MustCompile(`^https://[^/?#@%[:space:][:cntrl:]]+([/?#]([^%[:space:][:cntrl:]]|%[0-9A-Fa-f]{2})*)?$`)
+	// announcementBlank is text made only of ASCII white space, which the
+	// title and body checks of the migration refuse too.
+	announcementBlank = regexp.MustCompile(`^[ \t\n\r\f\v]*$`)
 )
 
 // ErrAlreadyExists is returned by CreateAnnouncement when the id is taken.
@@ -130,20 +137,19 @@ func (a Announcement) Validate() error {
 		}
 	}
 	if a.Link != nil {
-		u, err := url.Parse(*a.Link)
-		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(*a.Link) > MaxAnnouncementLink {
-			return invalid("link", "must be an https URL of at most 2048 bytes, without credentials")
+		if len(*a.Link) > MaxAnnouncementLink || !announcementLink.MatchString(*a.Link) {
+			return invalid("link", "must be an https URL of at most 2048 bytes, without credentials, spaces or a bare %")
 		}
 	}
 	if err := validSet("platforms", a.Platforms, func(p string) bool { return slices.Contains(AnnouncementPlatforms, p) },
 		"must be some of "+strings.Join(AnnouncementPlatforms, ", "), len(AnnouncementPlatforms)); err != nil {
 		return err
 	}
-	if a.MinBuild != nil && *a.MinBuild < 1 {
-		return invalid("minBuild", "must be at least 1")
+	if a.MinBuild != nil && (*a.MinBuild < 1 || *a.MinBuild > maxAnnouncementBuild) {
+		return invalid("minBuild", "must be between 1 and 2147483647")
 	}
-	if a.MaxBuild != nil && *a.MaxBuild < 1 {
-		return invalid("maxBuild", "must be at least 1")
+	if a.MaxBuild != nil && (*a.MaxBuild < 1 || *a.MaxBuild > maxAnnouncementBuild) {
+		return invalid("maxBuild", "must be between 1 and 2147483647")
 	}
 	if a.MinBuild != nil && a.MaxBuild != nil && *a.MinBuild > *a.MaxBuild {
 		return invalid("minBuild", "must not be above the maximum build")
@@ -153,10 +159,10 @@ func (a Announcement) Validate() error {
 }
 
 func validText(field string, t Text) error {
-	if strings.TrimSpace(t.Title) == "" || utf8.RuneCountInString(t.Title) > MaxAnnouncementTitle {
+	if announcementBlank.MatchString(t.Title) || utf8.RuneCountInString(t.Title) > MaxAnnouncementTitle {
 		return invalid(field+".title", "must be 1 to 80 characters")
 	}
-	if strings.TrimSpace(t.Body) == "" || utf8.RuneCountInString(t.Body) > MaxAnnouncementBody {
+	if announcementBlank.MatchString(t.Body) || utf8.RuneCountInString(t.Body) > MaxAnnouncementBody {
 		return invalid(field+".body", "must be 1 to 500 characters")
 	}
 	return nil

@@ -15,10 +15,29 @@
 -- (it is the fallback), Spanish and Catalan are optional and each is a title
 -- and a body together. platforms and languages are lists, empty meaning "all";
 -- min_build and max_build are inclusive and optional. link is https only. The
--- checks are defence in depth, the Go validation (store.Announcement.Validate)
--- runs first and says the same.
+-- checks are the same rules as the Go validation (store.Announcement.Validate,
+-- which runs first): SQL is a way to publish until the backoffice exists, so
+-- the table refuses whatever Validate refuses. Two helper functions express
+-- what a CHECK cannot (no subqueries): lists without repeats, and language
+-- codes one by one.
 
 CREATE SCHEMA IF NOT EXISTS admin;
+
+-- True when the array has no repeated element.
+CREATE OR REPLACE FUNCTION admin.is_set(a text[]) RETURNS boolean
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    AS $$ SELECT cardinality(a) = (SELECT count(DISTINCT x) FROM unnest(a) AS x) $$;
+
+-- True when every element is a lower-case language code of 2 or 3 letters.
+CREATE OR REPLACE FUNCTION admin.are_language_codes(a text[]) RETURNS boolean
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    AS $$ SELECT NOT EXISTS (SELECT 1 FROM unnest(a) AS x WHERE x IS NULL OR x !~ '^[a-z]{2,3}$') $$;
+
+-- Text with at least one character that is not ASCII white space, 1 to n
+-- characters. The Go validation uses the same rule.
+CREATE OR REPLACE FUNCTION admin.is_text(t text, n integer) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$ SELECT t IS NULL OR (char_length(t) BETWEEN 1 AND n AND t !~ '^[ \t\n\r\f\v]*$') $$;
 
 CREATE TABLE IF NOT EXISTS admin.announcements (
     id         text PRIMARY KEY CHECK (char_length(id) <= 64 AND id ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
@@ -26,17 +45,20 @@ CREATE TABLE IF NOT EXISTS admin.announcements (
     critical   boolean NOT NULL DEFAULT false,
     starts_at  timestamptz NOT NULL,
     ends_at    timestamptz NOT NULL,
-    title_en   text NOT NULL CHECK (char_length(title_en) BETWEEN 1 AND 80),
-    body_en    text NOT NULL CHECK (char_length(body_en) BETWEEN 1 AND 500),
-    title_es   text CHECK (char_length(title_es) BETWEEN 1 AND 80),
-    body_es    text CHECK (char_length(body_es) BETWEEN 1 AND 500),
-    title_ca   text CHECK (char_length(title_ca) BETWEEN 1 AND 80),
-    body_ca    text CHECK (char_length(body_ca) BETWEEN 1 AND 500),
-    link       text CHECK (octet_length(link) <= 2048 AND link ~ '^https://[^/@[:space:]]+([/?#].*)?$'),
-    platforms  text[] NOT NULL DEFAULT '{}' CHECK (platforms <@ ARRAY['ios', 'android', 'macos', 'windows', 'linux']),
+    title_en   text NOT NULL CHECK (admin.is_text(title_en, 80)),
+    body_en    text NOT NULL CHECK (admin.is_text(body_en, 500)),
+    title_es   text CHECK (admin.is_text(title_es, 80)),
+    body_es    text CHECK (admin.is_text(body_es, 500)),
+    title_ca   text CHECK (admin.is_text(title_ca, 80)),
+    body_ca    text CHECK (admin.is_text(body_ca, 500)),
+    -- https, a host, no credentials, no white space or control characters, and
+    -- every % starts a two-digit escape.
+    link       text CHECK (octet_length(link) <= 2048
+                           AND link ~ '^https://[^/?#@%[:space:][:cntrl:]]+([/?#]([^%[:space:][:cntrl:]]|%[0-9A-Fa-f]{2})*)?$'),
+    platforms  text[] NOT NULL DEFAULT '{}' CHECK (platforms <@ ARRAY['ios', 'android', 'macos', 'windows', 'linux'] AND admin.is_set(platforms)),
     min_build  integer CHECK (min_build >= 1),
     max_build  integer CHECK (max_build >= 1),
-    languages  text[] NOT NULL DEFAULT '{}' CHECK (cardinality(languages) <= 20 AND array_to_string(languages, ',') ~ '^([a-z]{2,3}(,[a-z]{2,3})*)?$'),
+    languages  text[] NOT NULL DEFAULT '{}' CHECK (cardinality(languages) <= 20 AND admin.are_language_codes(languages) AND admin.is_set(languages)),
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     CHECK (ends_at > starts_at),

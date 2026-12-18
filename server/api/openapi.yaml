@@ -2070,9 +2070,11 @@ paths:
         reads an announcement or who dismissed it: nothing about the request is
         stored and the query values are never logged. Answers are cached in
         memory for 1 minute per (`platform`, `build`, `lang`), so a published,
-        edited or deleted announcement shows within about a minute; an expired
-        answer is served at once while it refreshes, and when the refresh
-        fails. Requests are rate limited per client IP like the other read
+        edited or deleted announcement shows within about a minute, and one is
+        never returned outside its `startsAt`/`endsAt`, cached or not. An
+        expired answer is served at once (`X-Cache: stale`) while it
+        refreshes; if the refresh fails it is kept for at most 3 more minutes,
+        without its critical announcements, then the answer is 503. Requests are rate limited per client IP like the other read
         endpoints.
       tags: [announcements]
       security:
@@ -2472,7 +2474,12 @@ components:
           pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
         kind:
           type: string
-          enum: [maintenance, outage, feature, update, info]
+          description: >
+            What the announcement is about. Today one of `maintenance`,
+            `outage`, `feature`, `update` or `info` (the server only publishes
+            those), but the set is open: an app treats a value it does not know
+            as `info` instead of failing, so adding a kind never breaks an
+            older app.
         critical:
           type: boolean
           description: Shown as a banner that cannot be dismissed, while it is current.

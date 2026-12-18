@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"blackholecast/server/internal/store/pgtest"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -95,6 +97,57 @@ func TestAnnouncementsTableConstraints(t *testing.T) {
 	} {
 		if _, err := p.pool.Exec(ctx, ins, args...); err == nil {
 			t.Errorf("%s: row accepted", name)
+		}
+	}
+}
+
+// Whatever Validate refuses, the table refuses too (SQLSTATE 23514, a check
+// violation): until the backoffice exists, SQL is a publishing path.
+func TestAnnouncementsTableRefusesWhatValidateRefuses(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	pgtest.EmptyAnnouncements(t, p.pool.Config().ConnString())
+	const ins = `INSERT INTO admin.announcements (id, kind, starts_at, ends_at, title_en, body_en, title_es, body_es, link, platforms, languages, created_at, updated_at)
+		VALUES ('x', 'info', '2026-12-20T10:00:00Z', '2026-12-20T11:00:00Z', $1, $2, $3, $4, $5, $6, $7, now(), now())`
+	ok := []any{"Title", "Body", nil, nil, nil, []string{}, []string{}}
+	with := func(i int, v any) []any {
+		a := append([]any(nil), ok...)
+		a[i] = v
+		return a
+	}
+	cases := map[string][]any{
+		"link with a bad escape":              with(4, "https://example.com/%zz"),
+		"link with a truncated escape":        with(4, "https://example.com/%4"),
+		"link with a space":                   with(4, "https://example.com/a b"),
+		"link with credentials":               with(4, "https://u:p@example.com/"),
+		"link with credentials in path query": with(4, "https://user@example.com/"),
+		"link without a host":                 with(4, "https:///x"),
+		"duplicate platform":                  with(5, []string{"ios", "ios"}),
+		"whitespace-only title":               with(0, "   "),
+		"whitespace-only body":                with(1, " \t\n"),
+		"whitespace-only Spanish":             {"T", "B", " ", " ", nil, []string{}, []string{}},
+		"one language with a comma":           with(6, []string{"en,es"}),
+		"duplicate language":                  with(6, []string{"en", "en"}),
+		"long language":                       with(6, []string{"english"}),
+	}
+	for name, args := range cases {
+		_, err := p.pool.Exec(ctx, ins, args...)
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.Code != "23514" {
+			t.Errorf("%s: err = %v, want SQLSTATE 23514", name, err)
+		}
+		p.pool.Exec(ctx, "DELETE FROM admin.announcements") //nolint:errcheck // an accepted row must not hide the next case
+	}
+	// And what Validate accepts, the table accepts.
+	for name, args := range map[string][]any{
+		"escaped link":                with(4, "https://example.com/a%20b?q=%C3%A9#frag"),
+		"all platforms and languages": {"T", "B", nil, nil, nil, []string{"ios", "android", "macos", "windows", "linux"}, []string{"en", "es", "ca"}},
+	} {
+		if _, err := p.pool.Exec(ctx, ins, args...); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := p.pool.Exec(ctx, "DELETE FROM admin.announcements"); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

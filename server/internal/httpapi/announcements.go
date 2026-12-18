@@ -23,6 +23,12 @@ func WithAnnouncements(s store.AnnouncementStore) Option {
 // about this time.
 const announcementsCacheTTL = time.Minute
 
+// announcementsStaleCap is how long past its fresh TTL a cached snapshot may
+// still be served when the store cannot be read. Past it the answer is 503:
+// the app ignores failures silently (S6), which is better than a notice that
+// may have ended or been deleted.
+const announcementsStaleCap = 3 * time.Minute
+
 // maxAnnouncementBuild is the largest build number accepted (a Postgres
 // integer).
 const maxAnnouncementBuild = 1<<31 - 1
@@ -45,17 +51,24 @@ type announcementsResponse struct {
 	Announcements []announcementJSON `json:"announcements"`
 }
 
+// announcementsSnapshot is what the cache keeps: the current announcements
+// when they were read, and that time.
+type announcementsSnapshot struct {
+	list []announcementJSON
+	at   time.Time
+}
+
 type announcementsHandler struct {
 	cfg   config
 	limit *rateLimiter
-	cache *flightCache[[]announcementJSON]
+	cache *flightCache[announcementsSnapshot]
 }
 
 func registerAnnouncementRoutes(mux *http.ServeMux, cfg config) {
 	h := &announcementsHandler{
 		cfg:   cfg,
 		limit: newRateLimiter(cfg.rateLimit, cfg.rateWindow, cfg.now),
-		cache: newFlightCache[[]announcementJSON]("announcements", cfg.cacheSize, cfg.now, newLabeledFetchGuard(cfg, "announcements")),
+		cache: newFlightCache[announcementsSnapshot]("announcements", cfg.cacheSize, cfg.now, newLabeledFetchGuard(cfg, "announcements")),
 	}
 	mux.HandleFunc("GET /v1/announcements", limitedQuery(cfg, h.limit, h.serve))
 }
@@ -93,10 +106,10 @@ func (h *announcementsHandler) serve(w http.ResponseWriter, r *http.Request, que
 		return
 	}
 	key := q.Platform + "\x00" + strconv.Itoa(q.Build) + "\x00" + q.Lang
-	v, stale, err := h.cache.do(r.Context(), key, func(ctx context.Context) ([]announcementJSON, time.Duration, error) {
+	v, stale, err := h.cache.do(r.Context(), key, func(ctx context.Context) (announcementsSnapshot, time.Duration, error) {
 		list, err := h.cfg.announcements.ListCurrentAnnouncements(ctx, h.cfg.now(), q)
 		if err != nil {
-			return nil, 0, err
+			return announcementsSnapshot{}, 0, err
 		}
 		out := make([]announcementJSON, 0, len(list))
 		for _, a := range list {
@@ -106,7 +119,7 @@ func (h *announcementsHandler) serve(w http.ResponseWriter, r *http.Request, que
 				StartsAt: a.StartsAt, EndsAt: a.EndsAt,
 			})
 		}
-		return out, announcementsCacheTTL, nil
+		return announcementsSnapshot{list: out, at: h.cfg.now()}, announcementsCacheTTL, nil
 	})
 	if err != nil {
 		if r.Context().Err() != nil {
@@ -115,8 +128,29 @@ func (h *announcementsHandler) serve(w http.ResponseWriter, r *http.Request, que
 		writeError(w, http.StatusServiceUnavailable, "announcements_unavailable", "announcements could not be read")
 		return
 	}
+	now := h.cfg.now()
 	if stale {
+		if now.Sub(v.at) > announcementsCacheTTL+announcementsStaleCap {
+			writeError(w, http.StatusServiceUnavailable, "announcements_unavailable", "announcements could not be read")
+			return
+		}
 		w.Header().Set("X-Cache", "stale")
 	}
-	writeJSON(w, http.StatusOK, announcementsResponse{Announcements: v})
+	writeJSON(w, http.StatusOK, announcementsResponse{Announcements: stillCurrent(v.list, now, stale)})
+}
+
+// stillCurrent is the cached list as it is at now: an announcement that has not
+// started or has ended is left out even on a fresh hit, so none outlives its
+// window. A stale snapshot (the store could not be read) also loses its
+// critical announcements: they are the ones that must not show after they were
+// withdrawn. A deletion shows within the cache TTL. Never nil.
+func stillCurrent(list []announcementJSON, now time.Time, stale bool) []announcementJSON {
+	out := make([]announcementJSON, 0, len(list))
+	for _, a := range list {
+		if now.Before(a.StartsAt) || !now.Before(a.EndsAt) || (stale && a.Critical) {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }

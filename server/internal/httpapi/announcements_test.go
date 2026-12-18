@@ -293,3 +293,92 @@ func TestAnnouncementsNeedTheAppTokenAndAreRateLimited(t *testing.T) {
 		t.Errorf("over the limit: %d", rec.Code)
 	}
 }
+
+// S1/S5: a notice never outlives its validity, however the cache got it, and
+// with the store down a stale snapshot is only a short grace, never critical.
+func TestCriticalAnnouncementsDoNotOutliveTheirValidity(t *testing.T) {
+	critical := func(id string, ends time.Duration) store.Announcement {
+		a := annOf(id)
+		a.Kind, a.Critical, a.EndsAt = "update", true, t0.Add(ends)
+		return a
+	}
+	listed := func(rec *httptest.ResponseRecorder) []string {
+		var out []string
+		for _, a := range decodeAnn(t, rec) {
+			out = append(out, a["id"].(string))
+		}
+		return out
+	}
+	t.Run("at the end a fresh cache hit no longer returns it", func(t *testing.T) {
+		clock := &testClock{t: t0}
+		h := newAnnHandler(newAnnStore(t, critical("c", 30*time.Second)), clock)
+		if got := listed(do(h, "/v1/announcements", "")); len(got) != 1 {
+			t.Fatalf("before the end: %v", got)
+		}
+		clock.advance(29 * time.Second)
+		if got := listed(do(h, "/v1/announcements", "")); len(got) != 1 {
+			t.Fatalf("one second before the end: %v", got)
+		}
+		clock.advance(time.Second) // exactly ends_at, still inside the cache TTL
+		rec := do(h, "/v1/announcements", "")
+		if got := listed(rec); len(got) != 0 || strings.TrimSpace(rec.Body.String()) != `{"announcements":[]}` {
+			t.Errorf("at ends_at: %s", rec.Body)
+		}
+	})
+	t.Run("expired during an outage: not served, then 503 past the cap", func(t *testing.T) {
+		s := newAnnStore(t, critical("c", 10*time.Minute), annOf("n"))
+		clock := &testClock{t: t0}
+		h := newAnnHandler(s, clock)
+		do(h, "/v1/announcements", "")
+		s.setErr(errors.New("down"))
+		clock.advance(2 * time.Hour)
+		rec := do(h, "/v1/announcements", "")
+		if rec.Code != 503 || errorCode(t, rec) != "announcements_unavailable" || strings.Contains(rec.Body.String(), `"c"`) {
+			t.Errorf("two hours into the outage: %d %s", rec.Code, rec.Body)
+		}
+	})
+	t.Run("deleted during an outage: never served two hours later", func(t *testing.T) {
+		s := newAnnStore(t, critical("c", time.Hour))
+		clock := &testClock{t: t0}
+		h := newAnnHandler(s, clock)
+		do(h, "/v1/announcements", "")
+		if err := s.AnnouncementStore.DeleteAnnouncement(context.Background(), "c"); err != nil {
+			t.Fatal(err)
+		}
+		s.setErr(errors.New("down"))
+		clock.advance(2 * time.Hour)
+		rec := do(h, "/v1/announcements", "")
+		if strings.Contains(rec.Body.String(), `"c"`) || (rec.Code != 503 && len(listed(rec)) != 0) {
+			t.Errorf("%d %s", rec.Code, rec.Body)
+		}
+	})
+	t.Run("a stale snapshot inside the cap drops the critical ones and the ended ones", func(t *testing.T) {
+		short := annOf("short")
+		short.EndsAt = t0.Add(70 * time.Second)
+		s := newAnnStore(t, critical("c", time.Hour), annOf("n"), short)
+		clock := &testClock{t: t0}
+		h := newAnnHandler(s, clock)
+		do(h, "/v1/announcements", "")
+		s.setErr(errors.New("down"))
+		clock.advance(90 * time.Second) // past the 1-minute TTL, inside the cap; "short" has ended
+		rec := do(h, "/v1/announcements", "")
+		if got := listed(rec); rec.Code != 200 || rec.Header().Get("X-Cache") != "stale" || strings.Join(got, ",") != "n" {
+			t.Errorf("%d %q %s", rec.Code, rec.Header().Get("X-Cache"), rec.Body)
+		}
+	})
+	t.Run("the cap is about three minutes past the TTL", func(t *testing.T) {
+		s := newAnnStore(t, annOf("n"))
+		clock := &testClock{t: t0}
+		h := newAnnHandler(s, clock)
+		do(h, "/v1/announcements", "")
+		s.setErr(errors.New("down"))
+		clock.advance(3 * time.Minute)
+		if rec := do(h, "/v1/announcements", ""); rec.Code != 200 {
+			t.Errorf("at 3 minutes: %d", rec.Code)
+		}
+		clock.advance(2 * time.Minute)
+		if rec := do(h, "/v1/announcements", ""); rec.Code != 503 {
+			t.Errorf("at 5 minutes: %d", rec.Code)
+		}
+	})
+}
