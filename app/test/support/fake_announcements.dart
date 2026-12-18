@@ -32,12 +32,12 @@ class FakeAnnouncementsApi implements AnnouncementsApi {
 class MemoryAnnouncementsStore implements AnnouncementsStore {
   MemoryAnnouncementsStore({
     List<AppAnnouncement> list = const [],
-    Set<String> dismissed = const {},
+    Map<String, DateTime> dismissed = const {},
   }) : list = [...list],
        dismissed = {...dismissed};
 
   List<AppAnnouncement> list;
-  Set<String> dismissed;
+  Map<String, DateTime> dismissed;
 
   @override
   Future<List<AppAnnouncement>> readList() async => [...list];
@@ -47,10 +47,11 @@ class MemoryAnnouncementsStore implements AnnouncementsStore {
       this.list = [...list];
 
   @override
-  Future<Set<String>> readDismissed() async => {...dismissed};
+  Future<Map<String, DateTime>> readDismissed() async => {...dismissed};
 
   @override
-  Future<void> writeDismissed(Set<String> ids) async => dismissed = {...ids};
+  Future<void> writeDismissed(Map<String, DateTime> ids) async =>
+      dismissed = {...ids};
 }
 
 AppAnnouncement announcementOf(

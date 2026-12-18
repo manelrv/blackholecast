@@ -65,11 +65,15 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
   /// feed refresh was started: never awaited, failures silent (S6). Not on
   /// the periodic tick: a desktop window asks on open and resume only.
   void _announce() {
-    unawaited(
-      ref
-          .read(announcementsControllerProvider.notifier)
-          .refresh(lang: Localizations.maybeLocaleOf(context)?.languageCode),
-    );
+    try {
+      unawaited(
+        ref
+            .read(announcementsControllerProvider.notifier)
+            .refresh(lang: Localizations.maybeLocaleOf(context)?.languageCode),
+      );
+    } on Object {
+      // S6: nothing here may break the app.
+    }
   }
 
   void _refresh() {

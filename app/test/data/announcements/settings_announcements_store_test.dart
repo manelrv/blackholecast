@@ -20,7 +20,8 @@ void main() {
 
     final a = announcementOf('a', kind: 'outage', link: 'https://x.example/');
     await store.writeList([a, announcementOf('b', critical: true)]);
-    await store.writeDismissed({'b', 'a'});
+    final end = DateTime.utc(2026, 6);
+    await store.writeDismissed({'b': end, 'a': end});
 
     final list = await store.readList();
     expect(list.map((x) => x.id), ['a', 'b']);
@@ -28,7 +29,7 @@ void main() {
     expect(list.first.link, 'https://x.example/');
     expect(list.first.endsAt, a.endsAt);
     expect(list.last.critical, isTrue);
-    expect(await store.readDismissed(), {'a', 'b'});
+    expect(await store.readDismissed(), {'a': end, 'b': end});
 
     final rows = await db.select(db.settings).get();
     expect(rows.map((row) => row.key), [
@@ -56,7 +57,7 @@ void main() {
         .insert(
           SettingsCompanion.insert(
             key: LocalSettings.announcementsDismissed,
-            value: '{"a":1}',
+            value: '["a", {"id": "b"}, 7]',
           ),
         );
     final store = SettingsAnnouncementsStore(db);

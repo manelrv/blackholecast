@@ -105,13 +105,14 @@ class UnconfiguredAnnouncementsApi implements AnnouncementsApi {
   }) async => throw StateError('no server');
 }
 
-/// What stays on the device: the last good list and the ids the user closed.
-/// Neither is synced (S1).
+/// What stays on the device: the last good list and the ids the user closed,
+/// each with the end of its announcement (so it is forgotten only once that
+/// end has passed). Neither is synced (S1).
 abstract interface class AnnouncementsStore {
   Future<List<AppAnnouncement>> readList();
   Future<void> writeList(List<AppAnnouncement> list);
-  Future<Set<String>> readDismissed();
-  Future<void> writeDismissed(Set<String> ids);
+  Future<Map<String, DateTime>> readDismissed();
+  Future<void> writeDismissed(Map<String, DateTime> ids);
 }
 
 /// The platform name the server filters by (from a `TargetPlatform` name);

@@ -130,7 +130,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(card('a'), findsNothing);
       expect(card('b'), findsOneWidget);
-      expect(store.dismissed, {'a'});
+      expect(store.dismissed, {'a': announcementOf('a').endsAt});
 
       // A new run: the server still returns it, the device remembers.
       await tester.pumpWidget(const SizedBox());
@@ -138,11 +138,11 @@ void main() {
       expect(card('a'), findsNothing);
       expect(card('b'), findsOneWidget);
 
-      // The server stops returning it: its id is forgotten.
+      // The server leaves it out for a moment: still closed.
       api.list = [announcementOf('b')];
       resume(tester);
       await tester.pumpAndSettle();
-      expect(store.dismissed, isEmpty);
+      expect(store.dismissed.keys, ['a']);
     });
 
     testWidgets('an unknown kind shows as info', (tester) async {
@@ -211,7 +211,9 @@ void main() {
     testWidgets('a closed id never hides it', (tester) async {
       await pump(
         tester,
-        store: MemoryAnnouncementsStore(dismissed: {'c'}),
+        store: MemoryAnnouncementsStore(
+          dismissed: {'c': announcementOf('c').endsAt},
+        ),
         api: FakeAnnouncementsApi([announcementOf('c', critical: true)]),
       );
       expect(banner('c'), findsOneWidget);

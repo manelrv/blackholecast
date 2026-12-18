@@ -52,12 +52,25 @@ class SettingsAnnouncementsStore implements AnnouncementsStore {
   );
 
   @override
-  Future<Set<String>> readDismissed() async {
+  Future<Map<String, DateTime>> readDismissed() async {
     final json = await _read(LocalSettings.announcementsDismissed);
-    return json is List ? {...json.whereType<String>()} : {};
+    final ids = <String, DateTime>{};
+    if (json is! List) return ids;
+    for (final item in json) {
+      try {
+        final map = item as Map<String, Object?>;
+        ids[map['id']! as String] = DateTime.parse(map['endsAt']! as String);
+      } on Object {
+        // One bad entry never hides the others.
+      }
+    }
+    return ids;
   }
 
   @override
-  Future<void> writeDismissed(Set<String> ids) =>
-      _write(LocalSettings.announcementsDismissed, ids.toList()..sort());
+  Future<void> writeDismissed(Map<String, DateTime> ids) =>
+      _write(LocalSettings.announcementsDismissed, [
+        for (final id in ids.keys.toList()..sort())
+          {'id': id, 'endsAt': ids[id]!.toUtc().toIso8601String()},
+      ]);
 }

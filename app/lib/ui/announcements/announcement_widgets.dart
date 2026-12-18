@@ -22,9 +22,15 @@ IconData _iconOf(AnnouncementKind kind) => switch (kind) {
 ({List<AppAnnouncement> cards, List<AppAnnouncement> banners}) _shown(
   WidgetRef ref,
 ) {
-  final state = ref.watch(announcementsControllerProvider);
-  final now = ref.watch(homeClockProvider)();
-  return (cards: state.cardsAt(now), banners: state.criticalAt(now));
+  try {
+    final state = ref.watch(announcementsControllerProvider);
+    final now = ref.watch(homeClockProvider)();
+    return (cards: state.cardsAt(now), banners: state.criticalAt(now));
+  } on Object {
+    // Whatever goes wrong in here is "nothing to show", never a broken
+    // screen (S6).
+    return (cards: const [], banners: const []);
+  }
 }
 
 void _openLink(WidgetRef ref, String link) =>
@@ -167,54 +173,65 @@ class AnnouncementBannerFrame extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final banners = _shown(ref).banners;
+    // Without a banner the child is mounted as it always was, so the tabs'
+    // widget and semantics trees do not change (S6).
+    if (banners.isEmpty) return child;
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
-        if (banners.isNotEmpty)
-          Material(
+        // At most a third of the screen, scrolling inside: a long notice
+        // never takes the tab from the user.
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height / 3,
+          ),
+          child: Material(
             color: scheme.errorContainer,
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                children: [
-                  for (final a in banners)
-                    Semantics(
-                      container: true,
-                      label: l10n.announcementCriticalSemantics(a.title),
-                      child: Padding(
-                        key: ValueKey('announcement-banner-${a.id}'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: BhcSpacing.edge,
-                          vertical: BhcSpacing.sm,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Icon(
-                                _iconOf(a.kind),
-                                color: scheme.onErrorContainer,
+            child: SingleChildScrollView(
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    for (final a in banners)
+                      Semantics(
+                        container: true,
+                        label: l10n.announcementCriticalSemantics(a.title),
+                        child: Padding(
+                          key: ValueKey('announcement-banner-${a.id}'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: BhcSpacing.edge,
+                            vertical: BhcSpacing.sm,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Icon(
+                                  _iconOf(a.kind),
+                                  color: scheme.onErrorContainer,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: BhcSpacing.md),
-                            Expanded(
-                              child: _Text(
-                                announcement: a,
-                                moreLabel: l10n.announcementMoreInfo,
-                                onMore: (link) => _openLink(ref, link),
-                                color: scheme.onErrorContainer,
+                              const SizedBox(width: BhcSpacing.md),
+                              Expanded(
+                                child: _Text(
+                                  announcement: a,
+                                  moreLabel: l10n.announcementMoreInfo,
+                                  onMore: (link) => _openLink(ref, link),
+                                  color: scheme.onErrorContainer,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
+        ),
         // The banner took the status bar: the screens below need no top
         // padding of their own.
         // A semantics container of its own: the routes inside block the nodes
@@ -226,7 +243,7 @@ class AnnouncementBannerFrame extends ConsumerWidget {
             explicitChildNodes: true,
             child: MediaQuery.removePadding(
               context: context,
-              removeTop: banners.isNotEmpty,
+              removeTop: true,
               child: child,
             ),
           ),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/state/announcements.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ ProviderContainer container(
     overrides: [
       announcementsApiProvider.overrideWithValue(api),
       announcementsStoreProvider.overrideWithValue(store),
+      homeClockProvider.overrideWithValue(() => now),
     ],
   );
   addTearDown(c.dispose);
@@ -133,7 +135,7 @@ void main() {
     final controller = controllerOf(first);
     await controller.refresh();
     await controller.dismiss('a');
-    expect(store.dismissed, {'a'});
+    expect(store.dismissed, {'a': announcementOf('a').endsAt});
 
     final second = container(api, store);
     controllerOf(second);
@@ -141,13 +143,17 @@ void main() {
     expect(cardIds(second), ['b']);
   });
 
-  test('closed ids the server no longer returns are forgotten', () async {
-    final store = MemoryAnnouncementsStore(dismissed: {'old', 'a'});
-    final api = FakeAnnouncementsApi([announcementOf('a')]);
+  test('a closed id is forgotten once its end has passed, not because a '
+      'response leaves it out', () async {
+    final a = announcementOf('a');
+    final store = MemoryAnnouncementsStore(
+      dismissed: {'over': now.subtract(const Duration(days: 1)), 'a': a.endsAt},
+    );
+    final api = FakeAnnouncementsApi([]);
     final c = container(api, store);
     await controllerOf(c).refresh();
-    expect(store.dismissed, {'a'});
-    expect(c.read(announcementsControllerProvider).dismissed, {'a'});
+    expect(store.dismissed, {'a': a.endsAt});
+    expect(c.read(announcementsControllerProvider).dismissed, {'a': a.endsAt});
   });
 
   test('critical ones are banners, never cards, and a closed id does not '
@@ -156,7 +162,10 @@ void main() {
       announcementOf('c', critical: true, kind: 'update'),
       announcementOf('i'),
     ]);
-    final c = container(api, MemoryAnnouncementsStore(dismissed: {'c'}));
+    final c = container(
+      api,
+      MemoryAnnouncementsStore(dismissed: {'c': announcementOf('c').endsAt}),
+    );
     await controllerOf(c).refresh();
     final state = c.read(announcementsControllerProvider);
     expect(state.cardsAt(now).map((a) => a.id), ['i']);
