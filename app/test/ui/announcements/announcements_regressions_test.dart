@@ -132,4 +132,40 @@ void main() {
     expect(api.queries, hasLength(3));
     expect(fixture.card('filtered'), findsNothing);
   });
+
+  testWidgets('S6: a long banner leaves the tab usable above the keyboard', (
+    tester,
+  ) async {
+    final api = FakeAnnouncementsApi();
+    await fixture.pump(tester, api: api, size: const Size(390, 320));
+    tester
+        .state<NavigatorState>(find.byType(Navigator).last)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                const Scaffold(body: Center(child: Text('pushed-route'))),
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('pushed-route').hitTestable(), findsOneWidget);
+
+    api.list = [
+      announcementOf(
+        'sync',
+        critical: true,
+        body: List.filled(42, 'Sync issue').join('\n'),
+      ),
+    ];
+    fixture.resume(tester);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(fixture.banner('sync'), findsOneWidget);
+    expect(find.text('pushed-route').hitTestable(), findsOneWidget);
+  });
 }
