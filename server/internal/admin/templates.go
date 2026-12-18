@@ -1,0 +1,71 @@
+package admin
+
+// The pages: no JavaScript and no inline style, so the CSP stays
+// default-src 'none' with the one stylesheet.
+const pageTemplates = `
+{{define "head"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>BlackholeCast announcements</title>
+<link rel="stylesheet" href="/admin.css"></head><body><main>{{end}}
+{{define "foot"}}</main></body></html>{{end}}
+
+{{define "rows"}}{{if .}}<table><thead><tr><th>Id</th><th>Title</th><th>Kind</th><th>Starts</th><th>Ends</th><th></th></tr></thead><tbody>
+{{range .}}<tr><td><code>{{.ID}}</code></td><td>{{.Title}}</td><td>{{.Kind}}{{if .Critical}} <strong class="critical">Critical</strong>{{end}}</td><td>{{.Starts}}</td><td>{{.Ends}}</td>
+<td><a href="/announcements/{{.ID}}/edit">Edit</a> <a href="/announcements/{{.ID}}/delete">Delete</a></td></tr>
+{{end}}</tbody></table>{{else}}<p class="none">None.</p>{{end}}{{end}}
+
+{{define "list"}}{{template "head"}}
+<h1>Announcements</h1>
+<p>Signed in as {{.Email}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a></p>
+<section id="current"><h2>Current</h2>{{template "rows" .Current}}</section>
+<section id="scheduled"><h2>Scheduled</h2>{{template "rows" .Scheduled}}</section>
+<section id="ended"><h2>Ended</h2>{{template "rows" .Ended}}</section>
+{{template "foot"}}{{end}}
+
+{{define "confirm"}}{{template "head"}}
+<h1>Delete announcement</h1>
+<p>Delete <code>{{.ID}}</code> ({{.Title}})? Apps that already loaded it may keep showing it for up to a minute. This cannot be undone.</p>
+<form method="post" action="/announcements/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">Delete</button> <a href="/">Cancel</a></form>
+{{template "foot"}}{{end}}
+
+{{define "form"}}{{template "head"}}
+<h1>{{.Heading}}</h1>
+<p>Times are in {{.Zone}}. Spanish and Catalan are optional (title and text together); English is the fallback.</p>
+<form method="post" action="{{.Action}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{$e := .Errors}}
+<div class="field">{{if .Editing}}<p>Id: <code>{{.Form.ID}}</code></p>{{else}}<label>Id <input type="text" name="id" value="{{.Form.ID}}" maxlength="64" required></label>{{with index $e "id"}}<p class="error" id="err-id" role="alert">{{.}}</p>{{end}}{{end}}</div>
+<div class="field"><label>Kind <select name="kind">{{$k := .Form.Kind}}{{range .Kinds}}<option value="{{.}}"{{if eq . $k}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{with index $e "kind"}}<p class="error" id="err-kind" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label><input type="checkbox" name="critical" value="on"{{if .Form.Critical}} checked{{end}}> Critical (a banner that cannot be dismissed)</label></div>
+<div class="field"><label>Starts <input type="datetime-local" name="starts_at" value="{{.Form.StartsAt}}" required></label>{{with index $e "starts_at"}}<p class="error" id="err-starts_at" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Ends <input type="datetime-local" name="ends_at" value="{{.Form.EndsAt}}" required></label>{{with index $e "ends_at"}}<p class="error" id="err-ends_at" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Title (English) <input type="text" name="title_en" value="{{.Form.TitleEN}}" maxlength="80" required></label>{{with index $e "title_en"}}<p class="error" id="err-title_en" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Text (English) <textarea name="body_en" rows="4" maxlength="500" required>{{.Form.BodyEN}}</textarea></label>{{with index $e "body_en"}}<p class="error" id="err-body_en" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Title (Spanish) <input type="text" name="title_es" value="{{.Form.TitleES}}" maxlength="80"></label>{{with index $e "title_es"}}<p class="error" id="err-title_es" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Text (Spanish) <textarea name="body_es" rows="4" maxlength="500">{{.Form.BodyES}}</textarea></label>{{with index $e "body_es"}}<p class="error" id="err-body_es" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Title (Catalan) <input type="text" name="title_ca" value="{{.Form.TitleCA}}" maxlength="80"></label>{{with index $e "title_ca"}}<p class="error" id="err-title_ca" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Text (Catalan) <textarea name="body_ca" rows="4" maxlength="500">{{.Form.BodyCA}}</textarea></label>{{with index $e "body_ca"}}<p class="error" id="err-body_ca" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Link (https, optional) <input type="text" name="link" value="{{.Form.Link}}" maxlength="2048"></label>{{with index $e "link"}}<p class="error" id="err-link" role="alert">{{.}}</p>{{end}}</div>
+<fieldset class="field"><legend>Platforms (none checked = all)</legend>{{$p := .Form.Platforms}}{{range .Platforms}}<label><input type="checkbox" name="platforms" value="{{.}}"{{if index $p .}} checked{{end}}> {{.}}</label> {{end}}{{with index $e "platforms"}}<p class="error" id="err-platforms" role="alert">{{.}}</p>{{end}}</fieldset>
+<div class="field"><label>Lowest build (optional) <input type="text" name="min_build" value="{{.Form.MinBuild}}" inputmode="numeric"></label>{{with index $e "min_build"}}<p class="error" id="err-min_build" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Highest build (optional) <input type="text" name="max_build" value="{{.Form.MaxBuild}}" inputmode="numeric"></label>{{with index $e "max_build"}}<p class="error" id="err-max_build" role="alert">{{.}}</p>{{end}}</div>
+<div class="field"><label>Languages (optional, comma-separated codes such as en, es) <input type="text" name="languages" value="{{.Form.Languages}}"></label>{{with index $e "languages"}}<p class="error" id="err-languages" role="alert">{{.}}</p>{{end}}</div>
+<button type="submit">Save</button> <a href="/">Cancel</a>
+</form>
+{{template "foot"}}{{end}}
+`
+
+const stylesheet = `body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f8;color:#1b1b1f}
+main{max-width:60rem;margin:0 auto;padding:1.5rem}
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #ddd}
+.critical{color:#b00020}
+.none{color:#666}
+.field{margin:.8rem 0}
+label{display:block}
+input[type=text],input[type=datetime-local],select,textarea{display:block;width:100%;max-width:36rem;box-sizing:border-box;padding:.4rem}
+fieldset label{display:inline-block;margin-right:1rem}
+.error{color:#b00020;margin:.2rem 0}
+a.button,button{background:#3b3bd6;color:#fff;border:0;padding:.5rem 1rem;border-radius:.3rem;text-decoration:none;font-size:1rem}
+`
