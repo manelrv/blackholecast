@@ -56,11 +56,11 @@ CREATE TABLE IF NOT EXISTS admin.announcements (
     title_ca   text CHECK (admin.is_text(title_ca, 80)),
     body_ca    text CHECK (admin.is_text(body_ca, 500)),
     -- The same expression as announcementLink in store/announcements.go: scheme
-    -- https (any case), a host, an optional port of 1 to 5 digits, no
+    -- https (any case), a host (a name, or an IPv6 literal in brackets), an optional port of 1 to 5 digits, no
     -- credentials, then only printable ASCII URL characters with every % a
     -- two-digit escape (anything else must be percent-encoded).
     link       text CHECK (octet_length(link) <= 2048
-                           AND link ~ '^[Hh][Tt][Tt][Pp][Ss]://([A-Za-z0-9._~!$&''()*+,;=-]|%[0-9A-Fa-f]{2})+(:[0-9]{1,5})?([/?#]([]A-Za-z0-9._~:/?#[@!$&''()*+,;=-]|%[0-9A-Fa-f]{2})*)?$'),
+                           AND link ~ '^[Hh][Tt][Tt][Pp][Ss]://(([A-Za-z0-9._~!$&''()*+,;=-]|%[0-9A-Fa-f]{2})+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?([/?#]([]A-Za-z0-9._~:/?#[@!$&''()*+,;=-]|%[0-9A-Fa-f]{2})*)?$'),
     platforms  text[] NOT NULL DEFAULT '{}' CHECK (platforms <@ ARRAY['ios', 'android', 'macos', 'windows', 'linux'] AND admin.is_set(platforms)),
     min_build  integer CHECK (min_build >= 1),
     max_build  integer CHECK (max_build >= 1),

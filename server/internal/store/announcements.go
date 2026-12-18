@@ -85,11 +85,11 @@ var (
 	announcementLang = regexp.MustCompile(`^[a-z]{2,3}$`)
 	// announcementLink is the rule of the link CHECK in migration 0022, the
 	// same expression on both sides and no locale in either: scheme https (any
-	// case), a host, an optional port of 1 to 5 digits, no credentials, then
+	// case), a host (a name, or an IPv6 literal in brackets), an optional port of 1 to 5 digits, no credentials, then
 	// only printable ASCII URL characters (RFC 3986 unreserved and reserved)
 	// with every % starting a two-digit escape. Anything else, an accented
 	// letter or an em space for instance, must be percent-encoded.
-	announcementLink = regexp.MustCompile(`^[Hh][Tt][Tt][Pp][Ss]://([A-Za-z0-9._~!$&'()*+,;=-]|%[0-9A-Fa-f]{2})+(:[0-9]{1,5})?([/?#]([]A-Za-z0-9._~:/?#[@!$&'()*+,;=-]|%[0-9A-Fa-f]{2})*)?$`)
+	announcementLink = regexp.MustCompile(`^[Hh][Tt][Tt][Pp][Ss]://(([A-Za-z0-9._~!$&'()*+,;=-]|%[0-9A-Fa-f]{2})+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?([/?#]([]A-Za-z0-9._~:/?#[@!$&'()*+,;=-]|%[0-9A-Fa-f]{2})*)?$`)
 	// announcementBlank is text made only of white space, from the list of
 	// Go's unicode.IsSpace written out (the migration's is_text has the same
 	// code points, so neither side depends on a locale or a Unicode table).
@@ -163,6 +163,13 @@ func (a Announcement) Validate() error {
 }
 
 func validText(field string, t Text) error {
+	// Postgres refuses NUL in text before any CHECK runs.
+	if strings.ContainsRune(t.Title, 0) {
+		return invalid(field+".title", "must not contain a NUL character")
+	}
+	if strings.ContainsRune(t.Body, 0) {
+		return invalid(field+".body", "must not contain a NUL character")
+	}
 	if announcementBlank.MatchString(t.Title) || utf8.RuneCountInString(t.Title) > MaxAnnouncementTitle {
 		return invalid(field+".title", "must be 1 to 80 characters")
 	}

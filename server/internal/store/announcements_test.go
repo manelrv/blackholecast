@@ -17,7 +17,7 @@ func validAnnouncement() Announcement {
 
 func TestValidateAcceptsAValidAnnouncement(t *testing.T) {
 	a := validAnnouncement()
-	a.Link = ptr("HTTPS://status.example.com:8443/status")
+	a.Link = ptr("HTTPS://[2606:4700:4700::1111]:443/dns-query")
 	a.Platforms = []string{"ios", "macos"}
 	a.MinBuild, a.MaxBuild = ptr(18), ptr(18)
 	a.Languages = []string{"en", "ca"}
@@ -63,6 +63,11 @@ func TestValidateRejectsWithTheFieldName(t *testing.T) {
 		{"link with an em space", "link", func(a *Announcement) { a.Link = ptr("https://example.com/avant\u2003despr\u00e9s") }},
 		{"link with a malformed port", "link", func(a *Announcement) { a.Link = ptr("https://example.com:bad/status") }},
 		{"no-break-space-only title", "texts.en.title", func(a *Announcement) { a.Texts.EN.Title = "\u00a0" }},
+		{"NUL in the English title", "texts.en.title", func(a *Announcement) { a.Texts.EN.Title = "visible\u0000title" }},
+		{"NUL in the English body", "texts.en.body", func(a *Announcement) { a.Texts.EN.Body = "visible\u0000body" }},
+		{"NUL in the Catalan title", "texts.ca.title", func(a *Announcement) { a.Texts.CA = &Text{Title: "a\u0000b", Body: "ok"} }},
+		{"NUL in the Spanish body", "texts.es.body", func(a *Announcement) { a.Texts.ES = &Text{Title: "ok", Body: "a\u0000b"} }},
+		{"NUL in the link", "link", func(a *Announcement) { a.Link = ptr("https://example.com/a\u0000b") }},
 		{"empty link", "link", func(a *Announcement) { a.Link = ptr("") }},
 		{"unknown platform", "platforms", func(a *Announcement) { a.Platforms = []string{"ios", "web"} }},
 		{"repeated platform", "platforms", func(a *Announcement) { a.Platforms = []string{"ios", "ios"} }},
