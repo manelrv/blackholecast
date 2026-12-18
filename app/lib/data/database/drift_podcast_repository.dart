@@ -81,9 +81,16 @@ class DriftPodcastRepository implements PodcastRepository {
   /// store transaction (subscribe, refresh) deletes the feed's rows, inserts
   /// new ones and bumps `revision` in the same transaction; the download
   /// manager inserts one row, which changes the count and takes a rowid above
-  /// every existing one. Nothing updates an episode row in place. `revision`
-  /// is there because a rewrite of a feed can reuse the same row ids once its
-  /// rows were the highest.
+  /// every existing one. Nothing updates an episode row in place. The body
+  /// hash is there because a rewrite of a feed can reuse the same row ids once
+  /// its rows were the highest, and every rewrite stores the hash of the body
+  /// it read; `revision` stands in for a row without one. Unlike `revision`,
+  /// the hash stays put when a refresh finds the feed unchanged or fails. A
+  /// rewrite of the same body is "Load more" (a new cap) or a subscribe,
+  /// which stamps `updated_at` (and may decode the same bytes differently),
+  /// so both complete the signature. A feed with no episode rows has nothing
+  /// to rewrite: without a hash it skips the revision too, so a feed that came
+  /// by sync and keeps failing does not wake every listener.
   Future<Map<String, String>> _signatures(List<PodcastRow> rows) async {
     if (rows.isEmpty) return const {};
     final marks = List.filled(rows.length, '?').join(',');
@@ -100,7 +107,13 @@ class DriftPodcastRepository implements PodcastRepository {
     };
     return {
       for (final r in rows)
-        r.feedUrl: '${r.revision}:${stats[r.feedUrl] ?? '0:0'}',
+        r.feedUrl: [
+          r.bodyHash ??
+              (stats.containsKey(r.feedUrl) ? 'r${r.revision}' : 'none'),
+          r.episodeCap,
+          r.updatedAt.microsecondsSinceEpoch,
+          stats[r.feedUrl] ?? '0:0',
+        ].join(':'),
     };
   }
 
@@ -1098,6 +1111,8 @@ class _SubscriptionsWatch {
   final _cache = <String, _FeedEpisodes>{};
 
   StreamSubscription<Set<TableUpdate>>? _updates;
+
+  /// The rows of the last emission as [_shown] them.
   List<PodcastRow>? _lastRows;
   Map<String, String>? _lastSignatures;
   bool _closed = false;
@@ -1149,6 +1164,18 @@ class _SubscriptionsWatch {
     }
   }
 
+  /// [row] without the refresh state a refresh writes even when the feed did
+  /// not change (validators, time and error of the last refresh, revision):
+  /// no [Podcast] carries it, so a change to it alone must not rebuild every
+  /// listener. The refresh error has its own streams.
+  static PodcastRow _shown(PodcastRow row) => row.copyWith(
+    etag: const Value(null),
+    lastModified: const Value(null),
+    lastRefreshedAt: const Value(null),
+    refreshError: const Value(null),
+    revision: 0,
+  );
+
   Future<void> _emitCurrent() async {
     if (_closed) return;
     try {
@@ -1162,11 +1189,12 @@ class _SubscriptionsWatch {
       if (_closed) return;
       final signatures = await _repository._signatures(rows);
       if (_closed) return;
+      final shown = [for (final r in rows) _shown(r)];
       final lastRows = _lastRows;
       final lastSignatures = _lastSignatures;
       if (lastRows != null &&
           lastSignatures != null &&
-          listEquals(lastRows, rows) &&
+          listEquals(lastRows, shown) &&
           mapEquals(lastSignatures, signatures)) {
         return;
       }
@@ -1176,7 +1204,7 @@ class _SubscriptionsWatch {
         _cache,
       );
       if (_closed) return;
-      _lastRows = rows;
+      _lastRows = shown;
       _lastSignatures = signatures;
       _controller.addSync(podcasts);
     } catch (error, stack) {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:blackholecast/data/database/app_database.dart';
@@ -71,6 +72,9 @@ List<String> _fingerprint(List<Podcast> list) => [
 void main() {
   late Map<String, String> feeds;
 
+  /// Feeds whose server answers 304 to a conditional request.
+  final notModified = <String>{};
+
   /// Fetches of a host wait for its gate, when there is one.
   final gates = <String, Completer<void>>{};
   late AppDatabase db;
@@ -81,6 +85,7 @@ void main() {
     now = DateTime.utc(2026, 3, 1, 12);
     feeds = {};
     gates.clear();
+    notModified.clear();
   });
   tearDown(() => db.close());
 
@@ -90,13 +95,21 @@ void main() {
     final client = MockClient((request) async {
       await Future<void>.delayed(fetchDelay);
       await gates[request.url.host]?.future;
-      final body = feeds[normalizeFeedUrl(request.url).toString()];
+      final key = normalizeFeedUrl(request.url).toString();
+      if (notModified.contains(key) &&
+          request.headers['If-None-Match'] != null) {
+        return http.Response('', 304);
+      }
+      final body = feeds[key];
       return body == null
           ? http.Response('', 404)
           : http.Response(
               body,
               200,
-              headers: {'content-type': 'application/rss+xml; charset=utf-8'},
+              headers: {
+                'content-type': 'application/rss+xml; charset=utf-8',
+                'etag': '"v1"',
+              },
             );
     });
     return DriftPodcastRepository(
@@ -240,6 +253,136 @@ void main() {
     expect(emissions.last.single.episodes.map((e) => e.guid), ['x1', 'x2']);
     expect(_fingerprint(emissions.last), _fingerprint(await fullLoad()));
   });
+
+  group('a refresh that changes nothing a podcast shows emits nothing', () {
+    Future<int> revisionOf(String name) async =>
+        (await (db.select(db.podcasts)
+                  ..where((p) => p.feedUrl.equals(uri(name).toString())))
+                .getSingle())
+            .revision;
+
+    /// Subscribes a and b, listens, runs [refresh] on a and returns the
+    /// emissions after the listen, checking the refresh did write a's row.
+    Future<List<List<Podcast>>> emissionsAround(
+      Future<void> Function(DriftPodcastRepository repository) refresh,
+    ) async {
+      final repository = repo();
+      feeds['https://a.example.com/feed'] = _feedXml('Alpha', ['a1', 'a2']);
+      feeds['https://b.example.com/feed'] = _feedXml('Bravo', ['b1']);
+      await repository.subscribe(uri('a'));
+      await repository.subscribe(uri('b'));
+      final emissions = <List<Podcast>>[];
+      final sub = repository.watchSubscriptions().listen(emissions.add);
+      addTearDown(sub.cancel);
+      await settle();
+      expect(emissions, hasLength(1));
+      final revision = await revisionOf('a');
+
+      await refresh(repository);
+      await settle();
+
+      expect(await revisionOf('a'), greaterThan(revision));
+      expect(_fingerprint(emissions.last), _fingerprint(await fullLoad()));
+      return emissions;
+    }
+
+    test('a 304', () async {
+      notModified.add('https://a.example.com/feed');
+      final emissions = await emissionsAround((r) => r.refresh(uri('a')));
+      expect(emissions, hasLength(1));
+    });
+
+    test('a 200 with the same body', () async {
+      final emissions = await emissionsAround((r) => r.refresh(uri('a')));
+      expect(emissions, hasLength(1));
+    });
+
+    test('a failed fetch', () async {
+      final emissions = await emissionsAround((r) async {
+        feeds.remove('https://a.example.com/feed');
+        await expectLater(r.refresh(uri('a')), throwsA(anything));
+      });
+      expect(emissions, hasLength(1));
+    });
+
+    test('a later change still emits and keeps the untouched feed\'s '
+        'episodes', () async {
+      final emissions = await emissionsAround((r) => r.refresh(uri('a')));
+      final before = emissions.last;
+      feeds['https://b.example.com/feed'] = _feedXml('Bravo', ['b1', 'b2']);
+      await repo().refresh(uri('b'));
+      await settle();
+      expect(emissions, hasLength(2));
+      expect(identical(emissions.last[0].episodes, before[0].episodes), isTrue);
+      expect(emissions.last[1].episodes.map((e) => e.guid), ['b1', 'b2']);
+    });
+  });
+
+  test('adding a followed feed again shows the episodes as decoded now, '
+      'even from the same bytes', () async {
+    // The hash covers the bytes; the charset decides the text.
+    var charset = 'utf-8';
+    final bytes = _feedXml('Alpha', ['a1']).replaceFirst('Ep a1', 'Café');
+    final repository = DriftPodcastRepository(
+      db,
+      FeedFetcher(
+        client: MockClient(
+          (_) async => http.Response.bytes(
+            latin1.encode(bytes),
+            200,
+            headers: {'content-type': 'application/rss+xml; charset=$charset'},
+          ),
+        ),
+        userAgent: 'test',
+      ),
+      clock: () => now,
+    );
+    await repository.subscribe(uri('a'));
+    final emissions = <List<Podcast>>[];
+    final sub = repository.watchSubscriptions().listen(emissions.add);
+    addTearDown(sub.cancel);
+    await settle();
+    expect(emissions.last.single.episodes.single.title, isNot('Café'));
+
+    charset = 'iso-8859-1';
+    now = now.add(const Duration(minutes: 1));
+    await repository.subscribe(uri('a'));
+    await settle();
+
+    expect(emissions.last.single.episodes.single.title, 'Café');
+    expect(_fingerprint(emissions.last), _fingerprint(await fullLoad()));
+  });
+
+  test(
+    'a failed first fetch of a feed that came by sync emits nothing',
+    () async {
+      await db
+          .into(db.podcasts)
+          .insert(
+            PodcastsCompanion.insert(
+              feedUrl: uri('a').toString(),
+              title: 'Alpha',
+              type: 'episodic',
+              addedAt: now,
+              updatedAt: now,
+              deviceId: 'remote',
+            ),
+          );
+      final repository = repo(); // No body for a: the server answers 404.
+      final emissions = <List<Podcast>>[];
+      final sub = repository.watchSubscriptions().listen(emissions.add);
+      addTearDown(sub.cancel);
+      await settle();
+      expect(emissions, hasLength(1));
+
+      final summary = await repository.refreshAll();
+      await settle();
+
+      expect(summary.failed, 1);
+      expect(await repository.watchRefreshProblem(uri('a')).first, isNotNull);
+      expect(emissions, hasLength(1));
+    },
+  );
 
   /// Like the OPML import: [count] feeds, 4 at a time, each fetch takes a
   /// while.
