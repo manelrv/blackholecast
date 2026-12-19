@@ -86,8 +86,15 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
   @override
   bool get isImporting => _imports > 0;
 
+  /// Ids whose [deleteIf] is past its first look: no pin is granted for them.
+  final _deleting = <String>{};
+
   @override
-  void pin(String id) => _pins[id] = (_pins[id] ?? 0) + 1;
+  bool pin(String id) {
+    if (_deleting.contains(id)) return false;
+    _pins[id] = (_pins[id] ?? 0) + 1;
+    return true;
+  }
 
   @override
   void unpin(String id) {
@@ -303,6 +310,9 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
         // The last look, after the work and right before the commit: a player
         // that started this file meanwhile cancels it (the transaction rolls
         // back). The database cannot have changed: the transaction holds it.
+        // From here until phase two ends no pin is granted: a pin that came
+        // earlier is seen by the check below and cancels the step.
+        _deleting.add(id);
         final stillOk = stillAllowed?.call() ?? true;
         if (isImporting || isPinned(id) || !stillOk) {
           await _restore(moved, dir, trash);
@@ -322,6 +332,8 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       // the files.
       await _restore(moved, dir, trash);
       rethrow;
+    } finally {
+      _deleting.remove(id);
     }
   });
 

@@ -976,7 +976,10 @@ class DriftDownloadManager implements DownloadManager {
   });
 
   @override
-  void pin(Uri feedUrl, String guid) => _pins.pin(feedUrl, guid);
+  bool pin(Uri feedUrl, String guid) {
+    _pins.pin(feedUrl, guid);
+    return true;
+  }
 
   @override
   void unpin(Uri feedUrl, String guid) {

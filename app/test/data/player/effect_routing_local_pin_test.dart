@@ -3,6 +3,7 @@ import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/podcast_effects.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_episode_chapters.dart';
@@ -107,5 +108,91 @@ void main() {
     await r.play(podcast, episode);
     await pumpEventQueue();
     expect(other.pinCalls.where((c) => c.$1 == 'pin').length, 1);
+  });
+  test('a request whose podcast is replaced before its effects were read '
+      'still lets its pin go', () async {
+    final settings = FakePodcastPlaybackSettingsRepository();
+    final source = InMemoryPlaybackEffects();
+    final effects = PodcastEffects(global: source, settings: settings);
+    addTearDown(effects.dispose);
+    final core = JustAudioEpisodePlayer(
+      engine: standard,
+      states: FakeEpisodeStateRepository(),
+      localFiles: files,
+      podcastSettings: settings,
+      chapters: FakeEpisodeChapters(),
+    );
+    final r = EffectRoutingEpisodePlayer(
+      core: core,
+      effects: FakePlaybackEngine('effects')..appliesEffects = true,
+      effectsSource: effects,
+      follower: effects,
+      localFiles: files,
+      isIos: () => true,
+    );
+    addTearDown(r.dispose);
+    final other = Podcast(
+      feedUrl: Uri.parse('https://a.test/feed'),
+      title: 'A',
+    );
+    final episode = Episode(
+      guid: 'one',
+      title: 'one',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.test/one.mp3')),
+    );
+    // Both requests start in the same turn: the second replaces the follow of
+    // the first before it gets its first value.
+    final first = r.play(local.podcast, local.episode);
+    final second = r.play(other, episode);
+    await Future.wait([first, second]).timeout(const Duration(seconds: 5));
+    await pumpEventQueue();
+    await r.unload();
+    expect(held(), 0);
+  });
+  group('a pin that is refused (the file is being deleted)', () {
+    test('the router goes on, fails like a missing file and never releases '
+        'what it does not hold', () async {
+      files.refusePin.add('f1');
+      await router.play(local.podcast, local.episode);
+      await pumpEventQueue();
+      expect(
+        files.pinCalls.where((c) => c.$1 == 'unpin'),
+        isEmpty,
+        reason: 'no pin was granted, so none is released',
+      );
+      await router.unload();
+      expect(files.pinCalls.where((c) => c.$1 == 'unpin'), isEmpty);
+    });
+
+    test('the core player does not release a pin it was refused, and still '
+        'releases the one it holds', () async {
+      final core = JustAudioEpisodePlayer(
+        engine: standard,
+        states: FakeEpisodeStateRepository(),
+        localFiles: files,
+        podcastSettings: FakePodcastPlaybackSettingsRepository(),
+        chapters: FakeEpisodeChapters(),
+      );
+      addTearDown(core.dispose);
+      final feed = Uri.parse('https://a.test/feed');
+      final granted = Podcast(feedUrl: feed, title: 'A');
+      Episode ep(String guid) => Episode(
+        guid: guid,
+        title: guid,
+        enclosure: Enclosure(url: Uri.parse('https://cdn.test/$guid.mp3')),
+      );
+      files.refusePin.add('f1');
+      await core.play(granted, ep('one'));
+      await core.play(local.podcast, local.episode); // refused
+      expect(files.pinCalls.where((c) => c.$1 == 'unpin').map((c) => c.$3), [
+        'one',
+      ]);
+      await core.play(granted, ep('one')); // granted again, replaces nothing
+      await core.unload();
+      expect(files.pinCalls.where((c) => c.$1 == 'unpin').map((c) => c.$3), [
+        'one',
+        'one',
+      ]);
+    });
   });
 }

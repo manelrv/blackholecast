@@ -125,8 +125,15 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
 
   final _pins = <String, int>{};
 
+  /// Ids [pin] refuses (a delete is in its critical section).
+  final refusePin = <String>{};
+
   @override
-  void pin(String id) => _pins[id] = (_pins[id] ?? 0) + 1;
+  bool pin(String id) {
+    if (refusePin.contains(id)) return false;
+    _pins[id] = (_pins[id] ?? 0) + 1;
+    return true;
+  }
 
   @override
   void unpin(String id) {

@@ -23,11 +23,9 @@ class LocalFilesEpisodeFiles implements LocalEpisodeFiles {
   }
 
   @override
-  void pin(Uri feedUrl, String guid) {
-    isLocalFeedUrl(feedUrl)
-        ? _library.pin(guid)
-        : _downloads.pin(feedUrl, guid);
-  }
+  bool pin(Uri feedUrl, String guid) => isLocalFeedUrl(feedUrl)
+      ? _library.pin(guid)
+      : _downloads.pin(feedUrl, guid);
 
   @override
   void unpin(Uri feedUrl, String guid) {

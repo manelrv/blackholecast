@@ -20,6 +20,20 @@ class _HoldInsert extends QueryInterceptor {
   Completer<void>? reached;
   Completer<void>? release;
 
+  Completer<void>? commitReached;
+  Completer<void>? commitRelease;
+
+  @override
+  Future<void> commitTransaction(TransactionExecutor inner) async {
+    final gate = commitRelease;
+    if (gate != null) {
+      commitRelease = null;
+      commitReached!.complete();
+      await gate.future;
+    }
+    await super.commitTransaction(inner);
+  }
+
   @override
   Future<int> runInsert(
     QueryExecutor executor,
@@ -234,18 +248,16 @@ void main() {
     },
   );
 
-  test('a pin taken after the check, while the step runs, cancels it and '
-      'everything comes back', () async {
+  test('a pin taken while the check runs (before the final look) cancels the '
+      'step and everything comes back', () async {
     await states.markPlayed(localFilesFeedUrl, file.id);
-    final deleted = await library.deleteIf(
-      file.id,
-      (_) async => true,
-      // The player's pin lands after the rows are gone, before the commit.
-      stillAllowed: () {
-        library.pin(file.id);
-        return true;
-      },
-    );
+    final deleted = await library.deleteIf(file.id, (_) async {
+      // The player's pin lands after the first look; it is granted, and the
+      // last look, after the rows are gone, sees it.
+      expect(library.pin(file.id), isTrue);
+      return true;
+    });
+    library.unpin(file.id);
     expect(deleted, isFalse);
     expect(await library.get(file.id), isNotNull);
     expect(File(file.path).existsSync(), isTrue);
@@ -315,5 +327,61 @@ void main() {
       expect(trash().listSync(), isEmpty);
       expect(File(file.path).existsSync(), isTrue);
     });
+  });
+
+  // Adapted from the verifier's probe ("a pin granted before COMMIT keeps the
+  // audio"). A pin cannot win once the commit has started: the rows are gone
+  // and only the commit can bring them back. Parent decision: from the final
+  // check until phase two ends a pin is REFUSED (the play fails as for a file
+  // that is not there); a pin granted before the critical section makes the
+  // step refuse and keeps the bytes. The gate is the verifier's, unchanged.
+  test(
+    'a pin asked while COMMIT is held is refused; the delete completes',
+    () async {
+      hold.commitReached = Completer<void>();
+      final release = hold.commitRelease = Completer<void>();
+      final step = library.deleteIf(file.id, (_) async => true);
+      final held = await Future.any<bool>([
+        hold.commitReached!.future.then((_) => true),
+        step.then((_) => false),
+      ]);
+      expect(held, isTrue, reason: 'reach COMMIT after the final check');
+      expect(library.pin(file.id), isFalse);
+      expect(library.isPinned(file.id), isFalse, reason: 'nothing is held');
+      release.complete();
+      expect(await step, isTrue);
+      expect(await library.get(file.id), isNull);
+      expect(File(file.path).existsSync(), isFalse);
+      // Once it is over a pin is granted again (for an id that is not stored it
+      // holds nothing useful, but it is not refused).
+      expect(library.pin(file.id), isTrue);
+      library.unpin(file.id);
+    },
+  );
+
+  test('a pin granted just before the critical section makes the step '
+      'refuse and keeps the bytes', () async {
+    final original = File(file.path).readAsBytesSync();
+    expect(library.pin(file.id), isTrue);
+    try {
+      expect(await library.deleteIf(file.id, (_) async => true), isFalse);
+      expect(await library.get(file.id), isNotNull);
+      expect(File(file.path).readAsBytesSync(), original);
+    } finally {
+      library.unpin(file.id);
+    }
+  });
+
+  test('a pin refused during the step is refused through the player route '
+      'too: the files object says no and holds nothing', () async {
+    final files = LocalFilesEpisodeFiles(library, FakeLocalEpisodeFiles());
+    hold.commitReached = Completer<void>();
+    final release = hold.commitRelease = Completer<void>();
+    final step = library.deleteIf(file.id, (_) async => true);
+    await hold.commitReached!.future;
+    expect(files.pin(localFilesFeedUrl, file.id), isFalse);
+    release.complete();
+    await step;
+    expect(await files.localPath(localFilesFeedUrl, file.id), isNull);
   });
 }

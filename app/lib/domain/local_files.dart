@@ -234,7 +234,12 @@ abstract interface class LocalFileLibrary {
   /// A player holds the file [id] (call before [LocalEpisodeFiles.localPath]
   /// reads it): while pinned it is never deleted automatically. Counted:
   /// release each [pin] with one [unpin].
-  void pin(String id);
+  ///
+  /// Returns false, and holds nothing, while a [deleteIf] of [id] is in its
+  /// critical section from the final check on (the file is going; the caller
+  /// goes on as for a file that is not there and must not [unpin]). A pin
+  /// granted earlier makes [deleteIf] refuse.
+  bool pin(String id);
   void unpin(String id);
   bool isPinned(String id);
 

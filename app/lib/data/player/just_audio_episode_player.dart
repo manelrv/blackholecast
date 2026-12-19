@@ -1395,8 +1395,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final key = (normalizeFeedUrl(podcast.feedUrl), episode.guid);
     final old = _pinned;
     if (old == key) return;
-    _pinned = key;
-    files.pin(key.$1, key.$2);
+    // A refused pin (a file of My files that is being deleted) holds nothing:
+    // the load goes on, finds no file and fails like any missing one, and
+    // there is nothing to release.
+    _pinned = files.pin(key.$1, key.$2) ? key : null;
     if (old != null) files.unpin(old.$1, old.$2);
   }
 

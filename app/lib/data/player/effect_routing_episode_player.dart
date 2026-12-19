@@ -132,7 +132,8 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
   void Function() _hold(Podcast podcast, Episode episode) {
     final files = _localFiles;
     if (files == null || !isLocalFeedUrl(podcast.feedUrl)) return () {};
-    files.pin(podcast.feedUrl, episode.guid);
+    // Refused: the file is being deleted; nothing is held, nothing to release.
+    if (!files.pin(podcast.feedUrl, episode.guid)) return () {};
     var released = false;
     return () {
       if (released) return;
