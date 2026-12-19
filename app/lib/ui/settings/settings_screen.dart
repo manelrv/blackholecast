@@ -25,10 +25,20 @@ import 'data_import_flow.dart';
 import 'account_screen.dart';
 import 'effects_choices.dart';
 import 'generated_transcripts_section.dart';
+import 'my_files_auto_delete_section.dart';
 import 'report_problem_tile.dart';
 import 'theme_picker.dart';
 import 'transcription_models_section.dart';
 import 'transcription_settings_section.dart';
+
+/// Opens [SettingsScreen] scrolled to the My files automatic deletion rows of
+/// its Storage group.
+Future<void> openSettingsAtMyFilesDeletion(BuildContext context) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const SettingsScreen(showMyFilesDeletion: true),
+      ),
+    );
 
 /// Opens [SettingsScreen] scrolled to its Downloads section (the mobile data
 /// switch).
@@ -45,9 +55,16 @@ Future<void> openSettingsAtDownloads(BuildContext context) =>
 /// of the subscriptions, a link to the account details and About.
 class SettingsScreen extends ConsumerStatefulWidget {
   /// With [showDownloads] the screen opens scrolled to the Downloads section.
-  const SettingsScreen({super.key, this.showDownloads = false});
+  const SettingsScreen({
+    super.key,
+    this.showDownloads = false,
+    this.showMyFilesDeletion = false,
+  });
 
   final bool showDownloads;
+
+  /// Opens scrolled to the My files automatic deletion rows (Storage).
+  final bool showMyFilesDeletion;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -56,13 +73,16 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _downloadsKey = GlobalKey();
   final _storageKey = GlobalKey();
+  final _myFilesKey = GlobalKey();
 
   @override
   void initState() {
     super.initState();
-    if (widget.showDownloads) {
+    if (widget.showDownloads || widget.showMyFilesDeletion) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final target = _downloadsKey.currentContext;
+        final target = widget.showMyFilesDeletion
+            ? _myFilesKey.currentContext
+            : _downloadsKey.currentContext;
         if (target != null && mounted) {
           Scrollable.ensureVisible(target, alignment: 0);
         }
@@ -469,6 +489,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   0) >
                               0)
                         const GeneratedTranscriptsRow(),
+                      MyFilesAutoDeleteSection(labelKey: _myFilesKey),
                       GroupLabel(l10n.settingsStorageImages),
                       ListTile(
                         key: const ValueKey('settings-clear-image-cache'),
