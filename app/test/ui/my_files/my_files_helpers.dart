@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_episode_player.dart';
+import '../../support/fake_episode_state_repository.dart';
 import '../../support/fake_local_files.dart';
 import '../../support/fake_podcast_repository.dart';
 import '../../support/pump_app.dart';
@@ -19,6 +20,9 @@ Future<void> openMyFiles(
   MemoryMyFilesViewStore? viewStore,
   MemoryImportFolderStore? folderStore,
   FakeEpisodePlayer? player,
+  FakeEpisodeStateRepository? states,
+  MemoryAutoDeleteStore? autoDelete,
+  DateTime Function()? clock,
   String locale = 'en',
 }) async {
   await pumpApp(
@@ -29,6 +33,9 @@ Future<void> openMyFiles(
     myFilesViewStore: viewStore,
     importFolderStore: folderStore,
     player: player,
+    episodeStates: states,
+    autoDeleteStore: autoDelete,
+    autoDeleteClock: clock,
     locale: locale,
   );
   await openMyFilesOver(tester);

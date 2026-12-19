@@ -21,12 +21,21 @@ import 'my_file_actions.dart';
 /// bar while in progress or "Played". Tap plays it in the normal player, from
 /// its saved position.
 class MyFileRow extends ConsumerWidget {
-  const MyFileRow({super.key, required this.file, required this.state});
+  const MyFileRow({
+    super.key,
+    required this.file,
+    required this.state,
+    this.keyPrefix = 'my-file',
+  });
 
   final LocalFile file;
 
   /// The saved listening state; null when never touched.
   final EpisodeState? state;
+
+  /// Prefix of the row's key (`<prefix>-<id>`); the "Will be deleted soon"
+  /// section shows the same file again and uses its own.
+  final String keyPrefix;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,7 +63,7 @@ class MyFileRow extends ConsumerWidget {
     ].join(' · ');
     final small = theme.textTheme.bodySmall?.copyWith(color: colors.muted);
     return InkWell(
-      key: ValueKey('my-file-${file.id}'),
+      key: ValueKey('$keyPrefix-${file.id}'),
       customBorder: BhcShapes.of(context).border(BhcShapes.of(context).row),
       onTap: () => ref.read(episodeTapProvider)(file.podcast, file.episode),
       child: ConstrainedBox(
