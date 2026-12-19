@@ -333,7 +333,9 @@ bool _hasAudioSignature(String path, String extension) {
         // Decoders skip an ID3v2 tag in front of the stream (common in the
         // wild); no other accepted container carries one as a prefix (WAV and
         // AIFF keep tags in a chunk, MP4 in `moov`, Ogg and WebM in packets).
-        file.setPositionSync(_id3v2Length(head));
+        final tag = _id3v2Length(head);
+        if (tag < 0) return false;
+        file.setPositionSync(tag);
         return String.fromCharCodes(file.readSync(4)) == 'fLaC';
       case 'ogg' || 'oga' || 'opus':
         return at(0, 'OggS');
@@ -346,7 +348,8 @@ bool _hasAudioSignature(String path, String extension) {
             head[2] == 0xdf &&
             head[3] == 0xa3;
       case 'mp3':
-        return _hasMpegFrame(file, _id3v2Length(head) > 0, head);
+        final tag = _id3v2Length(head);
+        return tag >= 0 && _hasMpegFrame(file, tag);
     }
     return false;
   } finally {
@@ -356,13 +359,17 @@ bool _hasAudioSignature(String path, String extension) {
 
 /// The length of the ID3v2 tag [head] (the first bytes of a file) starts, its
 /// header, body and footer (when the footer flag is set) included; 0 when the
-/// file does not start with one.
+/// file does not start with one and -1 when it starts with `ID3` but the
+/// header is malformed (too short, a size byte with its high bit set): such a
+/// file is not audio, and must not be read as one that has no tag.
 int _id3v2Length(List<int> head) {
+  if (head.length < 3 || String.fromCharCodes(head.sublist(0, 3)) != 'ID3') {
+    return 0;
+  }
   if (head.length < 10 ||
-      String.fromCharCodes(head.sublist(0, 3)) != 'ID3' ||
       head[3] == 0xff ||
       head.sublist(6, 10).any((b) => b & 0x80 != 0)) {
-    return 0;
+    return -1;
   }
   final body = (head[6] << 21) | (head[7] << 14) | (head[8] << 7) | head[9];
   return 10 + body + (head[5] & 0x10 != 0 ? 10 : 0);
@@ -370,8 +377,8 @@ int _id3v2Length(List<int> head) {
 
 /// An MP3 has an MPEG audio frame header (sync bits, a layer, a bitrate and a
 /// sample rate that exist), at the start or right after its ID3v2 tag.
-bool _hasMpegFrame(RandomAccessFile file, bool tagged, List<int> head) {
-  file.setPositionSync(tagged ? _id3v2Length(head) : 0);
+bool _hasMpegFrame(RandomAccessFile file, int start) {
+  file.setPositionSync(start);
   // A frame may follow some padding or a damaged tail of the tag.
   final window = file.readSync(64 * 1024);
   for (var i = 0; i + 3 < window.length; i++) {

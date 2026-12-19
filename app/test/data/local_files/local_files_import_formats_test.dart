@@ -141,4 +141,111 @@ void main() {
       expect(Directory('${root.path}/audio').existsSync(), isFalse);
     },
   );
+
+  test('imports a real v2.4 footer with a multi-byte syncsafe size', () async {
+    List<int> size(int n) => [
+      n >> 21 & 127,
+      n >> 14 & 127,
+      n >> 7 & 127,
+      n & 127,
+    ];
+    final payload = [...ascii.encode('example.org'), 0, ...List.filled(130, 0)];
+    final body = [
+      ...ascii.encode('PRIV'),
+      ...size(payload.length),
+      0,
+      0,
+      ...payload,
+    ];
+    final fields = [4, 0, 0x10, ...size(body.length)];
+    final bytes = [
+      ...ascii.encode('ID3'),
+      ...fields,
+      ...body,
+      ...ascii.encode('3DI'),
+      ...fields,
+      ...silentFlac(),
+    ];
+    final input = source('footer.flac', bytes);
+    expect(File((await lib.import(input.path)).path).readAsBytesSync(), bytes);
+    expect(input.readAsBytesSync(), bytes);
+  });
+
+  test('rejects invalid ID3 sizes', () async {
+    final original = <int>[
+      for (var i = 0; i < 8; i++) ...[
+        0xff,
+        0xfb,
+        0x90,
+        0,
+        ...List.filled(413, 0),
+      ],
+    ];
+    final cases = <String, List<int>>{
+      'short.flac': [...ascii.encode('ID3'), 4, 0, 0, 0, 0, 0],
+      'truncated.flac': [
+        ...ascii.encode('ID3'),
+        4,
+        0,
+        0,
+        0x7f,
+        0x7f,
+        0x7f,
+        0x7f,
+        ...silentFlac(),
+      ],
+      'short-footer.flac': [
+        ...ascii.encode('ID3'),
+        4,
+        0,
+        0x10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ],
+      'oversized.mp3': [
+        ...ascii.encode('ID3'),
+        4,
+        0,
+        0,
+        0x7f,
+        0x7f,
+        0x7f,
+        0x7f,
+        ...original,
+      ],
+      'invalid-size.mp3': [
+        ...ascii.encode('ID3'),
+        4,
+        0,
+        0,
+        0xff,
+        0x7f,
+        0x7f,
+        0x7f,
+        ...original,
+      ],
+    };
+    for (final name in cases.keys) {
+      final content = cases[name]!;
+      final input = source(name, content);
+      await expectLater(
+        lib.import(input.path),
+        throwsA(
+          isA<LocalFileImportException>().having(
+            (e) => e.toString(),
+            'error',
+            'LocalFileImportException(unsupported: not audio)',
+          ),
+        ),
+        reason: name,
+      );
+      expect(input.readAsBytesSync(), content);
+      expect(await db.select(db.localFiles).get(), isEmpty);
+      expect(Directory('${root.path}/audio').existsSync(), isFalse);
+    }
+  });
 }
