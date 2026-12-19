@@ -577,4 +577,289 @@ void main() {
       expect(key('discover-new-shows'), findsNothing);
     });
   });
+
+  group('category chips live in the Trending shelf (A1-A4)', () {
+    setUp(() {
+      api.categoryList = [history, science];
+      api.trendingBy['es|'] = [discoverPodcastOf('Hoy')];
+      api.trendingBy['es|62'] = [
+        discoverPodcastOf('Antiguo', categories: [history]),
+      ];
+      api.newShowsBy['es'] = [discoverPodcastOf('Nuevecito')];
+    });
+
+    testWidgets('the chips sit under the Trending title, not at the top '
+        'above the shelves', (tester) async {
+      await open(tester, subscriptions: [followed('Café')]);
+
+      final title = find.text(l10n.discoverTrending);
+      final chips = key('discover-category-all');
+      expect(chips, findsOneWidget);
+      expect(
+        tester.getTopLeft(chips).dy,
+        greaterThan(tester.getBottomLeft(title).dy),
+      );
+      // Under the Trending title and above its first row.
+      expect(
+        tester.getBottomLeft(chips).dy,
+        lessThanOrEqualTo(
+          tester
+              .getTopLeft(
+                key('discover-trending-https://feeds.example.com/hoy.xml'),
+              )
+              .dy,
+        ),
+      );
+      // Not at the top: the language row stays there, above Trending.
+      expect(
+        tester.getTopLeft(key('discover-languages')).dy,
+        lessThan(tester.getTopLeft(title).dy),
+      );
+      // Inside the Trending shelf, and New shows is below it (stacked).
+      expect(
+        find.descendant(
+          of: key('discover-trending'),
+          matching: key('discover-category-62'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(chips).dy,
+        lessThan(tester.getTopLeft(key('discover-new-shows')).dy),
+      );
+    });
+
+    testWidgets('a chip reloads Trending only: New shows is not asked again', (
+      tester,
+    ) async {
+      await open(tester, subscriptions: [followed('Café')]);
+      final newShowsAsked = api.newShowsCalls.length;
+
+      await tester.ensureVisible(key('discover-category-62'));
+      await tester.tap(key('discover-category-62'));
+      await tester.pumpAndSettle();
+
+      expect(api.trendingCalls.last, 'es|62');
+      expect(find.text('Antiguo'), findsOneWidget);
+      expect(find.text('Nuevecito'), findsOneWidget);
+      expect(api.newShowsCalls.length, newShowsAsked);
+    });
+
+    testWidgets('the chips stay when Trending of a category is empty, and '
+        'All brings it back', (tester) async {
+      await open(tester, subscriptions: [followed('Café')]);
+
+      await tester.ensureVisible(key('discover-category-77'));
+      await tester.tap(key('discover-category-77'));
+      await tester.pumpAndSettle();
+
+      expect(api.trendingCalls.last, 'es|77');
+      expect(find.text('Hoy'), findsNothing);
+      expect(key('discover-category-all'), findsOneWidget);
+      expect(find.text('${l10n.discoverTrending} · Science'), findsOneWidget);
+
+      await tester.tap(key('discover-category-all'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hoy'), findsOneWidget);
+    });
+
+    testWidgets('an empty answer shows the title, the chips and one muted '
+        'line, not "Updated"', (tester) async {
+      await open(tester, subscriptions: [followed('Café')]);
+
+      await tester.ensureVisible(key('discover-category-77'));
+      await tester.tap(key('discover-category-77'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('${l10n.discoverTrending} · Science'), findsOneWidget);
+      expect(key('discover-category-all'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: key('discover-trending'),
+          matching: find.text(l10n.discoverTrendingEmpty),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: key('discover-trending'),
+          matching: find.textContaining('Updated'),
+        ),
+        findsNothing,
+      );
+      // Not stored as a fresh copy: the next ask goes to the directory again.
+      final asked = api.trendingCalls.where((c) => c == 'es|77').length;
+      await tester.tap(key('discover-category-all'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(key('discover-category-77'));
+      await tester.tap(key('discover-category-77'));
+      await tester.pumpAndSettle();
+      expect(api.trendingCalls.where((c) => c == 'es|77').length, asked + 1);
+    });
+
+    testWidgets('with All and an empty answer the chips are still reachable', (
+      tester,
+    ) async {
+      api.trendingBy['es|'] = [];
+      await open(tester, subscriptions: [followed('Café')]);
+
+      expect(find.text(l10n.discoverTrendingEmpty), findsOneWidget);
+      expect(key('discover-category-62'), findsOneWidget);
+    });
+
+    group('no jumps while a category loads', () {
+      Finder rowOf(String title) => key(
+        'discover-trending-https://feeds.example.com/'
+        '${title.toLowerCase()}.xml',
+      );
+
+      testWidgets('the shelf keeps its height; the previous rows stay '
+          'dimmed and ignore taps; the answer replaces them in place', (
+        tester,
+      ) async {
+        await open(tester, subscriptions: [followed('Café')]);
+        final before = tester.getSize(key('discover-trending')).height;
+        final scrollable = find.byType(Scrollable).first;
+        await tester.ensureVisible(key('discover-category-62'));
+        await tester.pumpAndSettle();
+        final pixels = tester
+            .state<ScrollableState>(scrollable)
+            .position
+            .pixels;
+        final shelfTop = tester.getTopLeft(key('discover-trending')).dy;
+
+        final gate = Completer<void>();
+        api.trendingGate = gate.future;
+        await tester.tap(key('discover-category-62'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // Loading: same height and position, old row dimmed and inert.
+        expect(tester.getSize(key('discover-trending')).height, before);
+        expect(tester.getTopLeft(key('discover-trending')).dy, shelfTop);
+        expect(find.text('Hoy'), findsOneWidget);
+        expect(key('discover-trending-loading'), findsOneWidget);
+        final opacity = tester.widget<Opacity>(
+          find.ancestor(of: rowOf('Hoy'), matching: find.byType(Opacity)).first,
+        );
+        expect(opacity.opacity, lessThan(1));
+        expect(
+          tester
+              .widget<IgnorePointer>(
+                find
+                    .ancestor(
+                      of: rowOf('Hoy'),
+                      matching: find.byType(IgnorePointer),
+                    )
+                    .first,
+              )
+              .ignoring,
+          isTrue,
+        );
+        expect(find.text(l10n.discoverUpdatingSaved), findsNothing);
+
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Hoy'), findsNothing);
+        expect(find.text('Antiguo'), findsOneWidget);
+        expect(key('discover-trending-loading'), findsNothing);
+        expect(tester.getSize(key('discover-trending')).height, before);
+        expect(
+          tester.state<ScrollableState>(scrollable).position.pixels,
+          pixels,
+        );
+      });
+
+      testWidgets('a failure removes the previous selection\'s rows: only '
+          'the error, Retry and the chips remain', (tester) async {
+        await open(tester, subscriptions: [followed('Café')]);
+        final gate = Completer<void>();
+        api.trendingGate = gate.future;
+        api.failure = const SearchException(SearchErrorKind.unavailable, 'x');
+        await tester.ensureVisible(key('discover-category-62'));
+        await tester.tap(key('discover-category-62'));
+        await tester.pump();
+        gate.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Hoy'), findsNothing);
+        expect(key('discover-trending-loading'), findsNothing);
+        expect(key('discover-retry'), findsOneWidget);
+        expect(key('discover-category-all'), findsOneWidget);
+        expect(
+          find.textContaining('${l10n.discoverTrending} · '),
+          findsOneWidget,
+        );
+
+        api.failure = null;
+        await tester.ensureVisible(key('discover-retry'));
+        await tester.tap(key('discover-retry'));
+        await tester.pumpAndSettle();
+        expect(find.text('Antiguo'), findsOneWidget);
+      });
+
+      testWidgets('a failure keeps the selection\'s own cached copy', (
+        tester,
+      ) async {
+        api.trendingBy['es|62'] = [
+          discoverPodcastOf('Antiguo', categories: [history]),
+        ];
+        now = now.subtract(const Duration(hours: 3));
+        await repo().fetchTrending(languages: ['es'], category: 62);
+        now = now.add(const Duration(hours: 3));
+        await open(tester, subscriptions: [followed('Café')]);
+
+        api.failure = const SearchException(SearchErrorKind.unavailable, 'x');
+        await tester.ensureVisible(key('discover-category-62'));
+        await tester.tap(key('discover-category-62'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Antiguo'), findsOneWidget);
+        expect(find.text('Hoy'), findsNothing);
+        expect(key('discover-retry'), findsOneWidget);
+      });
+    });
+
+    testWidgets('an empty entry left fresh by the old build is asked again '
+        'on the first open', (tester) async {
+      cache.values['trending|es|'] =
+          '{"at":"${now.toIso8601String()}","data":[]}';
+      await open(tester, subscriptions: [followed('Café')]);
+
+      expect(api.trendingCalls, contains('es|'));
+      expect(find.text('Hoy'), findsOneWidget);
+    });
+
+    testWidgets('the chips stay when the trending ask of a category fails', (
+      tester,
+    ) async {
+      await open(tester, subscriptions: [followed('Café')]);
+
+      api.failure = const SearchException(SearchErrorKind.unavailable, 'down');
+      await tester.ensureVisible(key('discover-category-62'));
+      await tester.tap(key('discover-category-62'));
+      await tester.pumpAndSettle();
+
+      expect(key('discover-category-all'), findsOneWidget);
+      api.failure = null;
+      await tester.tap(key('discover-category-all'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hoy'), findsOneWidget);
+    });
+
+    testWidgets('changing a chip does not scroll the page', (tester) async {
+      await open(tester, subscriptions: [followed('Café')]);
+      final scrollable = find.byType(Scrollable).first;
+      await tester.ensureVisible(key('discover-category-62'));
+      await tester.pumpAndSettle();
+      final before = tester.state<ScrollableState>(scrollable).position.pixels;
+      final y = tester.getTopLeft(key('discover-category-62')).dy;
+
+      await tester.tap(key('discover-category-62'));
+      await tester.pumpAndSettle();
+
+      expect(tester.state<ScrollableState>(scrollable).position.pixels, before);
+      expect(tester.getTopLeft(key('discover-category-62')).dy, y);
+    });
+  });
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"sort"
@@ -104,7 +105,6 @@ type discoverFeed struct {
 
 	// Unix seconds of the newest episode (trending); 0 when absent.
 	NewestItemPublishTime int64 `json:"newestItemPublishTime"`
-	EpisodeCount          int   `json:"episodeCount"` // batch/byguid
 }
 
 // podcast maps a feed; ok is false for entries that are not podcasts with an
@@ -134,8 +134,6 @@ const (
 	// trendingMaxAge: a trending podcast is kept only if its newest episode is
 	// at most this old.
 	trendingMaxAge = 30 * 24 * time.Hour
-	// trendingMinEpisodes: ... and it has at least this many episodes.
-	trendingMinEpisodes = 10
 	// trendingOverfetch is how many times max entries are asked upstream, as
 	// the quality filter drops many; trendingFetchCap bounds the ask.
 	trendingOverfetch = 4
@@ -155,12 +153,11 @@ const trendingNotCat = "36,37,38,39,40,41,60,61,62,63,64,65,66"
 // entries that are not podcasts with an http(s) feed URL and de-duplicating by
 // feed URL. langs and cat are omitted when empty.
 //
-// Quality filter: of an over-fetched list only the entries with a podcast GUID
-// whose newest episode is at most 30 days old (by the client clock) and that
-// have at least 10 episodes (one POST /podcasts/batch/byguid for all of them)
-// are kept, in upstream order, at most max. A failed batch lookup fails the
-// whole call (an unfiltered list would break the contract; the caller falls
-// back to its stale answer).
+// Quality filter: of an over-fetched list only the entries whose newest
+// episode is at most 30 days old (by the client clock) are kept, in upstream
+// order, at most max. There is no episode-count rule: /podcasts/trending
+// entries carry no podcastGuid (nor episodeCount), so they cannot be looked
+// up in batch. An empty result is logged with the upstream and kept counts.
 func (c *Client) Trending(ctx context.Context, langs []string, cat string, max int) ([]DiscoverPodcast, error) {
 	params := url.Values{}
 	params.Set("max", strconv.Itoa(min(max*trendingOverfetch, trendingFetchCap)))
@@ -181,61 +178,24 @@ func (c *Client) Trending(ctx context.Context, langs []string, cat string, max i
 		return nil, errDecode
 	}
 	cutoff := c.now().Add(-trendingMaxAge).Unix()
-	cands := make([]DiscoverPodcast, 0, len(body.Feeds))
+	out := make([]DiscoverPodcast, 0, max)
 	seen := make(map[string]struct{}, len(body.Feeds))
 	for _, f := range body.Feeds {
+		if len(out) == max {
+			break
+		}
 		p, ok := f.podcast()
-		if !ok || p.PodcastGUID == nil || f.NewestItemPublishTime < cutoff {
+		if !ok || f.NewestItemPublishTime < cutoff {
 			continue
 		}
 		if _, dup := seen[p.FeedURL]; dup {
 			continue
 		}
 		seen[p.FeedURL] = struct{}{}
-		cands = append(cands, p)
+		out = append(out, p)
 	}
-	if len(cands) == 0 {
-		return []DiscoverPodcast{}, nil
-	}
-	counts, err := c.episodeCounts(ctx, cands)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]DiscoverPodcast, 0, max)
-	for _, p := range cands {
-		if len(out) == max {
-			break
-		}
-		if counts[*p.PodcastGUID] >= trendingMinEpisodes {
-			out = append(out, p)
-		}
-	}
-	return out, nil
-}
-
-// episodeCounts calls POST /podcasts/batch/byguid with the GUIDs of ps and
-// returns the episode count of each GUID Podcast Index knows.
-func (c *Client) episodeCounts(ctx context.Context, ps []DiscoverPodcast) (map[string]int, error) {
-	guids := make([]string, 0, len(ps))
-	for _, p := range ps {
-		guids = append(guids, *p.PodcastGUID)
-	}
-	payload, err := json.Marshal(guids)
-	if err != nil {
-		return nil, errDecode
-	}
-	var body struct {
-		Feeds []discoverFeed `json:"feeds"`
-	}
-	if err := c.doJSON(ctx, http.MethodPost, "/podcasts/batch/byguid", url.Values{}, payload, &body); err != nil {
-		return nil, err
-	}
-	if body.Feeds == nil {
-		return nil, errDecode
-	}
-	out := make(map[string]int, len(body.Feeds))
-	for _, f := range body.Feeds {
-		out[f.PodcastGUID] = f.EpisodeCount
+	if len(out) == 0 {
+		slog.Warn("trending empty", "upstream", len(body.Feeds), "kept", 0)
 	}
 	return out, nil
 }

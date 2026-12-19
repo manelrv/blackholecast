@@ -146,6 +146,43 @@ void main() {
       expect(cached.fetchedAt, DateTime.utc(2026, 12, 2, 10));
     });
 
+    test(
+      'an empty answer is returned but not stored as a fresh entry',
+      () async {
+        api.trendingBy['es|'] = [];
+        final fetched = await repository.fetchTrending(languages: ['es']);
+        expect(fetched.value, isEmpty);
+        expect(await repository.cachedTrending(languages: ['es']), isNull);
+      },
+    );
+
+    test(
+      'an empty answer keeps the last non-empty copy and its time',
+      () async {
+        api.trendingBy['es|'] = [discoverPodcastOf('Hoy')];
+        await repository.fetchTrending(languages: ['es']);
+        final firstAt = now;
+        now = now.add(const Duration(hours: 2));
+        api.trendingBy['es|'] = [];
+        final fetched = await repository.fetchTrending(languages: ['es']);
+        expect(fetched.value.single.title, 'Hoy');
+        expect(fetched.fetchedAt, firstAt);
+        expect(repository.trendingNeedsRefresh(fetched), isTrue);
+        final cached = await repository.cachedTrending(languages: ['es']);
+        expect(cached!.value.single.title, 'Hoy');
+        expect(cached.fetchedAt, firstAt);
+      },
+    );
+
+    test(
+      'an empty entry stored fresh by the old build reads as absent',
+      () async {
+        cache.values['trending|es|'] =
+            '{"at":"${now.toIso8601String()}","data":[]}';
+        expect(await repository.cachedTrending(languages: ['es']), isNull);
+      },
+    );
+
     test('an unreadable cached entry reads as nothing', () async {
       cache.values.updateAll((k, v) => 'not json');
       api.trendingBy['es|'] = [discoverPodcastOf('Hoy')];

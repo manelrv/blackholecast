@@ -40,7 +40,10 @@ const (
 	maxGUIDRunes       = 200
 	personMax          = 30
 
-	trendingCacheTTL   = time.Hour
+	trendingCacheTTL = time.Hour
+	// trendingEmptyTTL: an empty trending answer is more likely a glitch than
+	// the truth, so it is asked again soon.
+	trendingEmptyTTL   = 5 * time.Minute
 	categoriesCacheTTL = 24 * time.Hour
 	newShowsCacheTTL   = time.Hour
 	byGUIDCacheTTL     = 24 * time.Hour
@@ -666,7 +669,11 @@ func (h *discoverHandler) serveTrending(w http.ResponseWriter, r *http.Request, 
 		for _, p := range found {
 			out = append(out, toDiscoverPodcast(p))
 		}
-		return out, trendingCacheTTL, err
+		ttl := trendingCacheTTL
+		if len(out) == 0 {
+			ttl = trendingEmptyTTL
+		}
+		return out, ttl, err
 	})
 	respond(h, w, r, v, stale, err, func(v []discoverPodcast) any { return trendingResponse{Podcasts: v} })
 }

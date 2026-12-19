@@ -73,6 +73,8 @@ class DiscoverState {
     this.newShows,
     this.forYou = const [],
     this.refreshing = false,
+    this.inline = false,
+    this.trendingCarried = false,
     this.error,
   });
 
@@ -105,6 +107,14 @@ class DiscoverState {
   /// The directory is being asked.
   final bool refreshing;
 
+  /// The ask in flight was started by choosing a language or category: the
+  /// shelf reports it in place (no status line above it), so nothing moves.
+  final bool inline;
+
+  /// While [inline] is loading, [trending] still holds the rows of the
+  /// previous selection (shown dimmed) because the new one has no copy yet.
+  final bool trendingCarried;
+
   /// Why the last ask failed (the copy, if any, is still in [trending]).
   final SearchErrorKind? error;
 
@@ -121,6 +131,8 @@ class DiscoverState {
     Cached<List<DiscoverPodcast>>? Function()? newShows,
     List<ForYouEntry>? forYou,
     bool? refreshing,
+    bool? inline,
+    bool? trendingCarried,
     SearchErrorKind? Function()? error,
   }) => DiscoverState(
     opened: opened ?? this.opened,
@@ -134,6 +146,8 @@ class DiscoverState {
     newShows: newShows == null ? this.newShows : newShows(),
     forYou: forYou ?? this.forYou,
     refreshing: refreshing ?? this.refreshing,
+    inline: inline ?? this.inline,
+    trendingCarried: trendingCarried ?? this.trendingCarried,
     error: error == null ? this.error : error(),
   );
 }
@@ -212,12 +226,12 @@ class DiscoverController extends Notifier<DiscoverState> {
 
   Future<void> selectLanguage(String? language) async {
     state = state.copyWith(language: () => language);
-    await Future.wait([_reload(), _loadNewShows()]);
+    await Future.wait([_reload(inline: true), _loadNewShows()]);
   }
 
   Future<void> selectCategory(int? category) async {
     state = state.copyWith(category: () => category);
-    await _reload();
+    await _reload(inline: true);
   }
 
   /// Asks the directory again for the chosen selection (Retry).
@@ -236,11 +250,11 @@ class DiscoverController extends Notifier<DiscoverState> {
   }
 
   /// The chips: only Trending depends on them.
-  Future<void> _reload({bool force = false}) {
+  Future<void> _reload({bool force = false, bool inline = false}) {
     final subs = ref.read(subscriptionsProvider).value ?? const <Podcast>[];
     final byFeed =
         ref.read(feedCategoriesProvider).value ?? const <Uri, List<String>>{};
-    return _loadTrending(subs, byFeed, force: force);
+    return _loadTrending(subs, byFeed, force: force, inline: inline);
   }
 
   /// Device language first, then the languages of the subscriptions, the most
@@ -275,6 +289,7 @@ class DiscoverController extends Notifier<DiscoverState> {
     List<Podcast> subs,
     Map<Uri, List<String>> categoriesByFeed, {
     bool force = false,
+    bool inline = false,
   }) async {
     final selection = ++_selection;
     final language = state.language;
@@ -286,9 +301,14 @@ class DiscoverController extends Notifier<DiscoverState> {
     );
     if (selection != _selection) return;
     final stale = cached == null || force || _repo.trendingNeedsRefresh(cached);
+    // A selection change with no copy keeps the previous rows (dimmed) until
+    // the answer arrives, so the shelf keeps its height.
+    final carried = inline && stale && cached == null && state.trending != null;
     state = state.copyWith(
-      trending: () => cached,
+      trending: carried ? null : () => cached,
       refreshing: stale,
+      inline: stale && inline,
+      trendingCarried: carried,
       error: stale ? null : () => null,
     );
     if (!stale) return;
@@ -301,13 +321,21 @@ class DiscoverController extends Notifier<DiscoverState> {
       state = state.copyWith(
         trending: () => fresh,
         refreshing: false,
+        inline: false,
+        trendingCarried: false,
         error: () => null,
       );
     } on SearchException catch (e) {
       if (selection != _selection) return;
       final notConfigured = e.kind == SearchErrorKind.notConfigured;
+      // Carried rows belong to the previous selection: a failure drops them
+      // (only the error and Retry remain); a selection's own copy stays.
+      final dropCarried = state.trendingCarried;
       state = state.copyWith(
+        trending: dropCarried ? () => null : null,
         refreshing: false,
+        inline: false,
+        trendingCarried: false,
         available: !notConfigured,
         error: () => notConfigured ? null : e.kind,
       );
