@@ -231,6 +231,24 @@ abstract interface class LocalFileLibrary {
   /// copy left behind is removed by [removeStrays]).
   Future<void> delete(String id);
 
+  /// Whether an import (from any source) is running: no automatic deletion
+  /// runs meanwhile.
+  bool get isImporting;
+
+  /// Deletes the file [id] only when [allowed] approves the row as it is read
+  /// inside the delete's own transaction: the last check and the delete are
+  /// one step, so nothing that writes between them (Keep, a setting, a new
+  /// file under the same id) can be missed. [allowed] runs in that
+  /// transaction (its reads see the same data; keep it to reads and the
+  /// player's synchronous state). Returns whether it deleted. Refuses while an
+  /// import is running or when the row is gone. If the copy cannot be removed
+  /// the whole step is rolled back (row and everything else stay, the
+  /// exception propagates) so a later pass tries again.
+  Future<bool> deleteIf(
+    String id,
+    Future<bool> Function(LocalFile current) allowed,
+  );
+
   /// Deletes the files of the storage folder that no row claims (an import or a
   /// delete that was interrupted). Never touches a claimed file.
   Future<void> removeStrays();

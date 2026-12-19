@@ -9,7 +9,6 @@ import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/my_files_auto_delete.dart';
 import 'package:blackholecast/domain/my_files_auto_delete_service.dart';
 import 'package:blackholecast/domain/podcast.dart';
-import 'package:blackholecast/state/my_files.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -40,8 +39,6 @@ void main() {
   late FakeEpisodePlayer player;
   late MemoryAutoDeleteStore store;
   late MyFilesAutoDelete service;
-  late List<String> deleteCalls;
-  Object? deleteError;
 
   LocalFile file(String id, {required DateTime addedAt}) => LocalFile(
     id: id,
@@ -69,11 +66,6 @@ void main() {
       states: states,
       store: store,
       player: player,
-      delete: (id) async {
-        deleteCalls.add(id);
-        if (deleteError != null) throw deleteError!;
-        await library.delete(id);
-      },
       clock: () => now,
     );
   }
@@ -83,8 +75,6 @@ void main() {
     library = FakeLocalFileLibrary();
     states = _ChangesItsMind();
     player = FakeEpisodePlayer();
-    deleteCalls = [];
-    deleteError = null;
   });
 
   tearDown(() => service.dispose());
@@ -98,7 +88,7 @@ void main() {
       build();
       await service.run();
       await service.updateWarnings();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
       expect(library.deleted, isEmpty);
       expect(store.markWrites, 0);
     });
@@ -110,7 +100,7 @@ void main() {
       await states.markUnplayed(localFilesFeedUrl, 'done');
       await states.markPlayed(localFilesFeedUrl, 'done');
       await pumpEventQueue();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
     });
   });
 
@@ -133,7 +123,7 @@ void main() {
         ),
       );
       await service.run();
-      expect(deleteCalls, ['done']);
+      expect(library.deleted, ['done']);
       expect(library.deleted, ['done']);
     });
 
@@ -146,7 +136,7 @@ void main() {
       );
       await states.markPlayed(localFilesFeedUrl, 'f');
       await pumpEventQueue();
-      expect(deleteCalls, ['f']);
+      expect(library.deleted, ['f']);
     });
 
     test('an episode that finishes is not looked at', () async {
@@ -159,7 +149,7 @@ void main() {
       );
       await states.markPlayed(Uri.parse('https://example.com/feed'), 'ep');
       await pumpEventQueue();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
     });
 
     test('7 days: not yet at 7 days minus a second, yes at 7 days', () async {
@@ -171,10 +161,10 @@ void main() {
         ),
       );
       await service.run();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
       now = now.add(const Duration(seconds: 1));
       await service.run();
-      expect(deleteCalls, ['f']);
+      expect(library.deleted, ['f']);
     });
 
     test('a pass is idempotent: the second one deletes nothing more', () async {
@@ -188,7 +178,7 @@ void main() {
       await service.run();
       await service.run();
       await Future.wait([service.run(), service.run()]);
-      expect(deleteCalls, ['f']);
+      expect(library.deleted, ['f']);
     });
 
     test('a file marked unplayed while the pass runs is not deleted', () async {
@@ -201,28 +191,49 @@ void main() {
         ),
       );
       await service.run();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
       expect(library.deleted, isEmpty);
     });
 
-    test('a failing delete does not stop the others nor throw', () async {
+    test('a copy that cannot be removed leaves its row and mark, does not '
+        'stop the others, does not throw, and is retried', () async {
       library
         ..add(file('a', addedAt: now.subtract(day * 5)))
         ..add(file('b', addedAt: now.subtract(day * 5)));
       seedPlayed('a', now);
       seedPlayed('b', now);
-      deleteError = StateError('disk');
+      library.failDelete.add('a');
       build(
         settings: const AutoDeleteSettings(
           played: PlayedFilesRule.whenFinished,
         ),
       );
       await service.run();
-      expect(deleteCalls.toSet(), {'a', 'b'});
-      deleteError = null;
+      expect(library.deleted, ['b']);
+      expect(await library.get('a'), isNotNull);
+      library.failDelete.clear();
       await service.run();
-      expect(library.deleted.toSet(), {'a', 'b'});
+      expect(library.deleted, ['b', 'a']);
     });
+
+    test(
+      'no deleting pass while an import runs; the next one deletes',
+      () async {
+        library.add(file('f', addedAt: now.subtract(day * 5)));
+        seedPlayed('f', now);
+        build(
+          settings: const AutoDeleteSettings(
+            played: PlayedFilesRule.whenFinished,
+          ),
+        );
+        library.importing = true;
+        await service.run();
+        expect(library.deleted, isEmpty);
+        library.importing = false;
+        await service.run();
+        expect(library.deleted, ['f']);
+      },
+    );
   });
 
   group('the file in the player', () {
@@ -240,12 +251,12 @@ void main() {
         ),
       );
       await service.run();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
       expect(player.unloadCalls, 0);
 
       await player.unload();
       await pumpEventQueue();
-      expect(deleteCalls, ['f']);
+      expect(library.deleted, ['f']);
     });
 
     test('an episode of a podcast with the same id is not the file', () async {
@@ -274,7 +285,7 @@ void main() {
         ),
       );
       await service.run();
-      expect(deleteCalls, ['f']);
+      expect(library.deleted, ['f']);
     });
   });
 
@@ -286,16 +297,16 @@ void main() {
       library.add(file('old', addedAt: now.subtract(day * 200)));
       build(settings: s30);
       await service.run();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
       expect((await store.readMarks()).warned, {'old': now});
 
       now = now.add(day * 7).subtract(const Duration(milliseconds: 1));
       await service.run();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
 
       now = now.add(const Duration(milliseconds: 1));
       await service.run();
-      expect(deleteCalls, ['old']);
+      expect(library.deleted, ['old']);
       expect((await store.readMarks()).warned, isEmpty);
     });
 
@@ -322,7 +333,7 @@ void main() {
         ),
       );
       await service.updateWarnings();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
       expect((await store.readMarks()).warned.keys, ['old']);
     });
 
@@ -335,7 +346,7 @@ void main() {
       expect((await store.readMarks()).warned, isEmpty);
       now = now.add(day * 60);
       await service.run();
-      expect(deleteCalls, isEmpty);
+      expect(library.deleted, isEmpty);
       expect((await store.readMarks()).warned, isEmpty);
     });
 
@@ -369,7 +380,7 @@ void main() {
           const AutoDeleteSettings(unplayed: UnplayedFilesRule.afterThirtyDays),
         );
         await service.run();
-        expect(deleteCalls, isEmpty);
+        expect(library.deleted, isEmpty);
         expect((await store.readMarks()).warned, {'old': now});
       },
     );
@@ -419,7 +430,6 @@ void main() {
         states: realStates,
         store: SettingsAutoDeleteStore(db),
         player: player,
-        delete: (id) => deleteLocalFile(library: real, player: player, id: id),
         clock: DateTime.now,
       );
       addTearDown(sweeper.dispose);
@@ -440,6 +450,62 @@ void main() {
       expect(File(kept.path).existsSync(), isTrue);
       expect(await real.get(fresh.id), isNotNull);
       expect(File(fresh.path).existsSync(), isTrue);
+    });
+  });
+  group('fail closed', () {
+    test('corrupt marks: a pass deletes nothing and writes nothing', () async {
+      library.add(file('f', addedAt: now.subtract(day * 400)));
+      seedPlayed('f', now.subtract(day * 300));
+      build(
+        settings: const AutoDeleteSettings(
+          played: PlayedFilesRule.whenFinished,
+          unplayed: UnplayedFilesRule.afterThirtyDays,
+        ),
+        marks: const AutoDeleteMarks.corrupt(),
+      );
+      await service.run();
+      await service.updateWarnings();
+      expect(library.deleted, isEmpty);
+      expect(store.markWrites, 0);
+      expect((await store.readMarks()).corrupt, isTrue);
+    });
+
+    test('a stored warning from before the file existed is replaced by a new '
+        'one and does not delete', () async {
+      library.add(file('f', addedAt: now.subtract(day * 100)));
+      build(
+        settings: const AutoDeleteSettings(
+          unplayed: UnplayedFilesRule.afterThirtyDays,
+        ),
+        marks: AutoDeleteMarks(
+          warned: {'f': DateTime.fromMicrosecondsSinceEpoch(0, isUtc: true)},
+        ),
+      );
+      await service.run();
+      expect(library.deleted, isEmpty);
+      expect((await store.readMarks()).warned, {'f': now});
+    });
+
+    test('leaving the list drops the mark in the same pass', () async {
+      library.add(file('f', addedAt: now.subtract(day * 100)));
+      build(
+        settings: const AutoDeleteSettings(
+          unplayed: UnplayedFilesRule.afterThirtyDays,
+        ),
+      );
+      await service.updateWarnings();
+      expect((await store.readMarks()).warned, {'f': now});
+      states.seed(
+        localFilesFeedUrl,
+        'f',
+        const EpisodeState(position: Duration(minutes: 1)),
+      );
+      await service.updateWarnings();
+      expect((await store.readMarks()).warned, isEmpty);
+      states.seed(localFilesFeedUrl, 'f', const EpisodeState());
+      now = now.add(day * 3);
+      await service.updateWarnings();
+      expect((await store.readMarks()).warned, {'f': now});
     });
   });
 }

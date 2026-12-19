@@ -27,22 +27,27 @@ abstract interface class AutoDeleteStore {
 /// Runs the automatic deletion of My files (I42, S9): the rules are
 /// [reviewAutoDelete]; this reads the library, the listening states, the
 /// settings and the marks, records which files entered the warning list, and
-/// deletes what is due through [delete] (the one delete path of My files:
-/// `LocalFileLibrary.delete` with the queue, bookmark and transcript cleanup).
+/// deletes what is due through `LocalFileLibrary.deleteIf` (the one delete path
+/// of My files: the same rows, queue, bookmark and transcript cleanup as the
+/// menu's delete).
 ///
 /// A pass runs when the app starts and resumes ([run], called by the app), when
 /// a file of My files is marked played, and when the player lets go of a file
 /// of My files (it could not be deleted while loaded). Passes are serialized
-/// and idempotent. Before each deletion the file and its state are read again
-/// and the rules are asked once more, so a change since the pass began (marked
-/// unplayed, loaded, kept, setting changed) wins.
+/// and idempotent. The last check and the delete are one step: the library runs
+/// the check inside the delete's transaction, and the check reads the row (a
+/// file with the same id but another added time or size is another file), the
+/// listening state, the settings, the marks and the player's loaded file again,
+/// so a change since the pass began (marked unplayed, loaded, kept, setting
+/// changed, replaced) wins, and a Keep or a setting written meanwhile waits for
+/// the delete to finish. Never deletes while an import runs. The player is
+/// never unloaded: a loaded file is never deleted.
 class MyFilesAutoDelete {
   MyFilesAutoDelete({
     required this._library,
     required this._states,
     required this._store,
     required this._player,
-    required this._delete,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now {
     _loaded = _loadedId();
@@ -61,7 +66,6 @@ class MyFilesAutoDelete {
   final EpisodeStateRepository _states;
   final AutoDeleteStore _store;
   final EpisodePlayer _player;
-  final Future<void> Function(String id) _delete;
   final DateTime Function() _clock;
   late final StreamSubscription<EpisodeRef> _playedSub;
   late final StreamSubscription<PlaybackState> _playerSub;
@@ -103,6 +107,9 @@ class MyFilesAutoDelete {
   Future<void> _pass({required bool deleting}) async {
     final settings = await _store.readSettings();
     final marks = await _store.readMarks();
+    // Marks that cannot be read may hold Keeps: nothing is deleted or written
+    // until a clean row exists.
+    if (marks.corrupt) return;
     if (!settings.isOn && marks.warned.isEmpty && marks.kept.isEmpty) return;
     final files = await _library.watchAll().first;
     final states = await _states.watchPodcast(localFilesFeedUrl).first;
@@ -115,43 +122,63 @@ class MyFilesAutoDelete {
       now: now,
       loadedId: _loadedId(),
     );
+    final addedAt = {for (final f in files) f.id: f.addedAt.toUtc()};
     await _store.updateMarks(
       (m) => AutoDeleteMarks(
         warned: {
-          for (final e in m.warned.entries)
-            if (!review.dropWarned.contains(e.key)) e.key: e.value,
-          for (final id in review.newWarned) id: m.warned[id] ?? now,
+          for (final entry in m.warned.entries)
+            if (!review.dropWarned.contains(entry.key)) entry.key: entry.value,
+          // A new warning replaces a stored mark that proved nothing (from
+          // before the file existed, or from the future).
+          for (final id in review.newWarned)
+            id: _validMark(m.warned[id], addedAt[id], now) ?? now,
         },
         kept: m.kept.difference(review.dropKept),
       ),
     );
     if (!deleting) return;
+    final byId = {for (final f in files) f.id: f};
     for (final id in review.delete) {
       try {
-        await _deleteIfStillDue(id);
+        await _deleteIfStillDue(byId[id]!);
       } on Object {
-        // This file stays; the others are still handled and the next pass
-        // tries it again.
+        // This file, its row and its mark stay; the others are still handled
+        // and the next pass tries it again.
       }
     }
   }
 
-  Future<void> _deleteIfStillDue(String id) async {
-    final file = await _library.get(id);
-    if (file == null) return;
-    final state = await _states.get(localFilesFeedUrl, id);
-    final settings = await _store.readSettings();
-    final marks = await _store.readMarks();
-    final again = reviewAutoDelete(
-      files: [file],
-      states: {id: state},
-      settings: settings,
-      marks: marks,
-      now: _clock(),
-      loadedId: _loadedId(),
-    );
-    if (!again.delete.contains(id)) return;
-    await _delete(id);
+  static DateTime? _validMark(DateTime? mark, DateTime? added, DateTime now) =>
+      mark != null &&
+          added != null &&
+          !mark.isBefore(added) &&
+          !mark.isAfter(now)
+      ? mark
+      : null;
+
+  Future<void> _deleteIfStillDue(LocalFile reviewed) async {
+    final id = reviewed.id;
+    final deleted = await _library.deleteIf(id, (current) async {
+      // Another file under the same id is not the one that was reviewed.
+      if (current.id != id ||
+          current.addedAt != reviewed.addedAt ||
+          current.sizeBytes != reviewed.sizeBytes ||
+          current.path != reviewed.path) {
+        return false;
+      }
+      final state = await _states.get(localFilesFeedUrl, id);
+      final settings = await _store.readSettings();
+      final marks = await _store.readMarks();
+      return reviewAutoDelete(
+        files: [current],
+        states: {id: state},
+        settings: settings,
+        marks: marks,
+        now: _clock(),
+        loadedId: _loadedId(),
+      ).delete.contains(id);
+    });
+    if (!deleted) return;
     await _store.updateMarks(
       (m) => AutoDeleteMarks(
         warned: {...m.warned}..remove(id),

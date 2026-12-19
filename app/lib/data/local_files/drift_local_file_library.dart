@@ -72,6 +72,10 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
 
   /// Names of the files an import is writing: [removeStrays] leaves them.
   final _inFlight = <String>{};
+  var _imports = 0;
+
+  @override
+  bool get isImporting => _imports > 0;
 
   static Future<Directory> _defaultDirectory() => defaultLocalFilesDirectory();
 
@@ -115,6 +119,15 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
 
   @override
   Future<LocalFile> import(String sourcePath, {String? originalName}) async {
+    _imports++;
+    try {
+      return await _import(sourcePath, originalName: originalName);
+    } finally {
+      _imports--;
+    }
+  }
+
+  Future<LocalFile> _import(String sourcePath, {String? originalName}) async {
     final name = _baseName(originalName ?? sourcePath);
     final extension = _extensionOf(name);
     final mime = extension == null ? null : localFileMimeByExtension[extension];
@@ -202,46 +215,93 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       _db.localFiles,
     )..where((f) => f.id.equals(id))).getSingleOrNull();
     if (row == null) return;
-    final key = localFilesFeedUrlText;
     // The row goes with its listening state in one transaction. Nothing here
     // is synced, so no tombstone or outbox entry is written (S4).
-    await _db.transaction(() async {
-      await (_db.delete(_db.localFiles)..where((f) => f.id.equals(id))).go();
-      await (_db.delete(
-        _db.episodeStates,
-      )..where((s) => s.feedUrl.equals(key) & s.guid.equals(id))).go();
-      await (_db.delete(
-        _db.listeningHistory,
-      )..where((h) => h.feedUrl.equals(key) & h.guid.equals(id))).go();
-      await (_db.delete(
-        _db.episodeArchive,
-      )..where((a) => a.feedUrl.equals(key) & a.guid.equals(id))).go();
-      // Its place in the Up Next queue (the rest keeps its order) and its
-      // bookmarks: for real, never a tombstone, they were never synced.
-      final queued = await (_db.delete(
-        _db.queueItems,
-      )..where((q) => q.feedUrl.equals(key) & q.guid.equals(id))).go();
-      if (queued > 0) await _db.renumberQueue();
-      await (_db.delete(
-        _db.bookmarks,
-      )..where((b) => b.feedUrl.equals(key) & b.guid.equals(id))).go();
-      // Its transcript's search rows (the lines trigger keeps the FTS table).
-      for (final table in ['transcript_lines', 'transcript_indexed']) {
-        await _db.customStatement(
-          'DELETE FROM $table WHERE feed_url = ?1 AND guid = ?2',
-          [key, id],
-        );
+    await _db.transaction(() => _deleteRows(id));
+    await _afterDelete(row, await _directory());
+  }
+
+  @override
+  Future<bool> deleteIf(
+    String id,
+    Future<bool> Function(LocalFile current) allowed,
+  ) async {
+    if (isImporting) return false;
+    final dir = await _directory();
+    final row = await _db.transaction<LocalFileRow?>(() async {
+      final current = await (_db.select(
+        _db.localFiles,
+      )..where((f) => f.id.equals(id))).getSingleOrNull();
+      if (current == null || isImporting) return null;
+      if (!await allowed((await _files([current])).single)) return null;
+      await _deleteRows(id);
+      // The copy goes before the commit: when it cannot be removed the row,
+      // the state and the marks all stay. The cover is not the user's audio:
+      // best effort below.
+      final copy = File(
+        '${dir.path}${Platform.pathSeparator}${current.fileName}',
+      );
+      try {
+        await copy.delete();
+      } on FileSystemException {
+        // Already gone is fine; anything else still there is not.
+        final left = await FileSystemEntity.type(copy.path, followLinks: false);
+        if (left != FileSystemEntityType.notFound) rethrow;
       }
+      return current;
     });
-    // Best effort, like the copy: a transcript file left behind is harmless
-    // (nothing lists it) and its name is derived from the deleted id.
+    if (row == null) return false;
+    await _afterDelete(row, dir, copyGone: true);
+    return true;
+  }
+
+  /// The rows of [id]: the file, its state, history, queue entry, bookmarks and
+  /// transcript search rows. Inside a transaction.
+  Future<void> _deleteRows(String id) async {
+    final key = localFilesFeedUrlText;
+    await (_db.delete(_db.localFiles)..where((f) => f.id.equals(id))).go();
+    await (_db.delete(
+      _db.episodeStates,
+    )..where((s) => s.feedUrl.equals(key) & s.guid.equals(id))).go();
+    await (_db.delete(
+      _db.listeningHistory,
+    )..where((h) => h.feedUrl.equals(key) & h.guid.equals(id))).go();
+    await (_db.delete(
+      _db.episodeArchive,
+    )..where((a) => a.feedUrl.equals(key) & a.guid.equals(id))).go();
+    // Its place in the Up Next queue (the rest keeps its order) and its
+    // bookmarks: for real, never a tombstone, they were never synced.
+    final queued = await (_db.delete(
+      _db.queueItems,
+    )..where((q) => q.feedUrl.equals(key) & q.guid.equals(id))).go();
+    if (queued > 0) await _db.renumberQueue();
+    await (_db.delete(
+      _db.bookmarks,
+    )..where((b) => b.feedUrl.equals(key) & b.guid.equals(id))).go();
+    // Its transcript's search rows (the lines trigger keeps the FTS table).
+    for (final table in ['transcript_lines', 'transcript_indexed']) {
+      await _db.customStatement(
+        'DELETE FROM $table WHERE feed_url = ?1 AND guid = ?2',
+        [key, id],
+      );
+    }
+  }
+
+  /// After the commit: the transcript file and the files of the row. Best
+  /// effort, like the copy of a normal delete: a transcript file left behind is
+  /// harmless (nothing lists it) and its name is derived from the deleted id.
+  Future<void> _afterDelete(
+    LocalFileRow row,
+    Directory dir, {
+    bool copyGone = false,
+  }) async {
     try {
-      await _transcripts?.delete(localFilesFeedUrl, id);
+      await _transcripts?.delete(localFilesFeedUrl, row.id);
     } catch (_) {}
     await _unlink([
-      row.fileName,
+      if (!copyGone) row.fileName,
       if (isGeneratedCoverName(row.coverFileName)) row.coverFileName!,
-    ], await _directory());
+    ], dir);
   }
 
   @override

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 
 import 'package:blackholecast/data/local_files/import_folder_store.dart';
 import 'package:blackholecast/data/local_files/my_files_view_store.dart';
@@ -120,6 +121,28 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
     deleted.add(id);
     _files.removeWhere((f) => f.id == id);
     _notify();
+  }
+
+  /// What [isImporting] answers (a real import sets it while it runs).
+  var importing = false;
+
+  @override
+  bool get isImporting => importing;
+
+  /// Files [deleteIf] must fail on, as a copy that cannot be removed.
+  final failDelete = <String>{};
+
+  @override
+  Future<bool> deleteIf(
+    String id,
+    Future<bool> Function(LocalFile current) allowed,
+  ) async {
+    final file = _files.where((f) => f.id == id).firstOrNull;
+    if (file == null || importing) return false;
+    if (!await allowed(file)) return false;
+    if (failDelete.contains(id)) throw const FileSystemException('busy');
+    await delete(id);
+    return true;
   }
 
   @override

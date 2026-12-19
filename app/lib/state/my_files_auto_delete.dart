@@ -4,7 +4,6 @@ import '../data/local_files/auto_delete_store.dart';
 import '../domain/local_files.dart';
 import '../domain/my_files_auto_delete.dart';
 import '../domain/my_files_auto_delete_service.dart';
-import 'my_files.dart';
 import 'providers.dart';
 
 /// Where the automatic-deletion settings and marks of My files are kept: the
@@ -31,7 +30,8 @@ final autoDeleteMarksProvider = StreamProvider<AutoDeleteMarks>(
 /// The automatic deletion of My files. Started by `DownloadAutomation`, which
 /// runs it when the app starts and resumes; it also reacts to a file of My
 /// files being finished or let go by the player. Deletes through
-/// [deleteLocalFile], the same path as the menu.
+/// `LocalFileLibrary.deleteIf`, which never unloads the player: a loaded file
+/// is never deleted.
 final myFilesAutoDeleteProvider = Provider<MyFilesAutoDelete>((ref) {
   final library = ref.watch(localFileLibraryProvider);
   final player = ref.watch(episodePlayerProvider);
@@ -40,7 +40,6 @@ final myFilesAutoDeleteProvider = Provider<MyFilesAutoDelete>((ref) {
     states: ref.watch(episodeStateRepositoryProvider),
     store: ref.watch(autoDeleteStoreProvider),
     player: player,
-    delete: (id) => deleteLocalFile(library: library, player: player, id: id),
     clock: ref.watch(autoDeleteClockProvider),
   );
   ref.onDispose(service.dispose);
@@ -56,19 +55,12 @@ final autoDeleteReviewProvider = Provider<AutoDeleteReview>((ref) {
   final marks = ref.watch(autoDeleteMarksProvider).value;
   final files = ref.watch(localFilesProvider).value;
   final states = ref.watch(episodeStatesProvider(localFilesFeedUrl)).value;
-  const none = AutoDeleteReview(
-    soon: [],
-    delete: [],
-    newWarned: {},
-    dropWarned: {},
-    dropKept: {},
-  );
   if (settings == null ||
       marks == null ||
       files == null ||
       states == null ||
       !settings.isOn) {
-    return none;
+    return AutoDeleteReview.none;
   }
   // The days left change at midnight too.
   ref.watch(localDayProvider);
