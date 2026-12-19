@@ -3,6 +3,10 @@ import 'package:blackholecast/domain/file_drop.dart';
 /// File-drop double: the test calls [hover] and [drop] as the native side
 /// would.
 class FakeFileDropSource implements FileDropSource {
+  /// Delivered to `onEarly` inside [listen], as a drop that waited for Dart
+  /// is on a cold start: before the shell has had its first frame.
+  List<String>? earlyOnListen;
+
   int listenCalls = 0;
 
   /// The paths [release] was called with, in order.
@@ -21,6 +25,8 @@ class FakeFileDropSource implements FileDropSource {
     _onHover = onHover;
     _onDrop = onDrop;
     _onEarly = onEarly;
+    final early = earlyOnListen;
+    if (early != null) onEarly!(early);
   }
 
   @override

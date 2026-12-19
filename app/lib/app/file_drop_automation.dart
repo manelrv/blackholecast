@@ -21,28 +21,19 @@ class FileDropAutomation extends ConsumerStatefulWidget {
 
   final Widget child;
 
-  /// How long the app is given to settle before My files opens for drops
-  /// that were waiting for it (a launch by dropping files on the icon).
-  static const startDelay = Duration(milliseconds: 500);
-
   @override
   ConsumerState<FileDropAutomation> createState() => _FileDropAutomationState();
 }
 
 class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
   bool _opening = false;
-  Timer? _openTimer;
 
   @override
   void initState() {
     super.initState();
     ref
         .read(fileDropSourceProvider)
-        .listen(
-          onHover: _onHover,
-          onDrop: _onDrop,
-          onEarly: (paths) => _onDrop(paths, early: true),
-        );
+        .listen(onHover: _onHover, onDrop: _onDrop, onEarly: _onEarly);
   }
 
   void _onHover(bool over) {
@@ -50,7 +41,18 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
     ref.read(myFilesDropHoverProvider.notifier).set(over);
   }
 
-  void _onDrop(List<String> paths, {bool early = false}) {
+  /// Drops that waited for Dart arrive while the app is starting, maybe
+  /// before the shell has had its first frame (a provider cannot change while
+  /// the tree builds, and a request to open a screen before the shell listens
+  /// is lost). They are handled after the frame that builds the shell: its
+  /// navigators exist then. One call carries all of them, so My files opens
+  /// once.
+  void _onEarly(List<String> paths) {
+    SchedulerBinding.instance.addPostFrameCallback((_) => _onDrop(paths));
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  void _onDrop(List<String> paths) {
     if (!mounted) return;
     _onHover(false);
     if (paths.isEmpty) return;
@@ -63,13 +65,7 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
     );
     if (!_opening && !ref.read(myFilesPresenceProvider).visible) {
       _opening = true;
-      // Drops that waited for the app to start: let it settle first. Others
-      // open at once.
-      if (early) {
-        _openTimer = Timer(FileDropAutomation.startDelay, _openMyFiles);
-      } else {
-        _openMyFiles();
-      }
+      _openMyFiles();
     }
   }
 
@@ -77,7 +73,6 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
   /// screen), so one Back leaves it. A dialog that is open stays: the screen
   /// goes on the Library underneath it.
   void _openMyFiles() {
-    _openTimer = null;
     if (!mounted) return;
     ref
         .read(shellOpenProvider.notifier)
@@ -93,12 +88,6 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
       SchedulerBinding.instance.ensureVisualUpdate();
     });
     SchedulerBinding.instance.ensureVisualUpdate();
-  }
-
-  @override
-  void dispose() {
-    _openTimer?.cancel();
-    super.dispose();
   }
 
   @override

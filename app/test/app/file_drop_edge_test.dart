@@ -144,6 +144,10 @@ void main() {
       overrides: [
         fileDropSourceProvider.overrideWithValue(MethodChannelFileDropSource()),
       ],
+      // Adapted from the verifier's probe, the only change: pumpApp's final
+      // tap on the already-selected Library tab pops that tab's routes (by
+      // design), which a launch never does. Every assertion is as written.
+      selectTab: false,
     );
     await tester.pumpAndSettle();
     expect(library.imported, ['One.mp3', 'Two.mp3']);

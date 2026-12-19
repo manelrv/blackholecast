@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:blackholecast/app/file_drop_automation.dart';
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/opml_files.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -201,13 +200,18 @@ void main() {
     expect(drop.released, ['/a/One.mp3', '/a/notes.txt', '/b/Bad.mp3']);
   });
 
-  testWidgets('drops that waited for the app open My files once, after it '
-      'settled', (tester) async {
-    final (drop, library, _) = await _pump(tester);
-    drop.dropEarly(['/a/One.mp3', '/a/Two.mp3']);
-    await tester.pump();
-    expect(find.byType(MyFilesScreen), findsNothing);
-    await tester.pump(FileDropAutomation.startDelay);
+  testWidgets('a drop that waited for the app opens My files once the shell '
+      'has its first frame, even if it arrived before it', (tester) async {
+    final drop = FakeFileDropSource()
+      ..earlyOnListen = ['/a/One.mp3', '/a/Two.mp3'];
+    final library = FakeLocalFileLibrary();
+    await pumpApp(
+      tester,
+      FakePodcastRepository(),
+      localFiles: library,
+      overrides: [fileDropSourceProvider.overrideWithValue(drop)],
+      selectTab: false,
+    );
     await tester.pumpAndSettle();
     expect(library.imported, ['One.mp3', 'Two.mp3']);
     expect(find.byType(MyFilesScreen), findsOneWidget);
