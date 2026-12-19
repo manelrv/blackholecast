@@ -4448,6 +4448,43 @@
   "@myFilesWayAddBody": {
     "description": "Explains the file picker way in the empty My files screen."
   },
+  "myFilesWayDropTitle": "Drag and drop",
+  "@myFilesWayDropTitle": {
+    "description": "Title of the desktop drag and drop way in the empty My files screen (macOS)."
+  },
+  "myFilesWayDropBody": "Drag audio files from your file manager onto this window, on any screen.",
+  "@myFilesWayDropBody": {
+    "description": "Explains the desktop drag and drop way in the empty My files screen."
+  },
+  "myFilesDropZone": "Drop audio files here to add them. Accepted formats: {formats}.",
+  "@myFilesDropZone": {
+    "description": "The drop zone at the top of My files on desktop; formats is the full list of accepted file types, e.g. 'MP3, M4A, FLAC'.",
+    "placeholders": {
+      "formats": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesDropZoneOver": "Drop to add your files",
+  "@myFilesDropZoneOver": {
+    "description": "The drop zone of My files while files are dragged over the window."
+  },
+  "myFilesColumnTitle": "Title",
+  "@myFilesColumnTitle": {
+    "description": "Heading of the title column of the My files table on desktop."
+  },
+  "myFilesColumnArtistAlbum": "Artist · Album",
+  "@myFilesColumnArtistAlbum": {
+    "description": "Heading of the artist and album column of the My files table on desktop."
+  },
+  "myFilesColumnDuration": "Duration",
+  "@myFilesColumnDuration": {
+    "description": "Heading of the duration column of the My files table on desktop."
+  },
+  "myFilesColumnAdded": "Added",
+  "@myFilesColumnAdded": {
+    "description": "Heading of the column with the date a file was added, in the My files table on desktop."
+  },
   "myFilesImportProgress": "Copying {position} of {total}: {name}",
   "@myFilesImportProgress": {
     "description": "Shown while files are added to My files: which one is being copied.",

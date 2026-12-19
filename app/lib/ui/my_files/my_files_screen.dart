@@ -9,6 +9,7 @@ import '../../domain/my_files_view.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/my_files.dart';
 import '../../state/providers.dart';
+import '../shell/window_size.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/empty_state.dart' show CollectionLoading;
@@ -18,8 +19,10 @@ import '../widgets/screen_header.dart';
 import 'my_file_row.dart';
 import 'my_files_controls.dart';
 import 'my_files_group_header.dart';
+import 'my_files_drop_zone.dart';
 import 'my_files_empty.dart';
 import 'my_files_import_card.dart';
+import 'my_files_table.dart';
 import 'my_files_text.dart';
 
 /// "My files" (I42, D54): the user's own audio files, copied into the app and
@@ -44,6 +47,21 @@ class MyFilesScreen extends ConsumerWidget {
         (!filesAsync.hasValue && !filesAsync.hasError) || !viewAsync.hasValue;
     final importing = ref.watch(myFilesImportProvider.select((s) => s.running));
     final colors = BhcColors.of(context);
+    final fileDrop = ref.watch(platformServicesProvider).fileDrop;
+    // The list is a table at desktop widths (the sidebar's), as in artboard 04.
+    final window = MediaQuery.sizeOf(context);
+    final table = WindowSizeClass.of(
+      window.width,
+      height: window.height,
+    ).fitsSidebar;
+    final header = ScreenHeader(
+      title: l10n.myFilesTitle,
+      titleKey: const ValueKey('my-files-title'),
+      subtitle: files.isEmpty
+          ? null
+          : l10n.myFilesCountSize(files.length, formatBytes(bytes, locale)),
+      subtitleKey: const ValueKey('my-files-summary'),
+    );
     final notifier = ref.read(myFilesViewProvider.notifier);
     // The one place open groups that no longer exist are forgotten, whatever
     // the list holds (also none): a group that comes back later starts
@@ -61,54 +79,23 @@ class MyFilesScreen extends ConsumerWidget {
         );
       }
     }
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            ReadableWidth(
-              child: ScreenHeader(
-                title: l10n.myFilesTitle,
-                titleKey: const ValueKey('my-files-title'),
-                subtitle: files.isEmpty
-                    ? null
-                    : l10n.myFilesCountSize(
-                        files.length,
-                        formatBytes(bytes, locale),
-                      ),
-                subtitleKey: const ValueKey('my-files-summary'),
-              ),
-            ),
-            Expanded(
-              child: loading
-                  ? const CollectionLoading()
-                  : ReadableInset(
-                      builder: (context, inset) => ListView(
-                        padding: inset.copyWith(bottom: BhcSpacing.xl),
-                        children: [
-                          // T9 (S9): the "Will be deleted soon" section goes
-                          // here, above everything else.
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              BhcSpacing.edge,
-                              BhcSpacing.sm,
-                              BhcSpacing.edge,
-                              0,
-                            ),
-                            child: FilledButton.icon(
-                              key: const ValueKey('my-files-add'),
-                              onPressed: importing
-                                  ? null
-                                  : () => unawaited(
-                                      ref
-                                          .read(myFilesImportProvider.notifier)
-                                          .pickAndImport(),
-                                    ),
-                              icon: const Icon(Icons.add),
-                              label: Text(l10n.myFilesAddAudio),
-                            ),
-                          ),
-                          if (files.isNotEmpty)
+    return _OnScreen(
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              table ? header : ReadableWidth(child: header),
+              Expanded(
+                child: loading
+                    ? const CollectionLoading()
+                    : ReadableInset(
+                        builder: (context, readable) => ListView(
+                          padding: (table ? EdgeInsets.zero : readable)
+                              .copyWith(bottom: BhcSpacing.xl),
+                          children: [
+                            // T9 (S9): the "Will be deleted soon" section goes
+                            // here, above everything else.
                             Padding(
                               padding: const EdgeInsets.fromLTRB(
                                 BhcSpacing.edge,
@@ -116,31 +103,67 @@ class MyFilesScreen extends ConsumerWidget {
                                 BhcSpacing.edge,
                                 0,
                               ),
-                              child: Text(
-                                l10n.myFilesFormats(
-                                  localFileCommonFormatsText(),
-                                ),
-                                key: const ValueKey('my-files-formats'),
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: colors.muted),
+                              child: FilledButton.icon(
+                                key: const ValueKey('my-files-add'),
+                                onPressed: importing
+                                    ? null
+                                    : () => unawaited(
+                                        ref
+                                            .read(
+                                              myFilesImportProvider.notifier,
+                                            )
+                                            .pickAndImport(),
+                                      ),
+                                icon: const Icon(Icons.add),
+                                label: Text(l10n.myFilesAddAudio),
                               ),
                             ),
-                          const MyFilesImportCard(),
-                          if (files.isEmpty)
-                            const MyFilesEmpty()
-                          else ...[
-                            MyFilesControls(
-                              view: view,
-                              onSort: notifier.setSort,
-                              onGroup: notifier.setGroup,
-                            ),
-                            ..._list(context, ref, files, states, view),
+                            if (fileDrop) const MyFilesDropZone(),
+                            if (files.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  BhcSpacing.edge,
+                                  BhcSpacing.sm,
+                                  BhcSpacing.edge,
+                                  0,
+                                ),
+                                child: Text(
+                                  l10n.myFilesFormats(
+                                    localFileCommonFormatsText(),
+                                  ),
+                                  key: const ValueKey('my-files-formats'),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: colors.muted),
+                                ),
+                              ),
+                            const MyFilesImportCard(),
+                            if (files.isEmpty)
+                              MyFilesEmpty(fileDrop: fileDrop)
+                            else ...[
+                              MyFilesControls(
+                                view: view,
+                                onSort: notifier.setSort,
+                                onGroup: notifier.setGroup,
+                              ),
+                              if (table)
+                                const MyFilesTableHeader(
+                                  key: ValueKey('my-files-table'),
+                                ),
+                              ..._list(
+                                context,
+                                ref,
+                                files,
+                                states,
+                                view,
+                                table,
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -153,8 +176,11 @@ class MyFilesScreen extends ConsumerWidget {
     List<LocalFile> files,
     Map<String, EpisodeState> states,
     MyFilesView view,
+    bool table,
   ) {
-    Widget row(LocalFile f) => MyFileRow(file: f, state: states[f.id]);
+    Widget row(LocalFile f) => table
+        ? MyFileTableRow(file: f, state: states[f.id])
+        : MyFileRow(file: f, state: states[f.id]);
     if (view.group == LocalFileGroupBy.none) {
       return [for (final f in sortLocalFiles(files, states, view.sort)) row(f)];
     }
@@ -177,4 +203,34 @@ class MyFilesScreen extends ConsumerWidget {
       ],
     ];
   }
+}
+
+/// Counts this screen as on screen while it is, so a drop does not open a
+/// second one ([myFilesPresenceProvider]).
+class _OnScreen extends ConsumerStatefulWidget {
+  const _OnScreen({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_OnScreen> createState() => _OnScreenState();
+}
+
+class _OnScreenState extends ConsumerState<_OnScreen> {
+  late final MyFilesPresence _presence = ref.read(myFilesPresenceProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    _presence.onScreen++;
+  }
+
+  @override
+  void dispose() {
+    _presence.onScreen--;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -14,16 +14,25 @@ class MyFilesWay {
 }
 
 /// The ways in that work on this build, in the order the empty state lists
-/// them. Today only the file picker; the share and open-with way (T5), the
-/// desktop drop (T6) and the watched folder on Android (T7) each add their own
-/// entry here, for the platforms that have them.
-List<MyFilesWay> myFilesWays(AppLocalizations l10n) => [
+/// them: the file picker, and, where the platform takes dropped files
+/// ([fileDrop], T6), dragging them onto the window. The share and open-with
+/// way (T5) and the watched folder on Android (T7) each add their own entry
+/// here, for the platforms that have them.
+List<MyFilesWay> myFilesWays(
+  AppLocalizations l10n, {
+  bool fileDrop = false,
+}) => [
   MyFilesWay(title: l10n.myFilesWayAddTitle, body: l10n.myFilesWayAddBody),
+  if (fileDrop)
+    MyFilesWay(title: l10n.myFilesWayDropTitle, body: l10n.myFilesWayDropBody),
 ];
 
 /// The empty My files: what it is for, the accepted formats and the ways in.
 class MyFilesEmpty extends StatelessWidget {
-  const MyFilesEmpty({super.key});
+  const MyFilesEmpty({super.key, this.fileDrop = false});
+
+  /// Whether the platform takes dropped files (lists that way in).
+  final bool fileDrop;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +65,7 @@ class MyFilesEmpty extends StatelessWidget {
           ),
           const SizedBox(height: BhcSpacing.lg),
           Text(l10n.myFilesWaysIntro, style: theme.textTheme.titleSmall),
-          for (final way in myFilesWays(l10n))
+          for (final way in myFilesWays(l10n, fileDrop: fileDrop))
             Padding(
               padding: const EdgeInsets.only(top: BhcSpacing.md),
               child: Column(

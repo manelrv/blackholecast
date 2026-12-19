@@ -44,14 +44,7 @@ class MyFileRow extends ConsumerWidget {
             1.0,
           )
         : null;
-    final artist = _nonBlank(file.artist);
-    final album = _nonBlank(file.album);
-    // An episode matched from a followed podcast has the podcast as both
-    // (S15): say it once.
-    final tags = [
-      ?artist,
-      if (album != null && !_sameText(artist, album)) album,
-    ].join(' · ');
+    final tags = localFileTags(file);
     final small = theme.textTheme.bodySmall?.copyWith(color: colors.muted);
     return InkWell(
       key: ValueKey('my-file-${file.id}'),
@@ -134,46 +127,7 @@ class MyFileRow extends ConsumerWidget {
                   ],
                 ),
               ),
-              PopupMenuButton<MyFileAction>(
-                tooltip: l10n.myFilesOptions,
-                onSelected: (action) =>
-                    unawaited(runMyFileAction(context, ref, file, action)),
-                itemBuilder: (_) => [
-                  // The file that plays now is not queued (S3).
-                  if (!isLoadedEpisode(
-                    ref.read(playbackStateProvider).value,
-                    file.podcast,
-                    file.episode,
-                  )) ...[
-                    PopupMenuItem(
-                      value: MyFileAction.playNext,
-                      child: Text(l10n.episodeMenuPlayNext),
-                    ),
-                    PopupMenuItem(
-                      value: MyFileAction.addLast,
-                      child: Text(l10n.episodeMenuAddLast),
-                    ),
-                  ],
-                  PopupMenuItem(
-                    value: status == LocalFileStatus.played
-                        ? MyFileAction.markUnplayed
-                        : MyFileAction.markPlayed,
-                    child: Text(
-                      status == LocalFileStatus.played
-                          ? l10n.episodeMenuMarkUnplayed
-                          : l10n.episodeMenuMarkPlayed,
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: MyFileAction.rename,
-                    child: Text(l10n.myFilesRename),
-                  ),
-                  PopupMenuItem(
-                    value: MyFileAction.delete,
-                    child: Text(l10n.myFilesDelete),
-                  ),
-                ],
-              ),
+              MyFileMenuButton(file: file, status: status),
             ],
           ),
         ),
@@ -182,13 +136,77 @@ class MyFileRow extends ConsumerWidget {
   }
 }
 
-String? _nonBlank(String? text) {
+/// The ⋮ menu of a file, in the list and in the table.
+class MyFileMenuButton extends ConsumerWidget {
+  const MyFileMenuButton({super.key, required this.file, required this.status});
+
+  final LocalFile file;
+  final LocalFileStatus status;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return PopupMenuButton<MyFileAction>(
+      tooltip: l10n.myFilesOptions,
+      onSelected: (action) =>
+          unawaited(runMyFileAction(context, ref, file, action)),
+      itemBuilder: (_) => [
+        // The file that plays now is not queued (S3).
+        if (!isLoadedEpisode(
+          ref.read(playbackStateProvider).value,
+          file.podcast,
+          file.episode,
+        )) ...[
+          PopupMenuItem(
+            value: MyFileAction.playNext,
+            child: Text(l10n.episodeMenuPlayNext),
+          ),
+          PopupMenuItem(
+            value: MyFileAction.addLast,
+            child: Text(l10n.episodeMenuAddLast),
+          ),
+        ],
+        PopupMenuItem(
+          value: status == LocalFileStatus.played
+              ? MyFileAction.markUnplayed
+              : MyFileAction.markPlayed,
+          child: Text(
+            status == LocalFileStatus.played
+                ? l10n.episodeMenuMarkUnplayed
+                : l10n.episodeMenuMarkPlayed,
+          ),
+        ),
+        PopupMenuItem(
+          value: MyFileAction.rename,
+          child: Text(l10n.myFilesRename),
+        ),
+        PopupMenuItem(
+          value: MyFileAction.delete,
+          child: Text(l10n.myFilesDelete),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Artist · Album", each when there is one; said once when they are the same
+/// (an episode matched from a followed podcast has the podcast as both, S15).
+String localFileTags(LocalFile file) {
+  final artist = nonBlankText(file.artist);
+  final album = nonBlankText(file.album);
+  return [
+    ?artist,
+    if (album != null && !sameLocalText(artist, album)) album,
+  ].join(' · ');
+}
+
+String? nonBlankText(String? text) {
   final trimmed = text?.trim();
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
 
 /// Equal ignoring case and runs of whitespace.
-bool _sameText(String? a, String? b) =>
+bool sameLocalText(String? a, String? b) =>
     a != null &&
     b != null &&
     a.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase() ==
