@@ -134,22 +134,33 @@ Note for the future privacy policy: podcast hosts may measure downloads on their
 
 What is still pending from this table is listed in the Backlog below.
 
-### Backlog (the single list of pending work, updated 2026-12-07)
+### Backlog (the single list of pending work, updated 2026-12-19)
 
 Everything not built yet lives here, in one list: roadmap items, ideas and follow-ups. The version table above is history; what is still pending from it is repeated here.
 
 **Unblocked by the paid Apple Developer Program (December 2026)**
 
 - **Mac App Store** (D40, `odd/tasks/mac-app-store.md`): macOS app as a universal purchase with the iOS app; build checks on a signed sandboxed build, Mac screenshots and the submission are pending.
-- **CarPlay.** Built on branch `feat/carplay` (D51, `odd/tasks/carplay.md`): four tabs like Android Auto, Now Playing, opening from the car alone, covers from the cover cache; device-checked on an iPhone with Apple's CarPlay Simulator app on 2026-12-15. The CarPlay Audio capability was enabled on the App ID the same day (entitlement granted by Apple on 2026-12-08). Next: voice search with Siri (S3, later), a check in a real car.
+- **CarPlay** (D51, `odd/tasks/carplay.md`): built and merged (#230, #231). Pending: voice search with Siri (S3, later), a check in a real car.
 
 **Roadmap not built yet (D22 and the version table)**
 
-- **What's new and server announcements** (D53 and its amendment): a what's-new sheet once per new build (bundled release notes) and announcements from our server (maintenance, outages, features) as a dismissible Home card or, when critical, a banner across the app, published from a backoffice behind Cloudflare Access; dismissal stored on the device; never blocks the app. Built for build 18; the backoffice goes live with its Cloudflare and Coolify setup.
-- **Live radio** (radio-browser.info), v1.3: decided (D52), built on branch `feat/live-radio-app` (`odd/tasks/live-radio.md`: server proxy and curated list, synced favourites, live player with ICY titles and reconnection, Library/Search/Home, Android Auto and CarPlay, resume of the last station), device-checked on 2026-12-17 on an Android phone, an iPhone, the Desktop Head Unit and the CarPlay Simulator. Pending: release. Follow-ups: curated logos still missing for RNE (rtve.es offers only a 16 px icon, a wide share image or SVG), Gaztea (only a 50 px favicon and a 132x26 wordmark on gaztea.eus) and Radio Galega (crtvg.gal publishes only the corporate G logo and the G24 channel logo, and agalegaaudio.gal answers 403): checked again 2026-12-17, no raster of at least 128 px on the broadcaster's own domains; À Punt, Onda Madrid, CMM, Kiss FM and Europa FM left out of the curated list (tokened streams or no citable official URL); not in the first version: pausing and resuming a live stream, radio history and stats.
+- **Live radio, after v1** (D52 is built and ships to testers in build 17, `odd/tasks/live-radio.md`): pausing and resuming a live stream, radio history and stats. Curated list follow-ups: logos still missing for RNE (rtve.es offers only a 16 px icon, a wide share image or SVG), Gaztea (only a 50 px favicon and a 132x26 wordmark on gaztea.eus) and Radio Galega (crtvg.gal publishes only the corporate G logo and the G24 channel logo, and agalegaaudio.gal answers 403): checked again 2026-12-17, no raster of at least 128 px on the broadcaster's own domains; À Punt, Onda Madrid, CMM, Kiss FM and Europa FM left out (tokened streams or no citable official URL).
 - **Windows/Linux: drop files on the window.** On macOS an `.opml` or a data export `.zip` dropped on the window is imported (`odd/tasks/macos-drop-files.md`); the same for Windows and Linux is pending.
 - **Phase 5, open:** gpodder-compatible sync and more Podcasting 2.0. (Export and import of all your data is done: `odd/tasks/data-export.md`, D39.)
 - **Later:** YouTube channels as feeds, an article/RSS reader, EPUB, Apple Watch and Wear OS companions.
+
+**Next release (build 18)**
+
+- The app side of D53 (what's-new sheet, server announcements) ships with build 18; the server and the backoffice are in production since 2026-12-19. The build bump needs `app/assets/whats_new/18.json` (en, es, ca).
+
+**Open tester reports and requests** (from the tester inbox, checked 2026-12-19; ids refer to it)
+
+- **Bugs to investigate:** app slow with a large library or OPML import (I12; the refresh fixes in #245/#246 may cover it, measure again with build 18); a podcast whose episodes stop before the latest one (I35, not reproduced); audio that sounds sped up at 1x on an iPhone (I10, not reproduced); one unconfirmed crash on an Android phone (I37); an intermittent server test failure in the Postgres suite (I45, run with `-json` next time it happens).
+- **Android Auto:** whether a played episode still shows the in-progress dot, which would be our bug and not the car's limitation (I41); buttons too small is a platform limit (I47).
+- **Install errors outside the app:** Play Store errors on some devices, including Android 17 (I31, I38); check the Play device catalog.
+- **Blocked:** episodes missing from search results until Podcast Index gives us a read-write key (I13).
+- **Feature requests** (each needs the maintainer's decision): play local audio files (I42), choose the download folder on Android (I3), import Apple Podcasts subscriptions (I6), easier access to the listening history (I25), band equalizer (I36), a YouTube channel's own RSS link as a feed (I11, never audio extraction), lighter or system speech engines before Whisper (I5, I7), iVoox Originals in a web view (I8, paused 2026-12-16).
 
 **Product ideas** (not decided; each needs a study or the maintainer's decision before work starts)
 
@@ -167,7 +178,6 @@ Everything not built yet lives here, in one list: roadmap items, ideas and follo
 
 **Technical follow-ups**
 
-- **Windows CI on GitHub-hosted runners** (x64 and ARM64 builds): ready on branch `ci/windows-hosted`. Waiting for the repository to become public, because hosted runners are blocked for the account while it is private.
 - **TLS on a fresh Windows:** Windows installs some root certificates only when a system component first needs them, and Dart's TLS does not trigger that, so a first download from some hosts can fail. Plan: verify the server's chain with Windows itself when Dart rejects it.
 - **Flatpak:** the manifest in `packaging/flatpak/` has never been built.
 - **Untested on real hardware:** Linux on x86-64 and Windows on x64.
