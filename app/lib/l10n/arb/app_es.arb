@@ -1143,5 +1143,23 @@
   "searchFilterRadio": "Radio",
   "importTypeRadio": "Emisoras de radio",
   "whatsNewTitle": "Novedades",
-  "whatsNewDone": "Entendido"
+  "whatsNewDone": "Entendido",
+  "announcementMoreInfo": "Más información",
+  "@announcementMoreInfo": {
+    "description": "Link of an announcement (Home card or banner) that opens its web page outside the app."
+  },
+  "announcementDismiss": "Cerrar",
+  "@announcementDismiss": {
+    "description": "Tooltip and accessibility label of the close button of an announcement card on Home."
+  },
+  "announcementSemantics": "Aviso: {title}",
+  "@announcementSemantics": {
+    "description": "Accessibility label of an announcement card on Home; the title comes from the server.",
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "announcementCriticalSemantics": "Aviso importante: {title}",
+  "@announcementCriticalSemantics": {
+    "description": "Accessibility label of the banner of a critical announcement, shown across the app; the title comes from the server.",
+    "placeholders": {"title": {"type": "String"}}
+  }
 }

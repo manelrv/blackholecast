@@ -13,3 +13,7 @@ func TestFakeSatisfiesContract(t *testing.T) {
 func TestFakeSatisfiesBlobContract(t *testing.T) {
 	RunBlobs(t, func(*testing.T) BlobFixture { return NewFake() })
 }
+
+func TestFakeSatisfiesAnnouncementContract(t *testing.T) {
+	RunAnnouncements(t, func(*testing.T) store.AnnouncementStore { return NewFake() })
+}

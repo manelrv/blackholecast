@@ -7,6 +7,7 @@ import '../../domain/first_run.dart';
 import '../../domain/listening_stats.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../announcements/announcement_widgets.dart';
 import '../bookmarks/bookmarks_screen.dart';
 import '../downloads/downloads_screen.dart';
 import '../history/history_screen.dart';
@@ -25,7 +26,8 @@ import 'home_start.dart';
 import 'home_stations_row.dart';
 import 'new_episodes.dart';
 
-/// The Home tab (S4, UX review option B): Continue listening, the new episodes
+/// The Home tab (S4, UX review option B): announcement cards from our server
+/// (D53), Continue listening, the new episodes
 /// of the last 7 days, Your stations (favourite radio stations, none shown
 /// without favourites), the smart lists and "Your activity" (History,
 /// Downloads, Bookmarks and Statistics, each with a one-line summary). Pull to
@@ -67,6 +69,7 @@ class HomeScreen extends ConsumerWidget {
                 date: clock(),
               ),
               const RefreshProgressLine(),
+              const AnnouncementCards(),
               ContinueListeningRow(clock: clock),
               NewEpisodesBlock(clock: clock),
               const HomeStationsRow(),

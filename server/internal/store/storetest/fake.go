@@ -39,17 +39,18 @@ type refresh struct {
 // Fake is an in-memory store.Store with the same semantics as the Postgres
 // one (checked by Run). FailNext makes the next call fail, for error paths.
 type Fake struct {
-	mu       sync.Mutex
-	seq      int
-	codeSeq  int64
-	codes    []*code
-	users    map[string]store.User
-	sessions map[string]*session
-	refresh  map[string]*refresh
-	sync     map[string]*syncData
-	blobs    map[string]map[blobKey]fakeBlob // user id -> (blob id, sha256)
-	fail     error
-	skip     int
+	mu            sync.Mutex
+	seq           int
+	codeSeq       int64
+	codes         []*code
+	users         map[string]store.User
+	sessions      map[string]*session
+	refresh       map[string]*refresh
+	sync          map[string]*syncData
+	blobs         map[string]map[blobKey]fakeBlob // user id -> (blob id, sha256)
+	announcements map[string]store.Announcement   // by id
+	fail          error
+	skip          int
 }
 
 // NewFake returns an empty store.

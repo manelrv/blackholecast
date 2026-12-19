@@ -4367,5 +4367,23 @@
   "whatsNewTitle": "What's new",
   "@whatsNewTitle": {"description": "Title of the sheet shown once after the app updates to a new build, above the list of changes."},
   "whatsNewDone": "Got it",
-  "@whatsNewDone": {"description": "Button that closes the what's-new sheet."}
+  "@whatsNewDone": {"description": "Button that closes the what's-new sheet."},
+  "announcementMoreInfo": "More info",
+  "@announcementMoreInfo": {
+    "description": "Link of an announcement (Home card or banner) that opens its web page outside the app."
+  },
+  "announcementDismiss": "Close",
+  "@announcementDismiss": {
+    "description": "Tooltip and accessibility label of the close button of an announcement card on Home."
+  },
+  "announcementSemantics": "Announcement: {title}",
+  "@announcementSemantics": {
+    "description": "Accessibility label of an announcement card on Home; the title comes from the server.",
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "announcementCriticalSemantics": "Important announcement: {title}",
+  "@announcementCriticalSemantics": {
+    "description": "Accessibility label of the banner of a critical announcement, shown across the app; the title comes from the server.",
+    "placeholders": {"title": {"type": "String"}}
+  }
 }

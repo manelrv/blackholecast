@@ -52,7 +52,8 @@ func run(addr string) error {
 	defer stop()
 
 	stats := errsummary.New(time.Now)
-	extra := []httpapi.Option{httpapi.WithStats(stats)}
+	inv := &httpapi.AnnouncementsInvalidator{}
+	extra := []httpapi.Option{httpapi.WithStats(stats), httpapi.WithAnnouncementsInvalidator(inv)}
 	if rep := newReporter(os.Getenv, stats, time.Now); rep != nil {
 		reported := make(chan struct{})
 		go func() { defer close(reported); rep.Run(ctx) }()
@@ -63,8 +64,13 @@ func run(addr string) error {
 		return err
 	}
 	defer closeStore()
+	var announcements store.AnnouncementStore
 	if st != nil {
 		extra = append(extra, httpapi.WithStore(st))
+		if as, ok := st.(store.AnnouncementStore); ok {
+			announcements = as
+			extra = append(extra, httpapi.WithAnnouncements(as))
+		}
 		if ts, ok := st.(transcriptStore); ok {
 			extra = append(extra, httpapi.WithTranscripts(ts))
 			purgedBlobs := make(chan struct{})
@@ -86,7 +92,7 @@ func run(addr string) error {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           newHandler(os.Getenv, extra...),
+		Handler:           withBackoffice(os.Getenv, newHandler(os.Getenv, extra...), announcements, inv),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
