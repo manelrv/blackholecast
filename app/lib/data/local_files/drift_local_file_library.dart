@@ -12,24 +12,6 @@ import '../database/app_database.dart';
 /// Name of the folder of the copies inside the app data directory.
 const localFilesDirectoryName = 'my_files';
 
-/// The audio extensions that are imported, with the MIME type each plays as.
-/// Both the name and the content must be audio: the tag parser has to
-/// recognize the content (it does not look at the name).
-const _mimeByExtension = {
-  'mp3': 'audio/mpeg',
-  'm4a': 'audio/mp4',
-  'm4b': 'audio/mp4',
-  'mp4': 'audio/mp4',
-  'flac': 'audio/flac',
-  'ogg': 'audio/ogg',
-  'oga': 'audio/ogg',
-  'opus': 'audio/opus',
-  'wav': 'audio/wav',
-  'aif': 'audio/aiff',
-  'aiff': 'audio/aiff',
-  'webm': 'audio/webm',
-};
-
 /// [LocalFileLibrary] over the `local_files` table, with the copies in
 /// `<app data>/my_files/`, named `<id>.<extension>` and `<id>.cover.<ext>`
 /// (only these bare names are stored: the container path can change between
@@ -113,7 +95,7 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
   Future<LocalFile> import(String sourcePath, {String? originalName}) async {
     final name = _baseName(originalName ?? sourcePath);
     final extension = _extensionOf(name);
-    final mime = extension == null ? null : _mimeByExtension[extension];
+    final mime = extension == null ? null : localFileMimeByExtension[extension];
     if (extension == null || mime == null) {
       throw LocalFileImportException(
         LocalFileImportFailure.unsupported,
@@ -130,7 +112,7 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     // Read before anything is copied: a file that is not audio costs nothing.
     final _Tags tags;
     try {
-      tags = await Isolate.run(() => _readTags(sourcePath));
+      tags = await Isolate.run(() => _readTags(sourcePath, extension));
     } on FileSystemException catch (e) {
       throw LocalFileImportException(
         LocalFileImportFailure.unreadable,
@@ -216,16 +198,26 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
   Future<void> removeStrays() async {
     final dir = await _directory();
     if (!await dir.exists()) return;
+    // The order is what makes this safe against an import that runs at the
+    // same time: list the folder, remember the imports in flight, and only
+    // then read the claims. An import that is not in flight any more at that
+    // point stored its row before the claims were read; one that is in
+    // flight is skipped; one that started later has files this listing
+    // cannot hold.
+    final listed = <File>[
+      await for (final entity in dir.list(followLinks: false))
+        if (entity is File) entity,
+    ];
+    final importing = Set<String>.of(_inFlight);
     final claimed = <String>{
       for (final row in await _db.select(_db.localFiles).get()) ...[
         row.fileName,
         ?row.coverFileName,
       ],
     };
-    await for (final entity in dir.list(followLinks: false)) {
-      if (entity is! File) continue;
+    for (final entity in listed) {
       final name = _baseName(entity.path);
-      if (claimed.contains(name) || _inFlight.contains(name)) continue;
+      if (claimed.contains(name) || importing.contains(name)) continue;
       try {
         await entity.delete();
       } on FileSystemException {
@@ -304,8 +296,78 @@ class _Tags {
   final String? coverMime;
 }
 
-_Tags _readTags(String path) {
+/// Whether the start of [path] has the signature of the audio container
+/// [extension] names. The tag parser only recognises containers (a WebP image
+/// is a RIFF file like a WAV), so it is no proof of audio.
+bool _hasAudioSignature(String path, String extension) {
+  final file = File(path).openSync();
   try {
+    final head = file.readSync(12);
+    bool at(int offset, String text) =>
+        head.length >= offset + text.length &&
+        String.fromCharCodes(head.sublist(offset, offset + text.length)) ==
+            text;
+    switch (extension) {
+      case 'wav':
+        return at(0, 'RIFF') && at(8, 'WAVE');
+      case 'aif' || 'aiff':
+        return at(0, 'FORM') && (at(8, 'AIFF') || at(8, 'AIFC'));
+      case 'flac':
+        return at(0, 'fLaC');
+      case 'ogg' || 'oga' || 'opus':
+        return at(0, 'OggS');
+      case 'm4a' || 'm4b' || 'mp4':
+        return at(4, 'ftyp');
+      case 'webm':
+        return head.length >= 4 &&
+            head[0] == 0x1a &&
+            head[1] == 0x45 &&
+            head[2] == 0xdf &&
+            head[3] == 0xa3;
+      case 'mp3':
+        return _hasMpegFrame(file, at(0, 'ID3'), head);
+    }
+    return false;
+  } finally {
+    file.closeSync();
+  }
+}
+
+/// An MP3 has an MPEG audio frame header (sync bits, a layer, a bitrate and a
+/// sample rate that exist), at the start or right after its ID3v2 tag.
+bool _hasMpegFrame(RandomAccessFile file, bool tagged, List<int> head) {
+  var start = 0;
+  if (tagged) {
+    if (head.length < 10) return false;
+    start =
+        10 +
+        ((head[6] & 0x7f) << 21 |
+            (head[7] & 0x7f) << 14 |
+            (head[8] & 0x7f) << 7 |
+            (head[9] & 0x7f));
+  }
+  file.setPositionSync(start);
+  // A frame may follow some padding or a damaged tail of the tag.
+  final window = file.readSync(64 * 1024);
+  for (var i = 0; i + 3 < window.length; i++) {
+    final b1 = window[i + 1];
+    if (window[i] == 0xff &&
+        (b1 & 0xe0) == 0xe0 &&
+        (b1 >> 3) & 3 != 1 && // version 1 is reserved
+        (b1 >> 1) & 3 != 0 && // layer 0 is reserved
+        window[i + 2] >> 4 != 0xf && // bitrate index
+        (window[i + 2] >> 2) & 3 != 3) {
+      return true;
+    }
+  }
+  return false;
+}
+
+_Tags _readTags(String path, String extension) {
+  try {
+    if (!_hasAudioSignature(path, extension)) {
+      return const _Tags(unsupported: true);
+    }
     final metadata = readMetadata(File(path), getImage: true);
     final pictures = metadata.pictures;
     final cover =

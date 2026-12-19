@@ -23,6 +23,30 @@ bool isLocalFeedUrl(Object? feedUrl) {
   return text is String && text.toLowerCase() == localFilesFeedUrlText;
 }
 
+/// The audio formats My files accepts, by lower-case file extension, with the
+/// MIME type each plays as. The one definition of the accepted formats: the
+/// import checks it (name and content) and the UI lists it.
+const localFileMimeByExtension = {
+  'mp3': 'audio/mpeg',
+  'm4a': 'audio/mp4',
+  'm4b': 'audio/mp4',
+  'mp4': 'audio/mp4',
+  'flac': 'audio/flac',
+  'ogg': 'audio/ogg',
+  'oga': 'audio/ogg',
+  'opus': 'audio/opus',
+  'wav': 'audio/wav',
+  'aif': 'audio/aiff',
+  'aiff': 'audio/aiff',
+  'webm': 'audio/webm',
+};
+
+/// The accepted extensions, without the dot (for a file picker's filter and
+/// for the list of formats shown to the user).
+final localFileExtensions = List<String>.unmodifiable(
+  localFileMimeByExtension.keys,
+);
+
 /// A file of My files, as the data layer reads it.
 class LocalFile {
   const LocalFile({
