@@ -143,9 +143,8 @@ paths:
         Proxies Podcast Index `podcasts/trending`. Entries without an http(s)
         feed URL are dropped, and so are entries whose `medium` is set and is
         not `podcast`. A quality filter then keeps only podcasts whose newest
-        episode is at most 30 days old and that have at least 10 episodes
-        (looked up in one Podcast Index `podcasts/batch/byguid` call; entries
-        without a podcast GUID are dropped), and asks Podcast Index to leave
+        episode is at most 30 days old (Podcast Index's trending entries carry
+        no podcast GUID, so there is no episode-count rule), and asks Podcast Index to leave
         out the Religion & Spirituality and Kids & Family categories and their
         subcategories (`notcat`). The server asks upstream for more entries
         than `max` and trims the filtered list to `max`. Answers are cached in

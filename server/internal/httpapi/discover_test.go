@@ -892,3 +892,45 @@ func TestDiscoverReservesSlotsForTrendingAndCategories(t *testing.T) {
 		t.Errorf("after release: status = %d", rec.Code)
 	}
 }
+
+// An empty trending answer is cached only briefly: a provider glitch must not
+// leave the shelf empty for the whole hour.
+func TestTrendingEmptyAnswerIsCachedBriefly(t *testing.T) {
+	f := &fakeDiscoverer{}
+	clock := &testClock{t: t0}
+	h := newDiscoverHandler(f, clock, httpapi.WithRateLimit(1000, time.Minute))
+	rec := do(h, trendingURL, "")
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"podcasts":[]}` {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+	clock.advance(4 * time.Minute)
+	do(h, trendingURL, "")
+	if f.count("trending") != 1 {
+		t.Fatalf("upstream calls = %d after 4 min, want the empty answer still cached", f.count("trending"))
+	}
+	f.mu.Lock()
+	f.trending = []podcastindex.DiscoverPodcast{{FeedURL: "https://new/feed", Title: "New"}}
+	f.mu.Unlock()
+	clock.advance(2 * time.Minute) // 6 min: far short of the hour
+	do(h, trendingURL, "")
+	eventually(t, "refresh of the empty answer", func() bool {
+		rec := do(h, trendingURL, "")
+		return rec.Header().Get("X-Cache") == "" && strings.Contains(rec.Body.String(), "New")
+	})
+	if f.count("trending") != 2 {
+		t.Errorf("upstream calls = %d, want 2", f.count("trending"))
+	}
+}
+
+// A non-empty answer keeps its hour.
+func TestTrendingNonEmptyAnswerIsCachedAnHour(t *testing.T) {
+	f := &fakeDiscoverer{trending: []podcastindex.DiscoverPodcast{{FeedURL: "https://a/feed", Title: "A"}}}
+	clock := &testClock{t: t0}
+	h := newDiscoverHandler(f, clock, httpapi.WithRateLimit(1000, time.Minute))
+	do(h, trendingURL, "")
+	clock.advance(59 * time.Minute)
+	rec := do(h, trendingURL, "")
+	if f.count("trending") != 1 || rec.Header().Get("X-Cache") != "" {
+		t.Errorf("calls = %d, X-Cache = %q", f.count("trending"), rec.Header().Get("X-Cache"))
+	}
+}

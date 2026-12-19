@@ -1,10 +1,11 @@
 package podcastindex_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -25,53 +26,31 @@ func capture(body string, status int) (http.Handler, *url.URL, *http.Header) {
 	}), &u, &h
 }
 
-// trendingRig answers /podcasts/trending with trending and POST
-// /podcasts/batch/byguid with batch, recording both requests.
+// trendingRig answers /podcasts/trending with trending, recording the query.
 type trendingRig struct {
-	trending, batch string
-	batchStatus     int
-
+	trending      string
 	trendingQuery url.Values
-	batchCalls    int
-	batchMethod   string
-	batchBody     string
-	batchPath     string
-	batchHeader   http.Header
+	otherPaths    []string
 }
 
-func (r *trendingRig) client(t *testing.T) *podcastindex.Client {
+func (r *trendingRig) client(t *testing.T, opts ...podcastindex.Option) *podcastindex.Client {
 	return newClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		switch req.URL.Path {
-		case "/podcasts/trending":
-			r.trendingQuery = req.URL.Query()
-			_, _ = w.Write([]byte(r.trending))
-		case "/podcasts/batch/byguid":
-			r.batchCalls++
-			r.batchMethod, r.batchPath, r.batchHeader = req.Method, req.URL.Path, req.Header.Clone()
-			b, _ := io.ReadAll(req.Body)
-			r.batchBody = string(b)
-			if r.batchStatus != 0 {
-				w.WriteHeader(r.batchStatus)
-			}
-			_, _ = w.Write([]byte(r.batch))
-		default:
+		if req.URL.Path != "/podcasts/trending" {
+			r.otherPaths = append(r.otherPaths, req.URL.Path)
 			http.NotFound(w, req)
+			return
 		}
-	}))
+		r.trendingQuery = req.URL.Query()
+		_, _ = w.Write([]byte(r.trending))
+	}), opts...)
 }
 
-// feedJSON is a trending entry; age is seconds before fixedNow.
+// feedJSON is a trending entry shaped like Podcast Index's documented
+// feed_trending object (no podcastGuid, no episodeCount); age is seconds
+// before fixedNow.
 func feedJSON(n int, age int64) string {
-	return fmt.Sprintf(`{"url":"https://f%d/feed","title":"F%d","podcastGuid":"g%d","newestItemPublishTime":%d}`,
+	return fmt.Sprintf(`{"id":%d,"url":"https://f%d/feed","title":"F%d","newestItemPublishTime":%d}`,
 		n, n, n, fixedNow.Unix()-age)
-}
-
-func batchJSON(counts map[string]int) string {
-	var parts []string
-	for g, n := range counts {
-		parts = append(parts, fmt.Sprintf(`{"podcastGuid":%q,"episodeCount":%d}`, g, n))
-	}
-	return `{"status":"true","feeds":[` + strings.Join(parts, ",") + `]}`
 }
 
 func titles(ps []podcastindex.DiscoverPodcast) string {
@@ -88,11 +67,10 @@ func TestTrendingMapsParamsAndFeeds(t *testing.T) {
 	newest := fixedNow.Unix() - 3600
 	rig := &trendingRig{
 		trending: fmt.Sprintf(`{"status":"true","feeds":[
-	 {"url":"https://a/feed","title":"A","author":"Au","image":"https://i","artwork":"https://art","language":"es","categories":{"62":"History","10":"Arts"},"podcastGuid":"g-1","trendScore":58,"newestItemPublishTime":%[1]d},
-	 {"url":"https://music/feed","title":"M","medium":"music","podcastGuid":"g-2","newestItemPublishTime":%[1]d},
-	 {"url":"ftp://c/feed","title":"C","podcastGuid":"g-3","newestItemPublishTime":%[1]d},
-	 {"url":"https://a/feed","title":"dup","podcastGuid":"g-1","newestItemPublishTime":%[1]d}]}`, newest),
-		batch: batchJSON(map[string]int{"g-1": 40}),
+	 {"url":"https://a/feed","title":"A","author":"Au","image":"https://i","artwork":"https://art","language":"es","categories":{"62":"History","10":"Arts"},"trendScore":58,"newestItemPublishTime":%[1]d},
+	 {"url":"https://music/feed","title":"M","medium":"music","newestItemPublishTime":%[1]d},
+	 {"url":"ftp://c/feed","title":"C","newestItemPublishTime":%[1]d},
+	 {"url":"https://a/feed","title":"dup","newestItemPublishTime":%[1]d}]}`, newest),
 	}
 	c := rig.client(t)
 
@@ -108,10 +86,28 @@ func TestTrendingMapsParamsAndFeeds(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	want := []podcastindex.DiscoverPodcast{
 		{FeedURL: "https://a/feed", Title: "A", Author: s("Au"), Artwork: s("https://art"), Language: s("es"),
-			Categories: []podcastindex.Category{{ID: 10, Name: "Arts"}, {ID: 62, Name: "History"}}, PodcastGUID: s("g-1"), TrendScore: f(58)},
+			Categories: []podcastindex.Category{{ID: 10, Name: "Arts"}, {ID: 62, Name: "History"}}, TrendScore: f(58)},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+// Regression: production answered an empty Trending because every entry of
+// the real feed_trending object (no podcastGuid) was dropped.
+func TestTrendingKeepsFreshEntriesOfTheRealFeedShape(t *testing.T) {
+	rig := &trendingRig{trending: fmt.Sprintf(`{"status":"true","feeds":[
+	 {"id":1,"url":"https://a/feed","title":"A","description":"d","author":"Au","image":"https://i","artwork":"https://art","newestItemPublishTime":%[1]d,"itunesId":5,"trendScore":9,"language":"en","categories":{"1":"Arts"}},
+	 {"id":2,"url":"https://b/feed","title":"B","description":"d","author":"Au","image":"https://i","artwork":"https://art","newestItemPublishTime":%[1]d,"itunesId":6,"trendScore":8,"language":"en","categories":{"2":"Books"}}]}`, fixedNow.Unix()-60)}
+	got, err := rig.client(t).Trending(context.Background(), []string{"en"}, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if titles(got) != "A,B" {
+		t.Errorf("kept %q, want A,B", titles(got))
+	}
+	if len(rig.otherPaths) != 0 {
+		t.Errorf("unexpected upstream calls: %v", rig.otherPaths)
 	}
 }
 
@@ -125,30 +121,18 @@ func TestTrendingSendsNotCatAndOverfetches(t *testing.T) {
 		t.Errorf("notcat = %q", got)
 	}
 	if got := rig.trendingQuery.Get("max"); got != "32" {
-		t.Errorf("upstream max = %q, want 4x max", got)
-	}
-	if rig.batchCalls != 0 {
-		t.Error("batch lookup with no candidates")
-	}
-
-	rig = &trendingRig{trending: `{"status":"true","feeds":[]}`}
-	if _, err := rig.client(t).Trending(context.Background(), nil, "", 50); err != nil {
-		t.Fatal(err)
-	}
-	if got := rig.trendingQuery.Get("max"); got != "200" {
-		t.Errorf("upstream max = %q, want capped at 200", got)
+		t.Errorf("max = %q, want 32", got)
 	}
 }
 
 func TestTrendingKeepsOnlyNewestWithinThirtyDays(t *testing.T) {
 	rig := &trendingRig{
 		trending: `{"status":"true","feeds":[` + strings.Join([]string{
-			feedJSON(1, thirtyDays),   // exactly 30 days: kept
-			feedJSON(2, thirtyDays+1), // one second older: dropped
-			feedJSON(3, 0),            // fresh
-			`{"url":"https://f4/feed","title":"F4","podcastGuid":"g4"}`, // no publish time: dropped
+			feedJSON(1, thirtyDays),                  // exactly 30 days: kept
+			feedJSON(2, thirtyDays+1),                // one second older: dropped
+			feedJSON(3, 0),                           // fresh
+			`{"url":"https://f4/feed","title":"F4"}`, // no publish time: dropped
 		}, ",") + `]}`,
-		batch: batchJSON(map[string]int{"g1": 10, "g2": 10, "g3": 10, "g4": 10}),
 	}
 	got, err := rig.client(t).Trending(context.Background(), nil, "", 10)
 	if err != nil {
@@ -157,54 +141,22 @@ func TestTrendingKeepsOnlyNewestWithinThirtyDays(t *testing.T) {
 	if titles(got) != "F1,F3" {
 		t.Errorf("kept %s, want F1,F3", titles(got))
 	}
-	if strings.Contains(rig.batchBody, "g2") || strings.Contains(rig.batchBody, "g4") {
-		t.Errorf("stale entries sent to the batch lookup: %s", rig.batchBody)
-	}
 }
 
-func TestTrendingKeepsOnlyTenEpisodesOrMore(t *testing.T) {
-	rig := &trendingRig{
-		trending: `{"status":"true","feeds":[` + strings.Join([]string{feedJSON(1, 0), feedJSON(2, 0), feedJSON(3, 0)}, ",") + `]}`,
-		batch:    batchJSON(map[string]int{"g1": 10, "g2": 9}), // g3 unknown to the batch
-	}
+func TestTrendingStaleOnlyListIsEmpty(t *testing.T) {
+	rig := &trendingRig{trending: `{"status":"true","feeds":[` + feedJSON(1, thirtyDays+1) + `]}`}
 	got, err := rig.client(t).Trending(context.Background(), nil, "", 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if titles(got) != "F1" {
-		t.Errorf("kept %s, want F1 (10 kept, 9 and unknown dropped)", titles(got))
-	}
-}
-
-func TestTrendingDropsEntriesWithoutGUIDAndBatchesOnce(t *testing.T) {
-	rig := &trendingRig{
-		trending: fmt.Sprintf(`{"status":"true","feeds":[%s,
-		 {"url":"https://noguid/feed","title":"NoGuid","newestItemPublishTime":%d}]}`, feedJSON(1, 0), fixedNow.Unix()),
-		batch: batchJSON(map[string]int{"g1": 12}),
-	}
-	got, err := rig.client(t).Trending(context.Background(), nil, "", 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if titles(got) != "F1" {
-		t.Errorf("kept %s", titles(got))
-	}
-	if rig.batchCalls != 1 || rig.batchMethod != http.MethodPost || rig.batchPath != "/podcasts/batch/byguid" || rig.batchBody != `["g1"]` {
-		t.Errorf("batch: %d calls, %s %s body %s", rig.batchCalls, rig.batchMethod, rig.batchPath, rig.batchBody)
-	}
-	if rig.batchHeader.Get("X-Auth-Key") != testKey || rig.batchHeader.Get("Content-Type") != "application/json" {
-		t.Errorf("batch headers = %v", rig.batchHeader)
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("got %+v, %v; want empty non-nil", got, err)
 	}
 }
 
 func TestTrendingTrimsToMaxInUpstreamOrder(t *testing.T) {
 	var feeds []string
-	counts := map[string]int{}
 	for i := 1; i <= 6; i++ {
 		feeds = append(feeds, feedJSON(i, 0))
-		counts[fmt.Sprintf("g%d", i)] = 20
 	}
-	rig := &trendingRig{trending: `{"status":"true","feeds":[` + strings.Join(feeds, ",") + `]}`, batch: batchJSON(counts)}
+	rig := &trendingRig{trending: `{"status":"true","feeds":[` + strings.Join(feeds, ",") + `]}`}
 	got, err := rig.client(t).Trending(context.Background(), nil, "", 4)
 	if err != nil {
 		t.Fatal(err)
@@ -214,26 +166,30 @@ func TestTrendingTrimsToMaxInUpstreamOrder(t *testing.T) {
 	}
 }
 
-// A failed batch lookup fails the whole call (no unfiltered list), so the
-// HTTP layer can serve its stale answer.
-func TestTrendingFailsWhenBatchLookupFails(t *testing.T) {
-	for name, tc := range map[string]struct {
-		status int
-		body   string
-		want   string
-	}{
-		"500":          {500, `{}`, "status 500"},
-		"429":          {429, `{}`, "status 429"},
-		"status false": {200, `{"status":"false"}`, "decode"},
-		"missing list": {200, `{"status":"true"}`, "decode"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			rig := &trendingRig{trending: `{"status":"true","feeds":[` + feedJSON(1, 0) + `]}`, batch: tc.body, batchStatus: tc.status}
-			got, err := rig.client(t).Trending(context.Background(), nil, "", 5)
-			if !errors.Is(err, podcastindex.ErrUpstream) || got != nil || podcastindex.FailureCategory(err) != tc.want {
-				t.Fatalf("got %+v, %v (%s)", got, err, podcastindex.FailureCategory(err))
-			}
-		})
+// An empty answer logs one line with the upstream and kept counts, so an
+// always-empty Trending never fails silently.
+func TestTrendingLogsCountsWhenEmpty(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	prev := slog.Default()
+	slog.SetDefault(logger)
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	rig := &trendingRig{trending: `{"status":"true","feeds":[` + feedJSON(1, thirtyDays+1) + `,` + feedJSON(2, thirtyDays+5) + `]}`}
+	got, err := rig.client(t).Trending(context.Background(), nil, "", 10)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	out := buf.String()
+	if strings.Count(out, "\n") != 1 || !strings.Contains(out, "trending empty") || !strings.Contains(out, "upstream=2") || !strings.Contains(out, "kept=0") {
+		t.Errorf("log = %q", out)
+	}
+	buf.Reset()
+	rig = &trendingRig{trending: `{"status":"true","feeds":[` + feedJSON(1, 0) + `]}`}
+	if _, err := rig.client(t).Trending(context.Background(), nil, "", 10); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("non-empty answer logged: %q", buf.String())
 	}
 }
 
