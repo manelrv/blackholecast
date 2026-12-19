@@ -1142,6 +1142,8 @@
   "searchGroupRadio": "Radio",
   "searchFilterRadio": "Radio",
   "importTypeRadio": "Emisoras de radio",
+  "whatsNewTitle": "Novedades",
+  "whatsNewDone": "Entendido",
   "announcementMoreInfo": "Más información",
   "@announcementMoreInfo": {
     "description": "Link of an announcement (Home card or banner) that opens its web page outside the app."

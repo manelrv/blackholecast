@@ -34,6 +34,7 @@ import '../queue/queue_screen.dart';
 import '../settings/settings_screen.dart';
 import '../transcripts/generated_transcripts_screen.dart';
 import '../welcome/welcome_flow.dart';
+import '../whats_new/whats_new_sheet.dart';
 import '../you/you_screen.dart';
 import 'now_playing_column.dart';
 import 'player_only_view.dart';
@@ -119,15 +120,43 @@ class _AppShellState extends ConsumerState<AppShell> {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted) _dispatcher.attach(_runShortcut);
     });
-    unawaited(_checkWelcome());
+    unawaited(_startupChecks());
+  }
+
+  /// The welcome first; what's new does not show over it (an update that
+  /// would meet the welcome shows it on the next launch). The welcome flag,
+  /// read before the welcome sets it, tells an existing install from a first
+  /// one, so what's new does not skip the first build that has it.
+  Future<void> _startupChecks() async {
+    final existing = await ref.read(welcomeRepositoryProvider).isSeen();
+    if (!existing) {
+      if (!mounted) return;
+      // The welcome stays open until the listener leaves it: a first install
+      // is recorded before it, never shown what's new.
+      await checkWhatsNew(
+        context,
+        ref,
+        existingInstall: false,
+        deferShow: true,
+      );
+    }
+    final welcomeShown = await _checkWelcome();
+    if (!mounted || !existing) return;
+    await checkWhatsNew(
+      context,
+      ref,
+      existingInstall: true,
+      deferShow: welcomeShown,
+    );
   }
 
   /// First run (S2 of `odd/tasks/first-run.md`): once the library and the
   /// account are known, a fresh install shows the welcome and an existing
   /// user (subscriptions or a session) gets the flag set without seeing it.
-  Future<void> _checkWelcome() async {
+  /// Whether it showed the welcome.
+  Future<bool> _checkWelcome() async {
     final welcome = ref.read(welcomeRepositoryProvider);
-    if (await welcome.isSeen()) return;
+    if (await welcome.isSeen()) return false;
     // Listened to while their first value is awaited: a provider nobody
     // listens to is not started by a read.
     final listening = [
@@ -144,7 +173,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         l.close();
       }
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     switch (decideWelcome(
       seen: false,
       subscriptions: subscriptions.length,
@@ -152,11 +181,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     )) {
       case WelcomeDecision.show:
         await showWelcome(context, ref);
+        return true;
       case WelcomeDecision.markSeen:
         await welcome.markSeen();
       case WelcomeDecision.nothing:
         break;
     }
+    return false;
   }
 
   @override

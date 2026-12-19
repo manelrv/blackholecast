@@ -70,6 +70,7 @@ import '../data/window/method_channel_desktop_window.dart';
 import '../data/window/method_channel_window_controls_source.dart';
 import '../domain/sleep_timer.dart';
 import '../state/first_run.dart';
+import '../state/whats_new.dart';
 import '../state/providers.dart';
 import '../state/radio.dart'
     show buildRadioBrowseSource, lastStationStoreProvider;
@@ -468,6 +469,9 @@ Future<List<Override>> bootstrapAudio({
     libraryPreferencesRepositoryProvider.overrideWithValue(libraryPreferences),
     screenPreferencesRepositoryProvider.overrideWithValue(screenPreferences),
     welcomeRepositoryProvider.overrideWithValue(SettingsWelcomeRepository(db)),
+    whatsNewRepositoryProvider.overrideWithValue(
+      SettingsWhatsNewRepository(db),
+    ),
     lastStationStoreProvider.overrideWithValue(SettingsLastStationStore(db)),
     playbackEffectsStoreProvider.overrideWithValue(effects),
     downloadManagerProvider.overrideWithValue(downloads),
