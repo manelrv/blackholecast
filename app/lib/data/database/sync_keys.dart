@@ -246,6 +246,17 @@ abstract final class LocalSettings {
   /// device's folders), never in [SyncedSettings.keys].
   static const myFilesImportFolder = 'my_files_import_folder';
 
+  /// The two automatic-deletion settings of My files (I42, S9): one JSON object
+  /// (`played`, `unplayed`, enum names); anything unreadable or unknown reads
+  /// as Never. A device preference, never in [SyncedSettings.keys].
+  static const myFilesAutoDelete = 'my_files_auto_delete';
+
+  /// What the device remembers per file for that deletion (I42, S9): one JSON
+  /// object (`warned`: file id to the UTC milliseconds it entered "Will be
+  /// deleted soon"; `kept`: the ids the user keeps). File ids of this device,
+  /// so never in [SyncedSettings.keys].
+  static const myFilesAutoDeleteMarks = 'my_files_auto_delete_marks';
+
   /// The Library's podcast view: `folders` or `all`; anything else reads as
   /// `folders`. A device preference, never in [SyncedSettings.keys].
   static const libraryView = 'library_view';

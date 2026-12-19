@@ -4,6 +4,8 @@ import 'package:blackholecast/data/local_files/import_folder_store.dart';
 import 'package:blackholecast/data/local_files/my_files_view_store.dart';
 import 'package:blackholecast/domain/local_file_picker.dart';
 import 'package:blackholecast/domain/local_files.dart';
+import 'package:blackholecast/domain/my_files_auto_delete.dart';
+import 'package:blackholecast/domain/my_files_auto_delete_service.dart';
 import 'package:blackholecast/domain/my_files_view.dart';
 
 /// In-memory [LocalFileLibrary] for widget tests. [import] refuses what the
@@ -178,4 +180,56 @@ class MemoryImportFolderStore implements ImportFolderStore {
 
   @override
   Future<void> write(String folder) async => this.folder = folder;
+}
+
+/// In-memory [AutoDeleteStore].
+class MemoryAutoDeleteStore implements AutoDeleteStore {
+  MemoryAutoDeleteStore({
+    AutoDeleteSettings settings = const AutoDeleteSettings(),
+    AutoDeleteMarks marks = const AutoDeleteMarks(),
+  }) : _settings = settings,
+       _marks = marks;
+
+  AutoDeleteSettings _settings;
+  AutoDeleteMarks _marks;
+  final _settingsChanges = StreamController<AutoDeleteSettings>.broadcast();
+  final _marksChanges = StreamController<AutoDeleteMarks>.broadcast();
+
+  /// How many times the marks were written.
+  var markWrites = 0;
+
+  @override
+  Stream<AutoDeleteSettings> watchSettings() async* {
+    yield _settings;
+    yield* _settingsChanges.stream;
+  }
+
+  @override
+  Future<AutoDeleteSettings> readSettings() async => _settings;
+
+  @override
+  Future<void> writeSettings(AutoDeleteSettings settings) async {
+    _settings = settings;
+    _settingsChanges.add(settings);
+  }
+
+  @override
+  Stream<AutoDeleteMarks> watchMarks() async* {
+    yield _marks;
+    yield* _marksChanges.stream;
+  }
+
+  @override
+  Future<AutoDeleteMarks> readMarks() async => _marks;
+
+  @override
+  Future<void> updateMarks(
+    AutoDeleteMarks Function(AutoDeleteMarks current) change,
+  ) async {
+    final next = change(_marks);
+    if (next == _marks) return;
+    markWrites++;
+    _marks = next;
+    _marksChanges.add(next);
+  }
 }
