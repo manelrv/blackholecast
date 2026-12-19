@@ -145,4 +145,66 @@ void main() {
     expect(observed.last, [p.episodes[1].guid]);
     expect(advancer.hasNext, isTrue);
   });
+
+  test('S7: explicit Play next wins a two-device conflict even in a mixed queue', () async {
+    var now = syncEpoch;
+    final server = FakeSyncServer(clock: () => now);
+    final a = SyncDevice(server, feeds: feeds);
+    final b = SyncDevice(server, feeds: feeds);
+    await a.podcasts.subscribe(feed);
+    final pa = (await a.podcasts.watchSubscriptions().first).single;
+    final g1 = pa.episodes.firstWhere((e) => e.guid == 'g1');
+    await a.queue.addLast(pa, g1);
+    await a.sync();
+    await b.sync();
+    final pb = (await b.podcasts.watchSubscriptions().first).single;
+    final g2 = pb.episodes.firstWhere((e) => e.guid == 'g2');
+    final f = await insertLocalFile(a.db, 'offline-local');
+    await a.queue.addLast(f.podcast, f.episode);
+    expect(await rows(a), ['g1', f.id]);
+    expect(await a.outbox(), isEmpty);
+
+    now = b.now = syncEpoch.add(const Duration(minutes: 1));
+    await b.queue.clear();
+    await b.queue.addLast(pb, g2);
+    await b.sync();
+    expect(await rows(b), ['g2']);
+
+    // A has not seen B's change. The latest explicit podcast queue action
+    // still ought to win by the existing queue LWW rule.
+    now = a.now = syncEpoch.add(const Duration(minutes: 2));
+    await a.queue.playNext(pa, g1);
+    final outbox = await a.outbox();
+    final local = (await a.db.select(a.db.queueItems).get()).singleWhere((r) => r.guid == 'g1');
+    expect(local.addedAt.toUtc(), now);
+    await a.sync();
+    await b.sync();
+    expect([await rows(a), await rows(b)], [['g1', f.id], ['g1']]);
+    expect(outbox, {(SyncKind.queue, '')});
+  });
+
+  test('S7: reordered anchors keep interleaved runs and remote identity collisions do not duplicate them', () async {
+    final server = FakeSyncServer(clock: () => syncEpoch);
+    final d = SyncDevice(server, feeds: feeds);
+    await d.podcasts.subscribe(feed);
+    final p = (await d.podcasts.watchSubscriptions().first).single;
+    final a = await insertLocalFile(d.db, 'local-a');
+    final b = await insertLocalFile(d.db, 'local-b');
+    final collision = await insertLocalFile(d.db, 'g3');
+    final c = await insertLocalFile(d.db, 'local-c');
+    await d.queue.addLast(p, p.episodes.firstWhere((e) => e.guid == 'g1'));
+    await d.queue.addLast(a.podcast, a.episode);
+    await d.queue.addLast(p, p.episodes.firstWhere((e) => e.guid == 'g2'));
+    await d.queue.addLast(b.podcast, b.episode);
+    await d.queue.addLast(p, p.episodes.firstWhere((e) => e.guid == 'g4'));
+    await d.queue.addLast(collision.podcast, collision.episode);
+    await d.queue.addLast(c.podcast, c.episode);
+    await d.sync();
+    final normal = feed.toString();
+    const local = localFilesFeedUrlText;
+    server.seedQueue('u1', items: [(normal, 'g4'), (normal, 'g2'), (normal, 'g4'), (local, 'g3'), (normal, 'g1'), (local, 'remote-injected'), (normal, 'g3')], updatedAt: ms(syncEpoch) + 5000);
+    await d.sync();
+    final actual = await (d.db.select(d.db.queueItems)..orderBy([(q) => OrderingTerm.asc(q.position)])).get();
+    expect([for (final q in actual) (q.feedUrl, q.guid)], [(normal, 'g4'), (local, 'g3'), (local, 'local-c'), (normal, 'g2'), (local, 'local-b'), (normal, 'g1'), (local, 'local-a'), (normal, 'g3')]);
+  });
 }

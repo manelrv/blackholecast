@@ -105,11 +105,11 @@ void main() {
     expect(await d.outbox(), contains((SyncKind.queue, '')));
     final stamp = (await d.db.select(d.db.queueMeta).getSingle()).updatedAt;
 
-    // Moving only local entries changes what is sent by nothing.
+    // Adding and moving only files changes nothing that is sent.
     await d.sync();
     d.now = d.now.add(const Duration(minutes: 1));
     await queue.addLast(b.podcast, b.episode);
-    await queue.move(1, 0);
+    await queue.move(2, 0); // the file b, to the front
     expect(await d.outbox(), isEmpty);
     expect((await d.db.select(d.db.queueMeta).getSingle()).updatedAt, stamp);
   });
