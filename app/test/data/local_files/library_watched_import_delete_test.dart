@@ -6,6 +6,14 @@ import 'package:blackholecast/data/local_files/drift_local_file_library.dart';
 import 'package:blackholecast/data/local_files/watched_folder_store.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:blackholecast/domain/local_file_picker.dart';
+import 'package:blackholecast/domain/local_files.dart';
+import 'package:blackholecast/state/my_files.dart';
+import 'package:blackholecast/state/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../support/staging_area.dart';
+import '../../support/fake_local_files.dart';
 
 /// A watched-folder import (T7: the ledger is written in the import's own
 /// transaction) against the library's delete step (T9: one mutex, an import
@@ -114,5 +122,59 @@ void main() {
     await sweep;
     expect(File(added.path).existsSync(), isTrue);
     expect(await ledger.imported(tree), {'d1': 5});
+  });
+
+  test('Stop fences a watched file queued behind deleteIf', () async {
+    final area = StagingArea.create();
+    final scratch = area.file('staged', mp3('b.mp3').readAsBytesSync());
+    final first = await library.import(mp3('a.mp3').path);
+    final c = ProviderContainer(
+      overrides: [
+        localFileLibraryProvider.overrideWithValue(library),
+        incomingAudioGuardProvider.overrideWithValue(area.guard),
+        importFolderStoreProvider.overrideWithValue(MemoryImportFolderStore()),
+      ],
+    );
+    addTearDown(c.dispose);
+    final importer = c.read(myFilesImportProvider.notifier);
+    final holding = Completer<void>();
+    final release = Completer<void>();
+    final step = library.deleteIf(first.id, (_) async {
+      holding.complete();
+      await release.future;
+      return false;
+    });
+    await holding.future;
+    var current = true;
+    final staged = Completer<void>();
+    final batch = importer.importFiles(
+      const [PickedAudio(path: null, name: 'b.mp3')],
+      stage: (_) async {
+        staged.complete();
+        return scratch.path;
+      },
+      isCurrent: () => current,
+      inTransaction: (_) => ledger.markImported(tree, {'d1': 5}),
+    );
+    await staged.future;
+    await Future<void>.delayed(
+      Duration.zero,
+    ); // sync FS guard/microtasks finish
+    final importingBeforeStop = library.isImporting;
+    current = false; // same synchronous generation fence as Stop/replacement
+    release.complete();
+    expect(await step, isFalse);
+    final outcomes = await batch;
+    final feedback = c.read(myFilesImportProvider);
+    importer.dismiss();
+    expect(importingBeforeStop, isFalse);
+    expect((await db.select(db.localFiles).get()).map((row) => row.id), [
+      first.id,
+    ]);
+    expect(await ledger.imported(tree), isEmpty);
+    expect(outcomes, [LocalFileImportFailure.unreadable]);
+    expect(feedback.errors, isEmpty);
+    expect(scratch.existsSync(), isFalse);
+    expect(File(first.path).readAsBytesSync(), mp3('a.mp3').readAsBytesSync());
   });
 }

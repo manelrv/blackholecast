@@ -66,7 +66,9 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
     String sourcePath, {
     String? originalName,
     Future<void> Function()? inTransaction,
+    bool Function()? admit,
   }) async {
+    if (admit != null && !admit()) throw const LocalFileImportNotAdmitted();
     final name = originalName ?? sourcePath.split('/').last;
     imported.add(name);
     await hold?.future;

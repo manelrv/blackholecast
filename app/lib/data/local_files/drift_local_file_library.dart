@@ -159,9 +159,14 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     String sourcePath, {
     String? originalName,
     Future<void> Function()? inTransaction,
+    bool Function()? admit,
   }) async {
     // Registered inside the mutex: never in the middle of a delete's section.
-    await _mutex.run(() async => _imports++);
+    // The caller's fence is asked there too, after any wait for that section.
+    await _mutex.run(() async {
+      if (admit != null && !admit()) throw const LocalFileImportNotAdmitted();
+      _imports++;
+    });
     try {
       return await _import(
         sourcePath,

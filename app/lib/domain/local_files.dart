@@ -219,6 +219,12 @@ enum LocalFileImportFailure {
   tooLarge,
 }
 
+/// Thrown by `LocalFileLibrary.import` when its `admit` said no: the caller
+/// gave up; nothing was copied or stored and it is not a refusal to show.
+class LocalFileImportNotAdmitted implements Exception {
+  const LocalFileImportNotAdmitted();
+}
+
 /// An import that was refused; nothing was copied or stored.
 class LocalFileImportException implements Exception {
   const LocalFileImportException(this.failure, [this.detail]);
@@ -252,10 +258,17 @@ abstract interface class LocalFileLibrary {
   /// row, after it: what it writes commits with the file or not at all, and if
   /// it throws the import is rolled back (no row, no copy) and the error is
   /// rethrown. The watched folder writes its ledger entry there.
+  ///
+  /// [admit] is asked once the import's turn comes (after waiting for any
+  /// step that holds the library, like an automatic deletion) and before
+  /// anything is copied or stored: when it says false the import throws
+  /// [LocalFileImportNotAdmitted] and leaves nothing. The watched folder's
+  /// fence (its watch was stopped or replaced while the file waited).
   Future<LocalFile> import(
     String sourcePath, {
     String? originalName,
     Future<void> Function()? inTransaction,
+    bool Function()? admit,
   });
 
   /// Gives the file the display title [title] (trimmed); null or blank removes

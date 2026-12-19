@@ -338,10 +338,16 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
           path,
           originalName: file.name,
           inTransaction: item.inTransaction,
+          // Asked again when the library lets this import in: a delete step
+          // may have held it while the watch was stopped.
+          admit: item.isCurrent,
         );
         added++;
         if (!item.temporary) lastFolder = File(path).parent.path;
       } on ImportSkipped {
+        outcome = LocalFileImportFailure.unreadable;
+        shown = false;
+      } on LocalFileImportNotAdmitted {
         outcome = LocalFileImportFailure.unreadable;
         shown = false;
       } on LocalFileImportException catch (e) {
