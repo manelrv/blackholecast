@@ -226,6 +226,20 @@ void main() {
     return repo;
   }
 
+  testWidgets('S16 an earlier mirror does not hide an already-followed feed', (
+    tester,
+  ) async {
+    final repo = await lookUpWith(
+      tester,
+      (_) =>
+          '<script type="application/ld+json">{"webFeed":"$_mirror"}</script>'
+          '<script type="application/ld+json">{"webFeed":"$_own"}</script>',
+      followed: [Podcast(feedUrl: _own, title: 'Probe show')],
+    );
+    expect(find.text(l10n.myFilesLookupFollow('Probe show')), findsNothing);
+    expect(repo.subscribeCalls, isEmpty);
+  });
+
   testWidgets('S16 a show page without a webFeed gives no Follow offer', (
     tester,
   ) async {

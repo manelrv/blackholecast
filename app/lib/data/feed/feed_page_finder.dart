@@ -90,12 +90,14 @@ class FeedPageFinder {
         _resolveTimeout,
         hosts,
       );
-      final declared = FeedDiscovery.declaredWebFeed(page.html);
-      if (declared == null) return (feed: fallback, confirmed: false);
-      if (FeedDiscovery.webFeed(page.html) != null) {
-        return (feed: declared, confirmed: true);
-      }
-      return (feed: fallback, confirmed: declared == fallback);
+      // The first external feed anywhere on the page; only when there is none
+      // does a declaration of the mirror itself confirm the mirror.
+      final external = FeedDiscovery.webFeed(page.html);
+      if (external != null) return (feed: external, confirmed: true);
+      return (
+        feed: fallback,
+        confirmed: FeedDiscovery.declaredWebFeeds(page.html).contains(fallback),
+      );
     } on Exception {
       return (feed: fallback, confirmed: false);
     }

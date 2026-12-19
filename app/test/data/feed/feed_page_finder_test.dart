@@ -231,6 +231,17 @@ void main() {
     _Server pageServer(String fixture) =>
         _Server((r, _) => _ok(r, _fixture(fixture)));
 
+    test('an iVoox webFeed does not mask a later external webFeed', () async {
+      final server = _Server(
+        (r, _) => _ok(
+          r,
+          '<script type="application/ld+json">{"webFeed":"$ivooxFeed"}</script>'
+          '<script type="application/ld+json">{"webFeed":"$external"}</script>',
+        ),
+      );
+      expect(await _finder(server.client).resolveIvoox(ivooxFeed), external);
+    });
+
     test('a pasted page link finds the external webFeed', () async {
       final server = pageServer('ivoox_podcast_webfeed.html');
       expect(await _finder(server.client).find(page), [external]);
