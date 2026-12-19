@@ -79,6 +79,12 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
     return file;
   }
 
+  /// Adds [file] as if it had been imported.
+  void add(LocalFile file) {
+    _files.add(file);
+    _notify();
+  }
+
   @override
   Future<void> rename(String id, String? title) async {
     final text = title?.trim();

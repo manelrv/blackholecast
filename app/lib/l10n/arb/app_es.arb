@@ -1193,5 +1193,21 @@
   "myFilesDelete": "Eliminar",
   "myFilesDeleteTitle": "¿Eliminar «{title}»?",
   "myFilesDeleteBody": "Se elimina la copia de la app y tu progreso. El archivo original no se toca.",
-  "myFilesActionFailed": "No ha funcionado. Inténtalo de nuevo."
+  "myFilesActionFailed": "No ha funcionado. Inténtalo de nuevo.",
+  "myFilesSortLabel": "Ordenar por",
+  "myFilesSortRecent": "Añadidos recientemente",
+  "myFilesSortTitle": "Título",
+  "myFilesSortDuration": "Duración (la más larga primero)",
+  "myFilesSortInProgress": "En curso primero",
+  "myFilesGroupLabel": "Agrupar por",
+  "myFilesGroupNone": "Nada",
+  "myFilesGroupAlbum": "Álbum",
+  "myFilesGroupArtist": "Artista",
+  "myFilesGroupStatus": "Estado",
+  "myFilesNoAlbum": "Sin álbum",
+  "myFilesNoArtist": "Sin artista",
+  "myFilesStatusInProgress": "En curso",
+  "myFilesStatusUnplayed": "Sin escuchar",
+  "myFilesStatusPlayed": "Terminados",
+  "myFilesFileCount": "{count, plural, =1{1 archivo} other{{count} archivos}}"
 }

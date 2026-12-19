@@ -4557,5 +4557,75 @@
   "myFilesActionFailed": "That did not work. Try again.",
   "@myFilesActionFailed": {
     "description": "Snackbar when renaming, deleting or marking a file of My files failed."
+  },
+  "myFilesSortLabel": "Sort by",
+  "@myFilesSortLabel": {
+    "description": "Label of the sort control of My files."
+  },
+  "myFilesSortRecent": "Recently added",
+  "@myFilesSortRecent": {
+    "description": "Sort option of My files: newest import first (the default)."
+  },
+  "myFilesSortTitle": "Title",
+  "@myFilesSortTitle": {
+    "description": "Sort option of My files: A to Z by title."
+  },
+  "myFilesSortDuration": "Duration (longest first)",
+  "@myFilesSortDuration": {
+    "description": "Sort option of My files: longest first."
+  },
+  "myFilesSortInProgress": "In progress first",
+  "@myFilesSortInProgress": {
+    "description": "Sort option of My files: files that were started and not finished first."
+  },
+  "myFilesGroupLabel": "Group by",
+  "@myFilesGroupLabel": {
+    "description": "Label of the group control of My files."
+  },
+  "myFilesGroupNone": "None",
+  "@myFilesGroupNone": {
+    "description": "Group option of My files: no groups (the default)."
+  },
+  "myFilesGroupAlbum": "Album",
+  "@myFilesGroupAlbum": {
+    "description": "Group option of My files: by album."
+  },
+  "myFilesGroupArtist": "Artist",
+  "@myFilesGroupArtist": {
+    "description": "Group option of My files: by artist."
+  },
+  "myFilesGroupStatus": "Status",
+  "@myFilesGroupStatus": {
+    "description": "Group option of My files: by listening status."
+  },
+  "myFilesNoAlbum": "No album",
+  "@myFilesNoAlbum": {
+    "description": "Name of the group of files of My files that have no album tag."
+  },
+  "myFilesNoArtist": "No artist",
+  "@myFilesNoArtist": {
+    "description": "Name of the group of files of My files that have no artist tag."
+  },
+  "myFilesStatusInProgress": "In progress",
+  "@myFilesStatusInProgress": {
+    "description": "Name of the group of files of My files that were started and not finished."
+  },
+  "myFilesStatusUnplayed": "Unplayed",
+  "@myFilesStatusUnplayed": {
+    "description": "Name of the group of files of My files not listened to yet."
+  },
+  "myFilesStatusPlayed": "Played",
+  "@myFilesStatusPlayed": {
+    "description": "Name of the group of files of My files that were listened to the end."
+  },
+  "myFilesFileCount": "{count, plural, =1{1 file} other{{count} files}}",
+  "@myFilesFileCount": {
+    "description": "Number of files in a group of My files.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
   }
 }

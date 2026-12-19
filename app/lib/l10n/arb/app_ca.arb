@@ -1193,5 +1193,21 @@
   "myFilesDelete": "Elimina",
   "myFilesDeleteTitle": "Vols eliminar «{title}»?",
   "myFilesDeleteBody": "S'elimina la còpia de l'app i el teu progrés. El fitxer original no es toca.",
-  "myFilesActionFailed": "No ha funcionat. Torna-ho a provar."
+  "myFilesActionFailed": "No ha funcionat. Torna-ho a provar.",
+  "myFilesSortLabel": "Ordena per",
+  "myFilesSortRecent": "Afegits recentment",
+  "myFilesSortTitle": "Títol",
+  "myFilesSortDuration": "Durada (la més llarga primer)",
+  "myFilesSortInProgress": "En curs primer",
+  "myFilesGroupLabel": "Agrupa per",
+  "myFilesGroupNone": "Cap",
+  "myFilesGroupAlbum": "Àlbum",
+  "myFilesGroupArtist": "Artista",
+  "myFilesGroupStatus": "Estat",
+  "myFilesNoAlbum": "Sense àlbum",
+  "myFilesNoArtist": "Sense artista",
+  "myFilesStatusInProgress": "En curs",
+  "myFilesStatusUnplayed": "Sense escoltar",
+  "myFilesStatusPlayed": "Acabats",
+  "myFilesFileCount": "{count, plural, =1{1 fitxer} other{{count} fitxers}}"
 }

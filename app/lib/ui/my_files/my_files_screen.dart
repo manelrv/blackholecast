@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/episode_state_repository.dart' show EpisodeState;
 import '../../domain/local_files.dart';
+import '../../domain/my_files_view.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/my_files.dart';
 import '../../state/providers.dart';
@@ -14,6 +16,8 @@ import '../widgets/format_bytes.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/screen_header.dart';
 import 'my_file_row.dart';
+import 'my_files_controls.dart';
+import 'my_files_group_header.dart';
 import 'my_files_empty.dart';
 import 'my_files_import_card.dart';
 import 'my_files_text.dart';
@@ -33,9 +37,13 @@ class MyFilesScreen extends ConsumerWidget {
     final bytes = ref.watch(localFilesBytesProvider).value ?? 0;
     final states =
         ref.watch(episodeStatesProvider(localFilesFeedUrl)).value ?? const {};
-    final loading = !filesAsync.hasValue && !filesAsync.hasError;
+    final viewAsync = ref.watch(myFilesViewProvider);
+    final view = viewAsync.value ?? const MyFilesView();
+    final loading =
+        (!filesAsync.hasValue && !filesAsync.hasError) || !viewAsync.hasValue;
     final importing = ref.watch(myFilesImportProvider.select((s) => s.running));
     final colors = BhcColors.of(context);
+    final notifier = ref.read(myFilesViewProvider.notifier);
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -102,9 +110,12 @@ class MyFilesScreen extends ConsumerWidget {
                           if (files.isEmpty)
                             const MyFilesEmpty()
                           else ...[
-                            const SizedBox(height: BhcSpacing.md),
-                            for (final file in files)
-                              MyFileRow(file: file, state: states[file.id]),
+                            MyFilesControls(
+                              view: view,
+                              onSort: notifier.setSort,
+                              onGroup: notifier.setGroup,
+                            ),
+                            ..._list(context, ref, files, states, view),
                           ],
                         ],
                       ),
@@ -114,5 +125,45 @@ class MyFilesScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// The rows: in one list, or under a collapsible header per group.
+  List<Widget> _list(
+    BuildContext context,
+    WidgetRef ref,
+    List<LocalFile> files,
+    Map<String, EpisodeState> states,
+    MyFilesView view,
+  ) {
+    Widget row(LocalFile f) => MyFileRow(file: f, state: states[f.id]);
+    if (view.group == LocalFileGroupBy.none) {
+      return [for (final f in sortLocalFiles(files, states, view.sort)) row(f)];
+    }
+    final l10n = AppLocalizations.of(context);
+    final notifier = ref.read(myFilesViewProvider.notifier);
+    final mode = view.group;
+    final groups = groupLocalFiles(files, states, mode, view.sort);
+    // Open groups that no longer exist are forgotten, so one that comes back
+    // later starts collapsed.
+    final present = {for (final g in groups) g.key};
+    if (!(view.expanded[mode] ?? const <String>{}).every(present.contains)) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(notifier.retainGroups(mode, present)),
+      );
+    }
+    return [
+      for (final g in groups) ...[
+        MyFilesGroupHeader(
+          key: ValueKey('my-files-group-${mode.name}-${g.key}'),
+          title: myFilesGroupTitle(l10n, mode, g),
+          count: g.files.length,
+          expanded: view.isExpanded(mode, g.key),
+          onToggle: () => unawaited(
+            notifier.setExpanded(mode, g.key, !view.isExpanded(mode, g.key)),
+          ),
+        ),
+        if (view.isExpanded(mode, g.key)) ...[for (final f in g.files) row(f)],
+      ],
+    ];
   }
 }
