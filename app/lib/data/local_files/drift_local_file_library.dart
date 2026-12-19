@@ -97,6 +97,16 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
   }
 
   @override
+  Future<void> rename(String id, String? title) {
+    final text = title?.trim();
+    return (_db.update(_db.localFiles)..where((f) => f.id.equals(id))).write(
+      LocalFilesCompanion(
+        renamedTitle: Value(text == null || text.isEmpty ? null : text),
+      ),
+    );
+  }
+
+  @override
   Future<LocalFile> import(String sourcePath, {String? originalName}) async {
     final name = _baseName(originalName ?? sourcePath);
     final extension = _extensionOf(name);

@@ -163,6 +163,12 @@ abstract interface class LocalFileLibrary {
   /// not supported or cannot be read.
   Future<LocalFile> import(String sourcePath, {String? originalName});
 
+  /// Gives the file the display title [title] (trimmed); null or blank removes
+  /// the user's title so the tags' (or the file name) show again. Only the
+  /// stored title changes: never the copy, never the original. Does nothing
+  /// for an id that is not stored.
+  Future<void> rename(String id, String? title);
+
   /// Removes the file: its row, its listening state and history, its copy and
   /// its cover. The row goes first, in one transaction with the state, so a
   /// failure while unlinking never leaves a row pointing at a missing file (a

@@ -235,6 +235,12 @@ abstract final class LocalSettings {
   /// Device only, never in [SyncedSettings.keys].
   static const autoTranscription = 'auto_transcription';
 
+  /// How the My files list is ordered and grouped, and which groups are open
+  /// (I42, S10, S12): one JSON object (`sort`, `group`, `expanded`); anything
+  /// unreadable reads as the defaults. A device preference, never in
+  /// [SyncedSettings.keys].
+  static const myFilesView = 'my_files_view';
+
   /// The Library's podcast view: `folders` or `all`; anything else reads as
   /// `folders`. A device preference, never in [SyncedSettings.keys].
   static const libraryView = 'library_view';
