@@ -17,6 +17,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/data_export.dart';
 import '../../domain/generated_transcript_sync.dart' show generatedTranscriptId;
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../database/app_database.dart';
 import '../database/drift_radio_favourites_repository.dart'
     show DriftRadioFavouritesRepository;
@@ -128,11 +129,11 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
   };
   final states = {
     for (final s in await db.select(db.episodeStates).get())
-      (s.feedUrl, s.guid): s,
+      if (!isLocalFeedUrl(s.feedUrl)) (s.feedUrl, s.guid): s,
   };
   final archives = {
     for (final a in await db.select(db.episodeArchive).get())
-      (a.feedUrl, a.guid): a,
+      if (!isLocalFeedUrl(a.feedUrl)) (a.feedUrl, a.guid): a,
   };
   final episodeKeys = {...states.keys, ...archives.keys}.toList()
     ..sort((a, b) {
@@ -142,17 +143,21 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
 
   final history =
       await (db.select(db.listeningHistory)..orderBy([
-            (h) => OrderingTerm.asc(h.feedUrl),
-            (h) => OrderingTerm.asc(h.guid),
-          ]))
-          .get();
+              (h) => OrderingTerm.asc(h.feedUrl),
+              (h) => OrderingTerm.asc(h.guid),
+            ]))
+            .get()
+        // My files stay on the device (S4 of `odd/tasks/i42-local-audio.md`):
+        // an archive imported elsewhere would name files that are not there.
+        ..removeWhere((h) => isLocalFeedUrl(h.feedUrl));
   final stats =
       await (db.select(db.listeningStats)..orderBy([
-            (s) => OrderingTerm.asc(s.day),
-            (s) => OrderingTerm.asc(s.feedUrl),
-            (s) => OrderingTerm.asc(s.deviceId),
-          ]))
-          .get();
+              (s) => OrderingTerm.asc(s.day),
+              (s) => OrderingTerm.asc(s.feedUrl),
+              (s) => OrderingTerm.asc(s.deviceId),
+            ]))
+            .get()
+        ..removeWhere((s) => isLocalFeedUrl(s.feedUrl));
   final bookmarks = await (db.select(
     db.bookmarks,
   )..orderBy([(b) => OrderingTerm.asc(b.id)])).get();
