@@ -272,6 +272,28 @@ void main() {
     expect(File(file.path).existsSync(), isFalse);
     await library.removeStrays();
   });
+
+  test('delete never unlinks a stored cover value that is not a generated '
+      'file name', () async {
+    final victim = File('${scratch.path}/victim.txt')..writeAsStringSync('x');
+    final file = await importFile();
+    for (final odd in [
+      '../victim.txt',
+      '/etc/hosts',
+      'https:///x.jpg',
+      'a:b',
+    ]) {
+      await db.customStatement(
+        'UPDATE local_files SET cover_file_name = ? WHERE id = ?',
+        [odd, file.id],
+      );
+      final read = (await library.get(file.id))!;
+      expect(read.coverPath, isNull, reason: odd);
+      expect(read.coverUrl, isNull, reason: odd);
+    }
+    await library.delete(file.id);
+    expect(victim.existsSync(), isTrue);
+  });
 }
 
 Future<LocalFile> _importBeforeFollow(

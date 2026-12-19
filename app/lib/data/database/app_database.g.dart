@@ -12293,18 +12293,18 @@ class $LocalFilesTable extends LocalFiles
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _titleFromTagsMeta = const VerificationMeta(
-    'titleFromTags',
+  static const VerificationMeta _titleFinalMeta = const VerificationMeta(
+    'titleFinal',
   );
   @override
-  late final GeneratedColumn<bool> titleFromTags = GeneratedColumn<bool>(
-    'title_from_tags',
+  late final GeneratedColumn<bool> titleFinal = GeneratedColumn<bool>(
+    'title_final',
     aliasedName,
     false,
     type: DriftSqlType.bool,
     requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("title_from_tags" IN (0, 1))',
+      'CHECK ("title_final" IN (0, 1))',
     ),
     defaultValue: const Constant(true),
   );
@@ -12322,7 +12322,7 @@ class $LocalFilesTable extends LocalFiles
     mimeType,
     addedAt,
     renamedTitle,
-    titleFromTags,
+    titleFinal,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -12428,13 +12428,10 @@ class $LocalFilesTable extends LocalFiles
         ),
       );
     }
-    if (data.containsKey('title_from_tags')) {
+    if (data.containsKey('title_final')) {
       context.handle(
-        _titleFromTagsMeta,
-        titleFromTags.isAcceptableOrUnknown(
-          data['title_from_tags']!,
-          _titleFromTagsMeta,
-        ),
+        _titleFinalMeta,
+        titleFinal.isAcceptableOrUnknown(data['title_final']!, _titleFinalMeta),
       );
     }
     return context;
@@ -12494,9 +12491,9 @@ class $LocalFilesTable extends LocalFiles
         DriftSqlType.string,
         data['${effectivePrefix}renamed_title'],
       ),
-      titleFromTags: attachedDatabase.typeMapping.read(
+      titleFinal: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
-        data['${effectivePrefix}title_from_tags'],
+        data['${effectivePrefix}title_final'],
       )!,
     );
   }
@@ -12521,10 +12518,10 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
   final DateTime addedAt;
   final String? renamedTitle;
 
-  /// Whether [title] was read from a tag (v25, S6/S15): false when it is the
-  /// file-name fallback or was completed from a followed podcast's episode, so
-  /// only a title that is not a tag may be completed.
-  final bool titleFromTags;
+  /// Whether [title] is settled (v25, S6/S15): true when a tag gave it or a
+  /// followed podcast's episode completed it; false only for the file-name
+  /// fallback that may still be completed. A settled title is never replaced.
+  final bool titleFinal;
   const LocalFileRow({
     required this.id,
     required this.title,
@@ -12538,7 +12535,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
     required this.mimeType,
     required this.addedAt,
     this.renamedTitle,
-    required this.titleFromTags,
+    required this.titleFinal,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -12565,7 +12562,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
     if (!nullToAbsent || renamedTitle != null) {
       map['renamed_title'] = Variable<String>(renamedTitle);
     }
-    map['title_from_tags'] = Variable<bool>(titleFromTags);
+    map['title_final'] = Variable<bool>(titleFinal);
     return map;
   }
 
@@ -12593,7 +12590,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
       renamedTitle: renamedTitle == null && nullToAbsent
           ? const Value.absent()
           : Value(renamedTitle),
-      titleFromTags: Value(titleFromTags),
+      titleFinal: Value(titleFinal),
     );
   }
 
@@ -12615,7 +12612,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
       mimeType: serializer.fromJson<String>(json['mimeType']),
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
       renamedTitle: serializer.fromJson<String?>(json['renamedTitle']),
-      titleFromTags: serializer.fromJson<bool>(json['titleFromTags']),
+      titleFinal: serializer.fromJson<bool>(json['titleFinal']),
     );
   }
   @override
@@ -12634,7 +12631,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
       'mimeType': serializer.toJson<String>(mimeType),
       'addedAt': serializer.toJson<DateTime>(addedAt),
       'renamedTitle': serializer.toJson<String?>(renamedTitle),
-      'titleFromTags': serializer.toJson<bool>(titleFromTags),
+      'titleFinal': serializer.toJson<bool>(titleFinal),
     };
   }
 
@@ -12651,7 +12648,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
     String? mimeType,
     DateTime? addedAt,
     Value<String?> renamedTitle = const Value.absent(),
-    bool? titleFromTags,
+    bool? titleFinal,
   }) => LocalFileRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -12667,7 +12664,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
     mimeType: mimeType ?? this.mimeType,
     addedAt: addedAt ?? this.addedAt,
     renamedTitle: renamedTitle.present ? renamedTitle.value : this.renamedTitle,
-    titleFromTags: titleFromTags ?? this.titleFromTags,
+    titleFinal: titleFinal ?? this.titleFinal,
   );
   LocalFileRow copyWithCompanion(LocalFilesCompanion data) {
     return LocalFileRow(
@@ -12691,9 +12688,9 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
       renamedTitle: data.renamedTitle.present
           ? data.renamedTitle.value
           : this.renamedTitle,
-      titleFromTags: data.titleFromTags.present
-          ? data.titleFromTags.value
-          : this.titleFromTags,
+      titleFinal: data.titleFinal.present
+          ? data.titleFinal.value
+          : this.titleFinal,
     );
   }
 
@@ -12712,7 +12709,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
           ..write('mimeType: $mimeType, ')
           ..write('addedAt: $addedAt, ')
           ..write('renamedTitle: $renamedTitle, ')
-          ..write('titleFromTags: $titleFromTags')
+          ..write('titleFinal: $titleFinal')
           ..write(')'))
         .toString();
   }
@@ -12731,7 +12728,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
     mimeType,
     addedAt,
     renamedTitle,
-    titleFromTags,
+    titleFinal,
   );
   @override
   bool operator ==(Object other) =>
@@ -12749,7 +12746,7 @@ class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
           other.mimeType == this.mimeType &&
           other.addedAt == this.addedAt &&
           other.renamedTitle == this.renamedTitle &&
-          other.titleFromTags == this.titleFromTags);
+          other.titleFinal == this.titleFinal);
 }
 
 class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
@@ -12765,7 +12762,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
   final Value<String> mimeType;
   final Value<DateTime> addedAt;
   final Value<String?> renamedTitle;
-  final Value<bool> titleFromTags;
+  final Value<bool> titleFinal;
   final Value<int> rowid;
   const LocalFilesCompanion({
     this.id = const Value.absent(),
@@ -12780,7 +12777,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
     this.mimeType = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.renamedTitle = const Value.absent(),
-    this.titleFromTags = const Value.absent(),
+    this.titleFinal = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LocalFilesCompanion.insert({
@@ -12796,7 +12793,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
     required String mimeType,
     required DateTime addedAt,
     this.renamedTitle = const Value.absent(),
-    this.titleFromTags = const Value.absent(),
+    this.titleFinal = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -12818,7 +12815,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
     Expression<String>? mimeType,
     Expression<DateTime>? addedAt,
     Expression<String>? renamedTitle,
-    Expression<bool>? titleFromTags,
+    Expression<bool>? titleFinal,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -12834,7 +12831,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
       if (mimeType != null) 'mime_type': mimeType,
       if (addedAt != null) 'added_at': addedAt,
       if (renamedTitle != null) 'renamed_title': renamedTitle,
-      if (titleFromTags != null) 'title_from_tags': titleFromTags,
+      if (titleFinal != null) 'title_final': titleFinal,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -12852,7 +12849,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
     Value<String>? mimeType,
     Value<DateTime>? addedAt,
     Value<String?>? renamedTitle,
-    Value<bool>? titleFromTags,
+    Value<bool>? titleFinal,
     Value<int>? rowid,
   }) {
     return LocalFilesCompanion(
@@ -12868,7 +12865,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
       mimeType: mimeType ?? this.mimeType,
       addedAt: addedAt ?? this.addedAt,
       renamedTitle: renamedTitle ?? this.renamedTitle,
-      titleFromTags: titleFromTags ?? this.titleFromTags,
+      titleFinal: titleFinal ?? this.titleFinal,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -12912,8 +12909,8 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
     if (renamedTitle.present) {
       map['renamed_title'] = Variable<String>(renamedTitle.value);
     }
-    if (titleFromTags.present) {
-      map['title_from_tags'] = Variable<bool>(titleFromTags.value);
+    if (titleFinal.present) {
+      map['title_final'] = Variable<bool>(titleFinal.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -12936,7 +12933,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
           ..write('mimeType: $mimeType, ')
           ..write('addedAt: $addedAt, ')
           ..write('renamedTitle: $renamedTitle, ')
-          ..write('titleFromTags: $titleFromTags, ')
+          ..write('titleFinal: $titleFinal, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -22094,7 +22091,7 @@ typedef $$LocalFilesTableCreateCompanionBuilder = LocalFilesCompanion Function({
   required String mimeType,
   required DateTime addedAt,
   Value<String?> renamedTitle,
-  Value<bool> titleFromTags,
+  Value<bool> titleFinal,
   Value<int> rowid,
 });
 typedef $$LocalFilesTableUpdateCompanionBuilder = LocalFilesCompanion Function({
@@ -22110,7 +22107,7 @@ typedef $$LocalFilesTableUpdateCompanionBuilder = LocalFilesCompanion Function({
   Value<String> mimeType,
   Value<DateTime> addedAt,
   Value<String?> renamedTitle,
-  Value<bool> titleFromTags,
+  Value<bool> titleFinal,
   Value<int> rowid,
 });
 
@@ -22183,8 +22180,8 @@ class $$LocalFilesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<bool> get titleFromTags => $composableBuilder(
-    column: $table.titleFromTags,
+  ColumnFilters<bool> get titleFinal => $composableBuilder(
+    column: $table.titleFinal,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -22258,8 +22255,8 @@ class $$LocalFilesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<bool> get titleFromTags => $composableBuilder(
-    column: $table.titleFromTags,
+  ColumnOrderings<bool> get titleFinal => $composableBuilder(
+    column: $table.titleFinal,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -22317,8 +22314,8 @@ class $$LocalFilesTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<bool> get titleFromTags => $composableBuilder(
-    column: $table.titleFromTags,
+  GeneratedColumn<bool> get titleFinal => $composableBuilder(
+    column: $table.titleFinal,
     builder: (column) => column,
   );
 }
@@ -22366,7 +22363,7 @@ class $$LocalFilesTableTableManager
                 Value<String> mimeType = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<String?> renamedTitle = const Value.absent(),
-                Value<bool> titleFromTags = const Value.absent(),
+                Value<bool> titleFinal = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalFilesCompanion(
                 id: id,
@@ -22381,7 +22378,7 @@ class $$LocalFilesTableTableManager
                 mimeType: mimeType,
                 addedAt: addedAt,
                 renamedTitle: renamedTitle,
-                titleFromTags: titleFromTags,
+                titleFinal: titleFinal,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -22398,7 +22395,7 @@ class $$LocalFilesTableTableManager
                 required String mimeType,
                 required DateTime addedAt,
                 Value<String?> renamedTitle = const Value.absent(),
-                Value<bool> titleFromTags = const Value.absent(),
+                Value<bool> titleFinal = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalFilesCompanion.insert(
                 id: id,
@@ -22413,7 +22410,7 @@ class $$LocalFilesTableTableManager
                 mimeType: mimeType,
                 addedAt: addedAt,
                 renamedTitle: renamedTitle,
-                titleFromTags: titleFromTags,
+                titleFinal: titleFinal,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -10810,18 +10810,17 @@ class Shape41 extends i0.VersionedTable {
       columnsByName['added_at']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<String> get renamedTitle =>
       columnsByName['renamed_title']! as i1.GeneratedColumn<String>;
-  i1.GeneratedColumn<int> get titleFromTags =>
-      columnsByName['title_from_tags']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get titleFinal =>
+      columnsByName['title_final']! as i1.GeneratedColumn<int>;
 }
 
 i1.GeneratedColumn<int> _column_132(String aliasedName) =>
     i1.GeneratedColumn<int>(
-      'title_from_tags',
+      'title_final',
       aliasedName,
       false,
       type: i1.DriftSqlType.int,
-      $customConstraints:
-          'NOT NULL DEFAULT 1 CHECK (title_from_tags IN (0, 1))',
+      $customConstraints: 'NOT NULL DEFAULT 1 CHECK (title_final IN (0, 1))',
       defaultValue: const i1.CustomExpression('1'),
     );
 i0.MigrationStepWithVersion migrationSteps({

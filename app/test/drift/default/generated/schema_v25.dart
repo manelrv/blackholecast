@@ -10205,13 +10205,13 @@ class LocalFiles extends Table with TableInfo<LocalFiles, LocalFilesData> {
     requiredDuringInsert: false,
     $customConstraints: 'NULL',
   );
-  late final GeneratedColumn<int> titleFromTags = GeneratedColumn<int>(
-    'title_from_tags',
+  late final GeneratedColumn<int> titleFinal = GeneratedColumn<int>(
+    'title_final',
     aliasedName,
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    $customConstraints: 'NOT NULL DEFAULT 1 CHECK (title_from_tags IN (0, 1))',
+    $customConstraints: 'NOT NULL DEFAULT 1 CHECK (title_final IN (0, 1))',
     defaultValue: const CustomExpression('1'),
   );
   @override
@@ -10228,7 +10228,7 @@ class LocalFiles extends Table with TableInfo<LocalFiles, LocalFilesData> {
     mimeType,
     addedAt,
     renamedTitle,
-    titleFromTags,
+    titleFinal,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -10289,9 +10289,9 @@ class LocalFiles extends Table with TableInfo<LocalFiles, LocalFilesData> {
         DriftSqlType.string,
         data['${effectivePrefix}renamed_title'],
       ),
-      titleFromTags: attachedDatabase.typeMapping.read(
+      titleFinal: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
-        data['${effectivePrefix}title_from_tags'],
+        data['${effectivePrefix}title_final'],
       )!,
     );
   }
@@ -10320,7 +10320,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
   final String mimeType;
   final String addedAt;
   final String? renamedTitle;
-  final int titleFromTags;
+  final int titleFinal;
   const LocalFilesData({
     required this.id,
     required this.title,
@@ -10334,7 +10334,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
     required this.mimeType,
     required this.addedAt,
     this.renamedTitle,
-    required this.titleFromTags,
+    required this.titleFinal,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -10361,7 +10361,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
     if (!nullToAbsent || renamedTitle != null) {
       map['renamed_title'] = Variable<String>(renamedTitle);
     }
-    map['title_from_tags'] = Variable<int>(titleFromTags);
+    map['title_final'] = Variable<int>(titleFinal);
     return map;
   }
 
@@ -10389,7 +10389,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
       renamedTitle: renamedTitle == null && nullToAbsent
           ? const Value.absent()
           : Value(renamedTitle),
-      titleFromTags: Value(titleFromTags),
+      titleFinal: Value(titleFinal),
     );
   }
 
@@ -10411,7 +10411,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
       mimeType: serializer.fromJson<String>(json['mimeType']),
       addedAt: serializer.fromJson<String>(json['addedAt']),
       renamedTitle: serializer.fromJson<String?>(json['renamedTitle']),
-      titleFromTags: serializer.fromJson<int>(json['titleFromTags']),
+      titleFinal: serializer.fromJson<int>(json['titleFinal']),
     );
   }
   @override
@@ -10430,7 +10430,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
       'mimeType': serializer.toJson<String>(mimeType),
       'addedAt': serializer.toJson<String>(addedAt),
       'renamedTitle': serializer.toJson<String?>(renamedTitle),
-      'titleFromTags': serializer.toJson<int>(titleFromTags),
+      'titleFinal': serializer.toJson<int>(titleFinal),
     };
   }
 
@@ -10447,7 +10447,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
     String? mimeType,
     String? addedAt,
     Value<String?> renamedTitle = const Value.absent(),
-    int? titleFromTags,
+    int? titleFinal,
   }) => LocalFilesData(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -10463,7 +10463,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
     mimeType: mimeType ?? this.mimeType,
     addedAt: addedAt ?? this.addedAt,
     renamedTitle: renamedTitle.present ? renamedTitle.value : this.renamedTitle,
-    titleFromTags: titleFromTags ?? this.titleFromTags,
+    titleFinal: titleFinal ?? this.titleFinal,
   );
   LocalFilesData copyWithCompanion(LocalFilesCompanion data) {
     return LocalFilesData(
@@ -10487,9 +10487,9 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
       renamedTitle: data.renamedTitle.present
           ? data.renamedTitle.value
           : this.renamedTitle,
-      titleFromTags: data.titleFromTags.present
-          ? data.titleFromTags.value
-          : this.titleFromTags,
+      titleFinal: data.titleFinal.present
+          ? data.titleFinal.value
+          : this.titleFinal,
     );
   }
 
@@ -10508,7 +10508,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
           ..write('mimeType: $mimeType, ')
           ..write('addedAt: $addedAt, ')
           ..write('renamedTitle: $renamedTitle, ')
-          ..write('titleFromTags: $titleFromTags')
+          ..write('titleFinal: $titleFinal')
           ..write(')'))
         .toString();
   }
@@ -10527,7 +10527,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
     mimeType,
     addedAt,
     renamedTitle,
-    titleFromTags,
+    titleFinal,
   );
   @override
   bool operator ==(Object other) =>
@@ -10545,7 +10545,7 @@ class LocalFilesData extends DataClass implements Insertable<LocalFilesData> {
           other.mimeType == this.mimeType &&
           other.addedAt == this.addedAt &&
           other.renamedTitle == this.renamedTitle &&
-          other.titleFromTags == this.titleFromTags);
+          other.titleFinal == this.titleFinal);
 }
 
 class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
@@ -10561,7 +10561,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
   final Value<String> mimeType;
   final Value<String> addedAt;
   final Value<String?> renamedTitle;
-  final Value<int> titleFromTags;
+  final Value<int> titleFinal;
   final Value<int> rowid;
   const LocalFilesCompanion({
     this.id = const Value.absent(),
@@ -10576,7 +10576,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
     this.mimeType = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.renamedTitle = const Value.absent(),
-    this.titleFromTags = const Value.absent(),
+    this.titleFinal = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LocalFilesCompanion.insert({
@@ -10592,7 +10592,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
     required String mimeType,
     required String addedAt,
     this.renamedTitle = const Value.absent(),
-    this.titleFromTags = const Value.absent(),
+    this.titleFinal = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -10614,7 +10614,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
     Expression<String>? mimeType,
     Expression<String>? addedAt,
     Expression<String>? renamedTitle,
-    Expression<int>? titleFromTags,
+    Expression<int>? titleFinal,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -10630,7 +10630,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
       if (mimeType != null) 'mime_type': mimeType,
       if (addedAt != null) 'added_at': addedAt,
       if (renamedTitle != null) 'renamed_title': renamedTitle,
-      if (titleFromTags != null) 'title_from_tags': titleFromTags,
+      if (titleFinal != null) 'title_final': titleFinal,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -10648,7 +10648,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
     Value<String>? mimeType,
     Value<String>? addedAt,
     Value<String?>? renamedTitle,
-    Value<int>? titleFromTags,
+    Value<int>? titleFinal,
     Value<int>? rowid,
   }) {
     return LocalFilesCompanion(
@@ -10664,7 +10664,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
       mimeType: mimeType ?? this.mimeType,
       addedAt: addedAt ?? this.addedAt,
       renamedTitle: renamedTitle ?? this.renamedTitle,
-      titleFromTags: titleFromTags ?? this.titleFromTags,
+      titleFinal: titleFinal ?? this.titleFinal,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -10708,8 +10708,8 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
     if (renamedTitle.present) {
       map['renamed_title'] = Variable<String>(renamedTitle.value);
     }
-    if (titleFromTags.present) {
-      map['title_from_tags'] = Variable<int>(titleFromTags.value);
+    if (titleFinal.present) {
+      map['title_final'] = Variable<int>(titleFinal.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -10732,7 +10732,7 @@ class LocalFilesCompanion extends UpdateCompanion<LocalFilesData> {
           ..write('mimeType: $mimeType, ')
           ..write('addedAt: $addedAt, ')
           ..write('renamedTitle: $renamedTitle, ')
-          ..write('titleFromTags: $titleFromTags, ')
+          ..write('titleFinal: $titleFinal, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();

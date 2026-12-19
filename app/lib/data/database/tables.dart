@@ -331,10 +331,10 @@ class LocalFiles extends Table {
   DateTimeColumn get addedAt => dateTime()();
   TextColumn get renamedTitle => text().nullable()();
 
-  /// Whether [title] was read from a tag (v25, S6/S15): false when it is the
-  /// file-name fallback or was completed from a followed podcast's episode, so
-  /// only a title that is not a tag may be completed.
-  BoolColumn get titleFromTags => boolean().withDefault(const Constant(true))();
+  /// Whether [title] is settled (v25, S6/S15): true when a tag gave it or a
+  /// followed podcast's episode completed it; false only for the file-name
+  /// fallback that may still be completed. A settled title is never replaced.
+  BoolColumn get titleFinal => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};

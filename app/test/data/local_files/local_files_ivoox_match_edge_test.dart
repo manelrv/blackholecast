@@ -243,4 +243,23 @@ void main() {
       expect((await add()).album, 'Mirror');
     },
   );
+
+  test('recheck T10: a legacy hostless URL never becomes a path', () async {
+    final file = await add();
+    await db.customStatement(
+        'UPDATE local_files SET cover_file_name = ? WHERE id = ?',
+        ['https:///cover.jpg', file.id]);
+    expect((await library.get(file.id))!.coverPath, isNull);
+  });
+
+  test('recheck T10: backfill does not replace an already completed title',
+      () async {
+    await follow();
+    final file = await add();
+    expect(file.title, realTitle);
+    await db.customStatement('UPDATE episodes SET title = ? WHERE guid = ?',
+        ['Corrected feed title', guid]);
+    expect(await backfill(), 0);
+    expect((await library.get(file.id))!.title, realTitle);
+  });
 }

@@ -33,8 +33,7 @@ LocalFile localFileFromRow(LocalFileRow row, String directory) => LocalFile(
       ? null
       : Duration(milliseconds: row.durationMs!),
   path: '$directory${Platform.pathSeparator}${row.fileName}',
-  coverPath:
-      row.coverFileName == null || remoteCoverUri(row.coverFileName) != null
+  coverPath: !isGeneratedCoverName(row.coverFileName)
       ? null
       : '$directory${Platform.pathSeparator}${row.coverFileName}',
   coverUrl: remoteCoverUri(row.coverFileName),
@@ -170,7 +169,7 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       final row = LocalFilesCompanion.insert(
         id: id,
         title: tagTitle ?? match?.title ?? localFileStem(name),
-        titleFromTags: Value(tagTitle != null),
+        titleFinal: Value(tagTitle != null || match?.title != null),
         artist: Value(_clean(tags.artist) ?? match?.podcast),
         album: Value(_clean(tags.album) ?? match?.podcast),
         durationMs: Value(tags.durationMs),
@@ -241,7 +240,7 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     } catch (_) {}
     await _unlink([
       row.fileName,
-      if (remoteCoverUri(row.coverFileName) == null) ?row.coverFileName,
+      if (isGeneratedCoverName(row.coverFileName)) row.coverFileName!,
     ], await _directory());
   }
 
@@ -282,10 +281,10 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     var changed = 0;
     for (final row in await _db.select(_db.localFiles).get()) {
       if (ivooxAudioId(row.originalName) == null) continue;
-      // The title is "missing" when no tag gave it (the file-name fallback or
-      // an earlier completion); the user's own title lives in `renamed_title`
-      // and is never touched.
-      final untitled = !row.titleFromTags;
+      // Only the file-name fallback is "missing": a title a tag gave, or an
+      // earlier completion, is final. The user's own title lives in
+      // `renamed_title` and is never touched.
+      final untitled = !row.titleFinal;
       if (!untitled &&
           row.artist != null &&
           row.album != null &&
@@ -294,9 +293,8 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       }
       final match = await findIvooxMatch(_db, row.originalName);
       if (match == null) continue;
-      final title = untitled && match.title != row.title ? match.title : null;
       final cover = row.coverFileName == null ? match.cover : null;
-      if (title == null &&
+      if (!untitled &&
           row.artist != null &&
           row.album != null &&
           cover == null) {
@@ -308,7 +306,8 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
             _db.localFiles,
           )..where((f) => f.id.equals(row.id))).write(
             LocalFilesCompanion(
-              title: title == null ? const Value.absent() : Value(title),
+              title: untitled ? Value(match.title) : const Value.absent(),
+              titleFinal: untitled ? const Value(true) : const Value.absent(),
               artist: row.artist == null
                   ? Value(match.podcast)
                   : const Value.absent(),

@@ -31,6 +31,19 @@ String localFileStem(String name) {
   return stem.trim().isEmpty ? name : stem.trim();
 }
 
+/// The shape of the cover file names the import writes into the folder of the
+/// copies: `<id>.cover.<ext>` (see `_coverExtension`). Nothing with a path
+/// separator, a colon or a dot-dot can match.
+final _generatedCover = RegExp(
+  r'^[A-Za-z0-9_-]+\.cover\.(png|jpg|webp|gif|img)$',
+);
+
+/// Whether [name] is a cover file name the import generated. The one test
+/// that decides a stored `cover_file_name` is a file of the folder of the
+/// copies (read it, unlink it); anything else is never joined to a path.
+bool isGeneratedCoverName(String? name) =>
+    name != null && _generatedCover.hasMatch(name);
+
 /// The remote cover a `local_files.cover_file_name` holds (S15): an absolute
 /// http(s) URL with a host; null for anything else, so a stored value is
 /// either such a URL or a plain generated file name. The one predicate the

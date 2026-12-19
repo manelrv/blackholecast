@@ -237,25 +237,35 @@ class AppDatabase extends _$AppDatabase {
           );
         });
       },
-      // v25: whether a file's title came from a tag (S6/S15): adds
-      // `title_from_tags` to `local_files` (existing rows get true), then sets
-      // false on the rows whose title is the file-name fallback so they can
-      // still be completed from a followed podcast. Nothing else is touched.
+      // v25: whether a file's title is settled (S6/S15): adds `title_final` to
+      // `local_files` (existing rows get true), then sets false on the rows
+      // whose title is the file-name fallback so they can still be completed
+      // from a followed podcast. Nothing else is touched.
+      // One transaction, and the column is added only when it is missing, so a
+      // step that was interrupted (a kill before drift stamped the version)
+      // runs again: no half state and no duplicate-column error.
       from24To25: (m, schema) async {
-        await m.addColumn(schema.localFiles, schema.localFiles.titleFromTags);
-        final rows = await m.database
-            .customSelect('SELECT id, title, original_name FROM local_files')
-            .get();
-        for (final row in rows) {
-          if (row.read<String>('title') !=
-              localFileStem(row.read<String>('original_name'))) {
-            continue;
+        await m.database.transaction(() async {
+          final columns = await m.database
+              .customSelect('PRAGMA table_info(local_files)')
+              .get();
+          if (!columns.any((c) => c.read<String>('name') == 'title_final')) {
+            await m.addColumn(schema.localFiles, schema.localFiles.titleFinal);
           }
-          await m.database.customStatement(
-            'UPDATE local_files SET title_from_tags = 0 WHERE id = ?',
-            [row.read<String>('id')],
-          );
-        }
+          final rows = await m.database
+              .customSelect('SELECT id, title, original_name FROM local_files')
+              .get();
+          for (final row in rows) {
+            if (row.read<String>('title') !=
+                localFileStem(row.read<String>('original_name'))) {
+              continue;
+            }
+            await m.database.customStatement(
+              'UPDATE local_files SET title_final = 0 WHERE id = ?',
+              [row.read<String>('id')],
+            );
+          }
+        });
       },
       // v24: "My files" (I42, D54): the user's own audio, copied into the app.
       // One new table; nothing existing is touched (no ALTER, UPDATE or
