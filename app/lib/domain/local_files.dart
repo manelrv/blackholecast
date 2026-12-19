@@ -73,6 +73,7 @@ class LocalFile {
     this.album,
     this.duration,
     this.coverPath,
+    this.coverUrl,
     this.renamedTitle,
   });
 
@@ -97,6 +98,14 @@ class LocalFile {
   /// Absolute path of the embedded cover saved beside the copy.
   final String? coverPath;
 
+  /// The cover of the episode a followed podcast lists for this file (S15):
+  /// a remote URL the app already shows for that podcast, never downloaded for
+  /// the file. Only when the tags have no cover.
+  final Uri? coverUrl;
+
+  /// What shows as the cover: the embedded one, else [coverUrl].
+  Uri? get imageUri => coverPath != null ? Uri.file(coverPath!) : coverUrl;
+
   /// The name of the file as the user had it.
   final String originalName;
   final int sizeBytes;
@@ -115,7 +124,7 @@ class LocalFile {
     feedUrl: localFilesFeedUrl,
     title: album ?? artist ?? '',
     author: artist,
-    imageUrl: coverPath == null ? null : Uri.file(coverPath!),
+    imageUrl: imageUri,
     addedAt: addedAt,
   );
 
@@ -128,7 +137,7 @@ class LocalFile {
       lengthBytes: sizeBytes,
       mimeType: mimeType,
     ),
-    imageUrl: coverPath == null ? null : Uri.file(coverPath!),
+    imageUrl: imageUri,
     publishedAt: addedAt,
     duration: duration,
     firstSeenAt: addedAt,
@@ -190,4 +199,11 @@ abstract interface class LocalFileLibrary {
   /// Deletes the files of the storage folder that no row claims (an import or a
   /// delete that was interrupted). Never touches a claimed file.
   Future<void> removeStrays();
+
+  /// S15: gives each file whose name carries an iVoox id (and that lacks a
+  /// tag) the title, podcast (as artist and album) and cover of the stored
+  /// episode of a followed podcast that has that id. Local data only: no
+  /// network, nothing synced. Idempotent; does nothing for a feed that is not
+  /// followed. Returns how many files changed.
+  Future<int> completeFromFollowed();
 }

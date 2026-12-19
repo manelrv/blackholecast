@@ -9,6 +9,8 @@ import '../../domain/local_files.dart';
 import '../app_storage.dart';
 import '../database/app_database.dart';
 import '../transcripts/generated_transcript_store.dart';
+import '../../domain/ivoox_id.dart';
+import 'ivoox_match.dart';
 
 /// Name of the folder of the copies inside the app data directory.
 const localFilesDirectoryName = 'my_files';
@@ -18,6 +20,12 @@ Future<Directory> defaultLocalFilesDirectory() async => Directory(
   '${(await appDataDirectory()).path}${Platform.pathSeparator}'
   '$localFilesDirectoryName',
 );
+
+/// Whether a `cover_file_name` is a remote cover (S15), not a file in the
+/// folder of the copies: the cover of a followed podcast's episode that
+/// completed an untagged file, kept in the same column (no migration).
+bool isRemoteCoverName(String? name) =>
+    name != null && (name.startsWith('https://') || name.startsWith('http://'));
 
 /// The file of a `local_files` [row], its copy and cover under [directory]
 /// (the path of the folder of the copies).
@@ -31,9 +39,12 @@ LocalFile localFileFromRow(LocalFileRow row, String directory) => LocalFile(
       ? null
       : Duration(milliseconds: row.durationMs!),
   path: '$directory${Platform.pathSeparator}${row.fileName}',
-  coverPath: row.coverFileName == null
+  coverPath: row.coverFileName == null || isRemoteCoverName(row.coverFileName)
       ? null
       : '$directory${Platform.pathSeparator}${row.coverFileName}',
+  coverUrl: isRemoteCoverName(row.coverFileName)
+      ? Uri.tryParse(row.coverFileName!)
+      : null,
   originalName: row.originalName,
   sizeBytes: row.sizeBytes,
   mimeType: row.mimeType,
@@ -160,14 +171,16 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
         await File('${dir.path}${Platform.pathSeparator}$coverName')
             .writeAsBytes(tags.cover!, flush: true);
       }
+      // S15: what the tags lack comes from a followed podcast's episode.
+      final match = await findIvooxMatch(_db, name);
       final row = LocalFilesCompanion.insert(
         id: id,
-        title: _clean(tags.title) ?? _stem(name),
-        artist: Value(_clean(tags.artist)),
-        album: Value(_clean(tags.album)),
+        title: _clean(tags.title) ?? match?.title ?? _stem(name),
+        artist: Value(_clean(tags.artist) ?? match?.podcast),
+        album: Value(_clean(tags.album) ?? match?.podcast),
         durationMs: Value(tags.durationMs),
         fileName: fileName,
-        coverFileName: Value(coverName),
+        coverFileName: Value(coverName ?? match?.cover?.toString()),
         originalName: name,
         sizeBytes: size,
         mimeType: mime,
@@ -231,7 +244,10 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     try {
       await _transcripts?.delete(localFilesFeedUrl, id);
     } catch (_) {}
-    await _unlink([row.fileName, ?row.coverFileName], await _directory());
+    await _unlink([
+      row.fileName,
+      if (!isRemoteCoverName(row.coverFileName)) ?row.coverFileName,
+    ], await _directory());
   }
 
   @override
@@ -264,6 +280,53 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
         // Tried again at the next start.
       }
     }
+  }
+
+  @override
+  Future<int> completeFromFollowed() async {
+    var changed = 0;
+    for (final row in await _db.select(_db.localFiles).get()) {
+      if (ivooxAudioId(row.originalName) == null) continue;
+      // The title is "missing" when it is the file-name fallback; the user's
+      // own title lives in `renamed_title` and is never touched.
+      final untitled = row.title == _stem(row.originalName);
+      if (!untitled &&
+          row.artist != null &&
+          row.album != null &&
+          row.coverFileName != null) {
+        continue;
+      }
+      final match = await findIvooxMatch(_db, row.originalName);
+      if (match == null) continue;
+      final title = untitled && match.title != row.title ? match.title : null;
+      final cover = row.coverFileName == null ? match.cover : null;
+      if (title == null &&
+          row.artist != null &&
+          row.album != null &&
+          cover == null) {
+        continue;
+      }
+      // Absent on a row that was deleted meanwhile: nothing is written.
+      final n =
+          await (_db.update(
+            _db.localFiles,
+          )..where((f) => f.id.equals(row.id))).write(
+            LocalFilesCompanion(
+              title: title == null ? const Value.absent() : Value(title),
+              artist: row.artist == null
+                  ? Value(match.podcast)
+                  : const Value.absent(),
+              album: row.album == null
+                  ? Value(match.podcast)
+                  : const Value.absent(),
+              coverFileName: cover == null
+                  ? const Value.absent()
+                  : Value(cover.toString()),
+            ),
+          );
+      if (n > 0) changed++;
+    }
+    return changed;
   }
 
   /// Unlinks the named files of [dir]; one that is already gone or cannot be

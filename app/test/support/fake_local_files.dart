@@ -17,6 +17,9 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
   final imported = <String>[];
   final deleted = <String>[];
 
+  /// How many times the completion from followed podcasts (S15) was asked.
+  var completions = 0;
+
   /// Fails every import of a name in here as unreadable.
   final unreadable = <String>{};
 
@@ -100,6 +103,7 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
       duration: f.duration,
       path: f.path,
       coverPath: f.coverPath,
+      coverUrl: f.coverUrl,
       originalName: f.originalName,
       sizeBytes: f.sizeBytes,
       mimeType: f.mimeType,
@@ -117,6 +121,12 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
 
   @override
   Future<void> removeStrays() async {}
+
+  @override
+  Future<int> completeFromFollowed() async {
+    completions++;
+    return 0;
+  }
 }
 
 /// A picker that answers with [next] (empty: the user cancelled) and records
