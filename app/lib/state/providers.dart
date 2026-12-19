@@ -67,6 +67,8 @@ import '../data/database/sync_keys.dart' show LocalSettings;
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_auto_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
+import '../data/local_files/drift_local_file_library.dart';
+import '../data/local_files/local_files_episode_files.dart';
 import '../data/network/connectivity_network_status.dart';
 import '../data/transcription/device_storage.dart';
 import '../data/transcription/engine_transcription_jobs.dart';
@@ -93,6 +95,7 @@ import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
+import '../domain/local_files.dart';
 import '../domain/clip_player.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_list.dart';
@@ -848,6 +851,22 @@ final podcastDownloadsProvider =
           ref.watch(downloadManagerProvider).watchPodcast(feedUrl),
     );
 
+/// The user's own audio files (My files, I42). One instance; `bootstrapAudio`
+/// overrides it with the one the player resolves local files with.
+final localFileLibraryProvider = Provider<LocalFileLibrary>(
+  (ref) => DriftLocalFileLibrary(ref.watch(databaseProvider)),
+);
+
+/// The files of My files, newest first.
+final localFilesProvider = StreamProvider<List<LocalFile>>(
+  (ref) => ref.watch(localFileLibraryProvider).watchAll(),
+);
+
+/// Bytes the copies of My files use.
+final localFilesBytesProvider = StreamProvider<int>(
+  (ref) => ref.watch(localFileLibraryProvider).watchTotalBytes(),
+);
+
 /// Bytes used by downloaded episodes.
 final downloadedBytesProvider = StreamProvider<int>(
   (ref) => ref.watch(downloadManagerProvider).watchTotalBytes(),
@@ -904,7 +923,10 @@ final Provider<EpisodePlayer> episodePlayerProvider = Provider<EpisodePlayer>((
 ) {
   final player = JustAudioEpisodePlayer(
     states: ref.watch(episodeStateRepositoryProvider),
-    localFiles: ref.watch(downloadManagerProvider),
+    localFiles: LocalFilesEpisodeFiles(
+      ref.watch(localFileLibraryProvider),
+      ref.watch(downloadManagerProvider),
+    ),
     podcastSettings: ref.watch(podcastPlaybackSettingsRepositoryProvider),
     chapters: ref.watch(episodeChaptersProvider),
   );

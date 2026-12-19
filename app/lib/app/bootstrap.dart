@@ -33,6 +33,8 @@ import '../data/database/settings_playback_effects.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
 import '../data/feed/feed_fetcher.dart';
+import '../data/local_files/drift_local_file_library.dart';
+import '../data/local_files/local_files_episode_files.dart';
 import '../data/player/android_effects.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/effect_routing_episode_player.dart';
@@ -286,9 +288,12 @@ Future<List<Override>> bootstrapAudio({
   );
   final states = DriftEpisodeStateRepository(db);
   final podcastSettings = DriftPodcastPlaybackSettingsRepository(db);
+  // The player resolves a file of My files (I42) before the downloads.
+  final localFiles = DriftLocalFileLibrary(db);
+  final playable = LocalFilesEpisodeFiles(localFiles, downloads);
   final player = createPlayer != null
-      ? createPlayer(states, downloads, podcastSettings)
-      : _createPlayer(states, downloads, podcastSettings, chapters, effects);
+      ? createPlayer(states, playable, podcastSettings)
+      : _createPlayer(states, playable, podcastSettings, chapters, effects);
   // Highlight clips are previews: the three observers ignore the player while
   // one plays.
   final clips = ClipController(player, states: () => states);
@@ -441,6 +446,12 @@ Future<List<Override>> bootstrapAudio({
     debugPrint('Audio session setup failed (${e.runtimeType}).');
   }
 
+  // Copies left by an import or a delete that was interrupted.
+  unawaited(
+    localFiles.removeStrays().catchError((Object e) {
+      debugPrint('My files cleanup failed (${e.runtimeType}).');
+    }),
+  );
   unawaited(
     downloads.start().catchError((Object e) {
       debugPrint('Downloads unavailable (${e.runtimeType}).');
@@ -475,6 +486,7 @@ Future<List<Override>> bootstrapAudio({
     lastStationStoreProvider.overrideWithValue(SettingsLastStationStore(db)),
     playbackEffectsStoreProvider.overrideWithValue(effects),
     downloadManagerProvider.overrideWithValue(downloads),
+    localFileLibraryProvider.overrideWithValue(localFiles),
     episodeChaptersProvider.overrideWithValue(chapters),
     episodeStateRepositoryProvider.overrideWithValue(states),
     episodePlayerProvider.overrideWithValue(player),

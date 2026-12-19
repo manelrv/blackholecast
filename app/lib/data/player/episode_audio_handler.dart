@@ -12,6 +12,7 @@ import '../../domain/browse_source.dart';
 import '../../domain/browse_tree.dart';
 import '../../domain/episode_list.dart' show displayEpisodeTitle;
 import '../../domain/episode_player.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import '../../domain/radio_station.dart';
@@ -156,10 +157,18 @@ audio.MediaItem? mediaItemFor(
         : '${chapter.title} \u2014 $title',
     album: podcast?.title,
     artist: author == null || author.isEmpty || repeatsPodcast ? null : author,
-    artUri: browseArtUri(episode.imageUrl ?? podcast?.imageUrl),
+    artUri: _artFor(episode.imageUrl ?? podcast?.imageUrl, podcast),
     duration: state.duration,
   );
 }
+
+/// The art of the system's now-playing item. The cover saved from a file of My
+/// files (I42) is the app's own `file:` URL, which the media session reads;
+/// [browseArtUri] drops such URLs because a car (another process) cannot.
+Uri? _artFor(Uri? url, Podcast? podcast) =>
+    url != null && url.scheme == 'file' && isLocalFeedUrl(podcast?.feedUrl)
+    ? url
+    : browseArtUri(url);
 
 /// `PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN` (-1 ms): the session has no
 /// position to show.
@@ -433,6 +442,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   Future<void> _useCachedArt(Uri remote) async {
     final lookup = _coverFile;
     if (lookup == null) return;
+    // Already a file of the app: nothing to look up.
+    if (remote.scheme == 'file') return;
     final Uri? file;
     try {
       file = await lookup(remote);

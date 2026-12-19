@@ -18,6 +18,7 @@ import 'package:blackholecast/state/radio.dart' show lastStationStoreProvider;
 import 'package:blackholecast/data/widget/widget_commands.dart';
 import 'package:blackholecast/data/widget/widget_publisher.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
+import 'package:blackholecast/data/local_files/local_files_episode_files.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/discover.dart';
@@ -504,7 +505,9 @@ void main() {
       await pumpEventQueue();
       final manager = container.read(downloadManagerProvider);
       expect(manager, isA<DriftDownloadManager>());
-      expect(playerFiles, same(manager));
+      // The player resolves My files first and asks the one download manager
+      // for everything else.
+      expect(playerFiles, isA<LocalFilesEpisodeFiles>());
       expect(downloader.started, 1);
     });
 
@@ -515,7 +518,7 @@ void main() {
         ),
       );
       addTearDown(container.dispose);
-      expect(container.read(downloadManagerProvider), same(playerFiles));
+      expect(playerFiles, isA<LocalFilesEpisodeFiles>());
     });
 
     test('a downloader that fails to start does not stop the app', () async {
