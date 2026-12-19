@@ -160,6 +160,42 @@ void main() {
       );
     });
 
+    testWidgets('the first time a grouping is chosen, every group is '
+        'collapsed: tagged and untagged files, in all three modes', (
+      tester,
+    ) async {
+      await open(tester);
+      // One file in progress and one played, so Status has all three groups.
+      await states.savePosition(
+        localFilesFeedUrl,
+        'a',
+        const Duration(seconds: 9),
+      );
+      await states.markPlayed(localFilesFeedUrl, 'b');
+      await tester.pumpAndSettle();
+      for (final (control, mode, keys) in [
+        (l10n.myFilesGroupAlbum, LocalFileGroupBy.album, ['Alfa', 'Beta', '']),
+        (l10n.myFilesGroupArtist, LocalFileGroupBy.artist, ['Ana', '']),
+        (
+          l10n.myFilesGroupStatus,
+          LocalFileGroupBy.status,
+          ['inProgress', 'unplayed', 'played'],
+        ),
+      ]) {
+        await choose(tester, 'my-files-group', control);
+        expect(store.view.group, mode);
+        expect(store.view.expanded[mode] ?? const <String>{}, isEmpty);
+        expect(shown(tester), isEmpty, reason: '$mode shows no row');
+        for (final key in keys) {
+          expect(
+            groupHeader(mode, key),
+            findsOneWidget,
+            reason: '$mode group "$key" is there, collapsed',
+          );
+        }
+      }
+    });
+
     testWidgets('a group opens and closes, the sort applies inside it', (
       tester,
     ) async {
