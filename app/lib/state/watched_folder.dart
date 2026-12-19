@@ -188,8 +188,9 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
     // The decision is made; the rest changes the watch, one change at a time.
     final target = picked;
     final committed = await _exclusive(() async {
-      final previous = (await future).folder;
+      final previous = state.value?.folder;
       _generation++;
+      state = AsyncData(WatchedFolderState(folder: target));
       if (!copyExisting) {
         await _store.markImported(target.uri, {
           for (final e in existing) e.id: e.lastModified,
@@ -197,7 +198,6 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
       }
       await _store.write(target);
       await _store.writeProblem(null);
-      state = AsyncData(WatchedFolderState(folder: target));
       if (previous != null && previous.uri != target.uri) {
         await _platform.release(previous.uri);
       }
@@ -215,15 +215,23 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
 
   /// Stops watching: gives back the permission and forgets the folder. What
   /// was imported stays remembered for that folder.
-  Future<void> stop() => _exclusive(() async {
+  Future<void> stop() async {
     final folder = (await future).folder;
     if (folder == null) return;
+    // In one synchronous step: the old watch is over for everyone who looks (a
+    // scan that starts now sees no folder; one running is stale). The release
+    // and the writes follow, in turn.
     _generation++;
-    await _platform.release(folder.uri);
-    await _store.write(null);
-    await _store.writeProblem(null);
     state = const AsyncData(WatchedFolderState());
-  });
+    await _exclusive(() async {
+      await _platform.release(folder.uri);
+      // A folder chosen while this waited is not ours to forget.
+      if (state.value?.folder == null) {
+        await _store.write(null);
+        await _store.writeProblem(null);
+      }
+    });
+  }
 
   /// Copies the audio of the folder that is new. Never throws: a scan is
   /// background work. A revoked permission or a missing folder turns the
@@ -231,12 +239,19 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
   /// published ([watchedFolderNoticeProvider]).
   Future<WatchedFolderScanResult> scan() async {
     if (!_platform.available) return const WatchedFolderScanResult();
+    // Loaded before the snapshot, which must not wait for anything.
+    if (state.value == null) await future;
+    // The folder and its generation, taken together: a watch that is being
+    // stopped or replaced has already changed both.
+    final folder = state.value?.folder;
     final generation = _generation;
-    if (_scanning == generation) return const WatchedFolderScanResult();
+    if (folder == null || _scanning == generation) {
+      return const WatchedFolderScanResult();
+    }
     _scanning = generation;
     var result = const WatchedFolderScanResult();
     try {
-      result = await _scan(generation);
+      result = await _scan(generation, folder);
     } on Object {
       // Nothing to report: the next scan tries again.
     } finally {
@@ -254,10 +269,11 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
 
   bool _stale(int generation) => generation != _generation;
 
-  Future<WatchedFolderScanResult> _scan(int generation) async {
+  Future<WatchedFolderScanResult> _scan(
+    int generation,
+    WatchedFolder folder,
+  ) async {
     const nothing = WatchedFolderScanResult();
-    final folder = (await future).folder;
-    if (folder == null || _stale(generation)) return nothing;
     final List<WatchedEntry> entries;
     try {
       entries = await _platform.list(folder.uri);
@@ -360,10 +376,10 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
     // Waited for its turn: a stop or a new choice may have come first.
     if (_stale(generation)) return const WatchedFolderScanResult();
     _generation++;
+    state = AsyncData(WatchedFolderState(problem: problem));
     await _platform.release(folder.uri);
     await _store.write(null);
     await _store.writeProblem(problem);
-    state = AsyncData(WatchedFolderState(problem: problem));
     return WatchedFolderScanResult(problem: problem);
   });
 

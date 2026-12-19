@@ -106,4 +106,28 @@ class ScratchBudgetTest {
         assertEquals(2, granted.get())
         assertTrue(b.totalReserved() <= 250)
     }
+
+    @Test
+    fun anInvalidDeclaredSizeIsUnknownNeverCredit() {
+        val b = budget()
+        b.reserve("neg", -500)
+        assertEquals(10L, b.reservedFor("neg")) // one chunk, as for an unknown size
+        b.reserve("a", 100)
+        b.reserve("b", 100)
+        // The negative one did not make room: 10 + 200 + 100 > 250.
+        try {
+            b.reserve("c", 100)
+            fail()
+        } catch (e: ScratchBudget.TooLarge) {
+            assertTrue(e.transient)
+        }
+        assertEquals(210L, b.totalReserved())
+    }
+
+    @Test
+    fun zeroIsAValidSize() {
+        val b = budget()
+        b.reserve("z", 0)
+        assertEquals(0L, b.reservedFor("z"))
+    }
 }

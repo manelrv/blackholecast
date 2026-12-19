@@ -487,6 +487,71 @@ void main() {
     );
   });
 
+
+  test('stopping a watch does not discard an independently queued share', () async {
+    final c = build();
+    store.folder = _tree;
+    platform.entries.add(_doc('d1', 'watched.mp3'));
+    final blocked = platform.stageGates['d1'] = Completer<void>();
+    final watcher = await controller(c);
+    final scan = watcher.scan();
+    await pumpEventQueue();
+    expect(platform.staged, [(_tree.uri, 'd1')]);
+
+    await c.read(myFilesImportProvider.notifier).importFiles([
+      PickedAudio(path: area.file('share.tmp').path, name: 'shared.mp3'),
+    ], temporary: true);
+    await watcher.stop();
+    blocked.complete();
+    await scan;
+
+    expect(library.imported, ['shared.mp3']);
+    expect(area.dir.listSync(), isEmpty);
+  });
+
+  test('a resume during Stop cannot set a revoked warning', () async {
+    final c = build();
+    store.folder = _tree;
+    final watcher = await controller(c);
+    final releasing = platform.releaseGate = Completer<void>();
+    final stopping = watcher.stop();
+    await pumpEventQueue();
+
+    platform.listError = const WatchedFolderException(
+      WatchedFolderProblem.revoked,
+    );
+    final resuming = watcher.scan();
+    await pumpEventQueue();
+    releasing.complete();
+    await stopping;
+
+    expect((await resuming).problem, isNull);
+    expect(store.folder, isNull);
+    expect(store.problem, isNull);
+    expect(platform.released, [_tree.uri]);
+  });
+
+  test('a turn-off that waited behind Stop writes nothing', () async {
+    final c = build();
+    store.folder = _tree;
+    final watcher = await controller(c);
+    platform.listError = const WatchedFolderException(
+      WatchedFolderProblem.revoked,
+    );
+    final releasing = platform.releaseGate = Completer<void>();
+    final scanning = watcher.scan();
+    await pumpEventQueue();
+    // The turn-off holds the lock, waiting for the release; Stop arrives.
+    final stopping = watcher.stop();
+    await pumpEventQueue();
+    releasing.complete();
+    await scanning;
+    await stopping;
+    expect(store.folder, isNull);
+    expect(c.read(watchedFolderProvider).value!.folder, isNull);
+    expect(platform.released, hasLength(1));
+  });
+
   group('a stale scan', () {
     test('a stale missing result cannot clear a replacement watch', () async {
       build();

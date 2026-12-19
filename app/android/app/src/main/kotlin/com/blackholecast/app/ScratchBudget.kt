@@ -30,7 +30,8 @@ class ScratchBudget(
 
     @Synchronized
     fun reserve(key: String, declared: Long?) {
-        val size = declared ?: chunk
+        // A missing or invalid (negative) size is unknown, never credit.
+        val size = if (declared == null || declared < 0) chunk else declared
         if (size > maxFile || size > maxStaged) throw TooLarge(false)
         if (settledBytes() + totalReserved() + size > maxStaged) throw TooLarge(true)
         reserved[key] = size

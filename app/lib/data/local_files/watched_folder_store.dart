@@ -75,11 +75,15 @@ class SettingsWatchedFolderStore implements WatchedFolderStore {
       (await _all())[uri] ?? {};
 
   @override
-  Future<void> markImported(String uri, Map<String, int> ids) async {
-    final all = await _all();
-    all[uri] = {...?all[uri], ...ids};
-    await _put(LocalSettings.watchedFolderImported, jsonEncode(all));
-  }
+  Future<void> markImported(String uri, Map<String, int> ids) =>
+      // Read, merge and write in one transaction: the one path every ledger
+      // write takes (the import marker joins the import's own transaction), so
+      // concurrent writers never overwrite each other's entries.
+      _db.transaction(() async {
+        final all = await _all();
+        all[uri] = {...?all[uri], ...ids};
+        await _put(LocalSettings.watchedFolderImported, jsonEncode(all));
+      });
 
   @override
   Future<WatchedFolderProblem?> readProblem() async {

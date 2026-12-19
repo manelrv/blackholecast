@@ -181,8 +181,8 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
   /// document at a time): it gives the path of the scratch copy of
   /// `files[index]`, handled as [temporary]; it may throw [ImportSkipped] to
   /// drop the file without a refusal, or a [LocalFileImportException] for the
-  /// refusal to show. [isCurrent] is asked after every wait and just before the
-  /// import: when it says false the caller gave up (its watch was stopped or
+  /// refusal to show. [isCurrent] is asked of each of these files after every wait and
+  /// just before its import: when it says false the caller gave up (its watch was stopped or
   /// replaced) and the file is dropped without a refusal, its scratch copy
   /// deleted. [inTransaction] runs in the transaction that stores the row of
   /// each file that is added (see `LocalFileLibrary.import`). [onFileDone] runs after each file, once its row is
@@ -215,6 +215,7 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
               ? null
               : (outcome) => onFileDone(i, outcome),
           inTransaction: inTransaction == null ? null : () => inTransaction(i),
+          isCurrent: isCurrent,
         ),
     ];
     final running = _batch;
@@ -250,7 +251,7 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
         if (file.refusal != null) {
           throw LocalFileImportException(file.refusal!);
         }
-        if (isCurrent != null && !isCurrent()) throw const ImportSkipped();
+        if (!item.isCurrent()) throw const ImportSkipped();
         if (item.stage != null) path = await item.stage!();
         if (path == null) {
           throw const LocalFileImportException(
@@ -267,7 +268,7 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
             );
           }
         }
-        if (isCurrent != null && !isCurrent()) throw const ImportSkipped();
+        if (!item.isCurrent()) throw const ImportSkipped();
         await library.import(
           path,
           originalName: file.name,
@@ -346,13 +347,22 @@ class _ImportItem {
     this.stage,
     this.onDone,
     this.inTransaction,
-  });
+    bool Function()? isCurrent,
+  }) : isCurrent = isCurrent ?? _always;
+
+  static bool _always() => true;
 
   final PickedAudio file;
   final bool temporary;
   final Future<String> Function()? stage;
   final Future<void> Function(LocalFileImportFailure? outcome)? onDone;
   final Future<void> Function()? inTransaction;
+
+  /// Whether whoever asked for this file still wants it. Belongs to the item,
+  /// not to the batch: files that join a running batch from another source
+  /// (a share, the picker) carry none and are never dropped for a watch that
+  /// was stopped.
+  final bool Function() isCurrent;
 }
 
 /// Thrown by a `stage` function to drop a file without showing a refusal (the

@@ -65,6 +65,28 @@ void main() {
       },
     );
 
+    test('concurrent writers of one folder never overwrite each other', () async {
+      await Future.wait([
+        for (var i = 0; i < 25; i++)
+          store.markImported(_tree.uri, {'d$i': i}),
+        store.markImported('content://tree/Other', {'x': 1}),
+      ]);
+      expect((await store.imported(_tree.uri)).length, 25);
+      expect(await store.imported('content://tree/Other'), {'x': 1});
+    });
+
+    test('a write inside a failing transaction is rolled back with it', () async {
+      await store.markImported(_tree.uri, {'a': 1});
+      await expectLater(
+        db.transaction(() async {
+          await store.markImported(_tree.uri, {'b': 2});
+          throw StateError('boom');
+        }),
+        throwsA(isA<StateError>()),
+      );
+      expect(await store.imported(_tree.uri), {'a': 1});
+    });
+
     test('unreadable stored values read as the empty defaults', () async {
       for (final key in [
         LocalSettings.watchedFolder,
