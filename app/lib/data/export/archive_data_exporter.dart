@@ -18,6 +18,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:drift/drift.dart';
 
 import '../../domain/data_export.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../database/app_database.dart';
 import '../opml/opml_exporter.dart';
 import '../transcripts/generated_transcript_store.dart';
@@ -82,6 +83,7 @@ class ArchiveDataExporter implements DataExporter {
     final files = <Map<String, Object?>>[];
     final byFile = <String, (String, String)>{};
     for (final row in rows) {
+      if (isLocalFeedUrl(row.feedUrl)) continue; // My files stay on the device
       final file = await transcripts.vttFile(Uri.parse(row.feedUrl), row.guid);
       if (file != null) {
         final entry = transcriptIndexEntry(row, redactions);

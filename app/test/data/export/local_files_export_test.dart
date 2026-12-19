@@ -51,4 +51,26 @@ void main() {
     expect(column('stats.json', 'stats', 'feedUrl'), [feed.toString()]);
     expect(docs.toString(), isNot(contains('blackholecast-local')));
   });
+
+  test('per-podcast settings set while a local file plays are neither '
+      'exported nor queued for sync', () async {
+    final d = SyncDevice(FakeSyncServer(clock: () => syncEpoch));
+    final feed = Uri.parse('https://a.example.com/feed');
+    await d.podcastSettings.setSkipSponsorChapters(localFilesFeedUrl, true);
+    await d.podcastSettings.setSkipSponsorChapters(feed, true);
+
+    final docs = await buildExportDocuments(d.db, syncEpoch);
+
+    final settings = docs['settings.json']!['podcastSettings']! as List;
+    expect(
+      [for (final p in settings) (p as Map)['feedUrl']],
+      [feed.toString()],
+    );
+    expect(docs.toString(), isNot(contains('blackholecast-local')));
+    expect(
+      [for (final o in await d.outbox()) o.$2],
+      [feed.toString()],
+      reason: 'only the normal podcast is queued',
+    );
+  });
 }

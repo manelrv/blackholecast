@@ -200,6 +200,22 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
     db.podcastPlaybackSettings,
   )..orderBy([(p) => OrderingTerm.asc(p.feedUrl)])).get();
 
+  // My files stay on the device (S4 of `odd/tasks/i42-local-audio.md`): every
+  // section with a feed URL drops the reserved one, by the same rule the sync
+  // outbox uses. Sections read above (episodes, history, stats) filter where
+  // they are read.
+  bookmarks.removeWhere((b) => isLocalFeedUrl(b.feedUrl));
+  queueItems.removeWhere((q) => isLocalFeedUrl(q.feedUrl));
+  members.removeWhere(
+    (m) => isLocalOnlySyncItem(SyncKind.podcastFolder, m.feedUrl),
+  );
+  episodeSorts.removeWhere(
+    (e) => isLocalOnlySyncItem(SyncKind.episodeSort, e.feedUrl),
+  );
+  podcastSettings.removeWhere(
+    (p) => isLocalOnlySyncItem(SyncKind.podcastSettings, p.feedUrl),
+  );
+
   return {
     'subscriptions.json': _doc(now, {
       'subscriptions': [
