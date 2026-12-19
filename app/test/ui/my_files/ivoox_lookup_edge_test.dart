@@ -156,8 +156,12 @@ void main() {
     },
   );
 
-  for (final status in [200, 503]) {
-    testWidgets('S16 own feed already followed; iVoox show page $status', (
+  for (final (status, ownTitle) in [
+    (200, 'Probe show'),
+    (503, 'Probe show'),
+    (503, 'Probe show – official'),
+  ]) {
+    testWidgets('S16 own feed already followed: $status / $ownTitle', (
       tester,
     ) async {
       final requests = <Uri>[];
@@ -167,7 +171,7 @@ void main() {
       });
       addTearDown(client.close);
       final repo = FakePodcastRepository([
-        Podcast(feedUrl: _own, title: 'Probe show'),
+        Podcast(feedUrl: _own, title: ownTitle),
       ]);
       await openMyFiles(
         tester,
@@ -191,6 +195,70 @@ void main() {
       expect(repo.subscribeCalls, isEmpty);
     });
   }
+
+  Future<FakePodcastRepository> lookUpWith(
+    WidgetTester tester,
+    String Function(Uri url) show, {
+    List<Podcast> followed = const [],
+  }) async {
+    final client = MockClient((r) async {
+      if (r.url == _show) return http.Response(show(r.url), 200);
+      return _reply(r.url);
+    });
+    addTearDown(client.close);
+    final repo = FakePodcastRepository(followed);
+    await openMyFiles(
+      tester,
+      library: FakeLocalFileLibrary([
+        localFileOf(
+          'a',
+          originalName: 'private-ivoox$_id.mp3',
+          titleFinal: false,
+        ),
+      ]),
+      repository: repo,
+      overrides: [httpClientProvider.overrideWithValue(client)],
+    );
+    await openMenu(tester, 'a');
+    await tester.tap(find.text(l10n.myFilesLookUpIvoox));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.myFilesLookupFoundTitle), findsOneWidget);
+    return repo;
+  }
+
+  testWidgets('S16 a show page without a webFeed gives no Follow offer', (
+    tester,
+  ) async {
+    final repo = await lookUpWith(tester, (_) => '<html></html>');
+    expect(find.text(l10n.myFilesLookupFollow('Probe show')), findsNothing);
+    expect(repo.subscribeCalls, isEmpty);
+  });
+
+  testWidgets('S16 a confirmed show that is not followed is offered', (
+    tester,
+  ) async {
+    final repo = await lookUpWith(
+      tester,
+      (_) => '<script type="application/ld+json">{"webFeed":"$_own"}</script>',
+      followed: [Podcast(feedUrl: _outside, title: 'Probe show')],
+    );
+    await tester.tap(find.text(l10n.myFilesLookupFollow('Probe show')));
+    await tester.pumpAndSettle();
+    expect(repo.subscribeCalls.map((c) => c.feedUrl), [_own]);
+  });
+
+  testWidgets('S16 an iVoox show whose own feed is the mirror is offered', (
+    tester,
+  ) async {
+    final repo = await lookUpWith(
+      tester,
+      (_) =>
+          '<script type="application/ld+json">{"webFeed":"$_mirror"}</script>',
+    );
+    await tester.tap(find.text(l10n.myFilesLookupFollow('Probe show')));
+    await tester.pumpAndSettle();
+    expect(repo.subscribeCalls.map((c) => c.feedUrl), [_mirror]);
+  });
 
   testWidgets('S16 must not report failure after persisting metadata', (
     tester,

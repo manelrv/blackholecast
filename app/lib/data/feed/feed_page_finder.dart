@@ -69,11 +69,14 @@ class FeedPageFinder {
   Future<Uri> resolveIvoox(Uri url) async =>
       (await resolveIvooxChecked(url)).feed;
 
-  /// Like [resolveIvoox], and says whether the answer is known: [confirmed] is
-  /// false when the podcast's page could not be read (or, with [hosts], sent
-  /// the request off iVoox), so [feed] is only the fallback and the show may
-  /// well have another feed. With [hosts] the page and its redirects must be
-  /// `https` on them. Never throws.
+  /// Like [resolveIvoox], and says whether the show is identified:
+  /// [confirmed] is true only when the podcast's page was read and declared a
+  /// `webFeed`, which is outside iVoox (then it is [feed]) or is the iVoox
+  /// mirror itself (then the mirror is the show's feed). When the page cannot
+  /// be read (or, with [hosts], sent the request off iVoox) or declares no
+  /// feed, [feed] is only the fallback and the show may well have another
+  /// feed. With [hosts] the page and its redirects must be `https` on them.
+  /// Never throws.
   Future<({Uri feed, bool confirmed})> resolveIvooxChecked(
     Uri url, {
     Set<String>? hosts,
@@ -87,10 +90,12 @@ class FeedPageFinder {
         _resolveTimeout,
         hosts,
       );
-      return (
-        feed: FeedDiscovery.webFeed(page.html) ?? fallback,
-        confirmed: true,
-      );
+      final declared = FeedDiscovery.declaredWebFeed(page.html);
+      if (declared == null) return (feed: fallback, confirmed: false);
+      if (FeedDiscovery.webFeed(page.html) != null) {
+        return (feed: declared, confirmed: true);
+      }
+      return (feed: fallback, confirmed: declared == fallback);
     } on Exception {
       return (feed: fallback, confirmed: false);
     }

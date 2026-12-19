@@ -107,7 +107,12 @@ class FakeIvoox {
     }
     if (url.host == 'www.ivoox.com' &&
         url.path.endsWith('_sq_f1${ivooxFixturePodcastId}_1.html')) {
-      return reply(200, '<html></html>');
+      // As the real page: it names the show's feed, here the mirror itself.
+      return reply(
+        200,
+        '<script type="application/ld+json">'
+        '{"webFeed":"$ivooxFixtureFeed"}</script>',
+      );
     }
     if (url == ivooxFixtureFeed) return reply(feedStatus, feed);
     return reply(404, 'unexpected');

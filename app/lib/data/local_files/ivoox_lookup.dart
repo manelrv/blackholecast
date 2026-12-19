@@ -44,8 +44,9 @@ class IvooxLookupFound {
   /// page names one, else [feed]).
   final Uri followFeed;
 
-  /// False when the podcast's page could not be read, so [followFeed] is only
-  /// the mirror and the show may be followed under its own feed.
+  /// Whether the show is identified: its iVoox page was read and named its
+  /// feed (outside iVoox, or the mirror itself). False means [followFeed] is
+  /// only the mirror and the show may be followed under another feed.
   final bool followFeedConfirmed;
 }
 

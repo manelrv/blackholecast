@@ -53,12 +53,12 @@ Future<void> lookUpOnIvoox(
     ),
   );
   final IvooxLookupFound found;
-  var followed = false;
+  var offerFollow = false;
   try {
     found = await ref.read(ivooxLookupProvider).lookup(id);
     // Before anything is written: what is read here can fail, and a failure
     // after the write would report an error for a file that did change.
-    followed = await _isFollowed(ref, found);
+    offerFollow = await _canOfferFollow(ref, found);
     await ref
         .read(localFileLibraryProvider)
         .completeFromLookup(file.id, found.match);
@@ -99,7 +99,7 @@ Future<void> lookUpOnIvoox(
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(l10n.myFilesLookupClose),
         ),
-        if (!followed)
+        if (offerFollow)
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(l10n.myFilesLookupFollow(found.match.podcast)),
@@ -118,24 +118,25 @@ Future<void> lookUpOnIvoox(
   }
 }
 
-/// Whether the podcast of [found] is already followed. When that cannot be
-/// told (the subscriptions cannot be read, or the show's own feed is unknown
-/// because its iVoox page could not be read and a followed podcast has the same
-/// title) the answer is yes: no Follow is offered rather than a duplicate.
-Future<bool> _isFollowed(WidgetRef ref, IvooxLookupFound found) async {
+/// Whether to offer Follow for the podcast of [found]: only when its identity
+/// is confirmed (its iVoox page was read and named its feed, see
+/// [IvooxLookupFound.followFeedConfirmed]) and neither that feed nor the mirror
+/// is followed. When that cannot be told (page unread, no feed named,
+/// subscriptions unreadable) there is no offer rather than a possible
+/// duplicate; the found data is still shown and the podcast can be followed
+/// from Search.
+Future<bool> _canOfferFollow(WidgetRef ref, IvooxLookupFound found) async {
+  if (!found.followFeedConfirmed) return false;
   try {
     final subscriptions = await ref.read(subscriptionsProvider.future);
     final feeds = {
       normalizeFeedUrl(found.feed),
       normalizeFeedUrl(found.followFeed),
     };
-    if (subscriptions.any((p) => feeds.contains(normalizeFeedUrl(p.feedUrl)))) {
-      return true;
-    }
-    if (found.followFeedConfirmed) return false;
-    final title = found.match.podcast.trim().toLowerCase();
-    return subscriptions.any((p) => p.title.trim().toLowerCase() == title);
+    return !subscriptions.any(
+      (p) => feeds.contains(normalizeFeedUrl(p.feedUrl)),
+    );
   } on Object {
-    return true;
+    return false;
   }
 }
