@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -123,8 +125,17 @@ final myFilesImportProvider =
     );
 
 class MyFilesImportController extends Notifier<MyFilesImportState> {
+  /// How long "N files added" stays when nothing was refused. A refusal stays
+  /// until it is dismissed.
+  static const doneVisible = Duration(seconds: 4);
+
+  Timer? _hideDone;
+
   @override
-  MyFilesImportState build() => const MyFilesImportState();
+  MyFilesImportState build() {
+    ref.onDispose(() => _hideDone?.cancel());
+    return const MyFilesImportState();
+  }
 
   /// Asks the system picker for files and imports them.
   Future<void> pickAndImport() async {
@@ -137,6 +148,7 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
 
   Future<void> importFiles(List<PickedAudio> files) async {
     if (files.isEmpty || state.running) return;
+    _hideDone?.cancel();
     final library = ref.read(localFileLibraryProvider);
     final errors = <MyFilesImportError>[];
     var added = 0;
@@ -175,10 +187,14 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
       added: added,
       errors: List.unmodifiable(errors),
     );
+    if (errors.isEmpty) _hideDone = Timer(doneVisible, dismiss);
   }
 
   /// Clears the result of the last batch.
-  void dismiss() => state = const MyFilesImportState();
+  void dismiss() {
+    _hideDone?.cancel();
+    state = const MyFilesImportState();
+  }
 }
 
 /// Deletes the file [id] of My files. When it is the one loaded in [player],

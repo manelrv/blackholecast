@@ -9,7 +9,8 @@ import '../theme/bhc_tokens.dart';
 import 'my_files_text.dart';
 
 /// The feedback of adding files: which one is being copied, then how many
-/// were added and why each refused file was not. Stays until dismissed.
+/// were added and why each refused file was not. The result of a batch with
+/// no refusal goes away by itself; a refusal stays until dismissed.
 class MyFilesImportCard extends ConsumerWidget {
   const MyFilesImportCard({super.key});
 

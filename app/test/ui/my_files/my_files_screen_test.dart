@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:blackholecast/domain/local_file_picker.dart';
 import 'package:blackholecast/domain/local_files.dart';
+import 'package:blackholecast/state/my_files.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -127,6 +129,68 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('my-files-import-dismiss')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.myFilesImportDone(2)), findsNothing);
+    });
+
+    group('the result card', () {
+      Future<void> add(
+        WidgetTester tester,
+        List<PickedAudio> files, {
+        FakeLocalFileLibrary? library,
+      }) async {
+        final picker = FakeLocalFilePicker()..next = files;
+        await openMyFiles(tester, library: library, picker: picker);
+        await tester.tap(find.byKey(const ValueKey('my-files-add')));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      const good = PickedAudio(path: '/tmp/one.mp3', name: 'One.mp3');
+
+      testWidgets('"files added" goes away by itself after a few seconds', (
+        tester,
+      ) async {
+        await add(tester, [good]);
+        expect(find.text(l10n.myFilesImportDone(1)), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text(l10n.myFilesImportDone(1)), findsOneWidget);
+        await tester.pump(const Duration(seconds: 3));
+        expect(find.text(l10n.myFilesImportDone(1)), findsNothing);
+        expect(find.byKey(const ValueKey('my-files-import')), findsNothing);
+      });
+
+      testWidgets('a refusal stays until dismissed, with the files that were '
+          'added next to it', (tester) async {
+        await add(tester, [
+          const PickedAudio(path: '/tmp/a.wma', name: 'Song.WMA'),
+          good,
+        ]);
+        await tester.pump(const Duration(minutes: 5));
+        expect(find.text(l10n.myFilesImportDone(1)), findsOneWidget);
+        expect(find.textContaining('.wma'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('my-files-import-dismiss')));
+        await tester.pump();
+        expect(find.byKey(const ValueKey('my-files-import')), findsNothing);
+      });
+
+      testWidgets('a new batch is not dismissed by the old timer', (
+        tester,
+      ) async {
+        final library = FakeLocalFileLibrary();
+        await add(tester, [good], library: library);
+        await tester.pump(const Duration(seconds: 3));
+        final container = ProviderScope.containerOf(
+          tester.element(find.byKey(const ValueKey('my-files-import'))),
+        );
+        await container.read(myFilesImportProvider.notifier).importFiles(const [
+          PickedAudio(path: '/tmp/two.mp3', name: 'Two.mp3'),
+        ]);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        // 5 s after the first batch, 2 s after the second.
+        expect(find.text(l10n.myFilesImportDone(1)), findsOneWidget);
+        await tester.pump(const Duration(seconds: 3));
+        expect(find.byKey(const ValueKey('my-files-import')), findsNothing);
+      });
     });
 
     testWidgets('cancelling the picker adds nothing', (tester) async {
