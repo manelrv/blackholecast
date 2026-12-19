@@ -289,7 +289,10 @@ Future<List<Override>> bootstrapAudio({
   final states = DriftEpisodeStateRepository(db);
   final podcastSettings = DriftPodcastPlaybackSettingsRepository(db);
   // The player resolves a file of My files (I42) before the downloads.
-  final localFiles = DriftLocalFileLibrary(db);
+  final localFiles = DriftLocalFileLibrary(
+    db,
+    transcripts: openGeneratedTranscriptStore(),
+  );
   final playable = LocalFilesEpisodeFiles(localFiles, downloads);
   final player = createPlayer != null
       ? createPlayer(states, playable, podcastSettings)

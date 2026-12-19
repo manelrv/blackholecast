@@ -160,4 +160,29 @@ void main() {
     expect(isLocalOnlySyncItem(SyncKind.queue, ''), isFalse);
     expect(isLocalOnlySyncItem(SyncKind.setting, 'playback_speed'), isFalse);
   });
+
+  test(
+    'the kinds with their own keys cannot be reached by a local file today',
+    () async {
+      final e = episode('0123456789abcdef0123456789abcdef');
+      // Bookmarks and folders refuse a feed URL that is not http(s).
+      await expectLater(
+        d.bookmarks.add(
+          feedUrl: localFilesFeedUrlText,
+          guid: e.guid,
+          positionMs: 1,
+        ),
+        throwsA(anything),
+      );
+      await expectLater(
+        d.folders.setFolder(localFilesFeedUrl, null),
+        throwsA(anything),
+      );
+      // The queue only holds episodes that are stored, and a local one is not.
+      await d.queue.addLast(local, e);
+      await d.queue.playNext(local, e);
+      expect(await d.outbox(), isEmpty);
+      expect(await d.queue.watch().first, isEmpty);
+    },
+  );
 }

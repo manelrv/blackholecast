@@ -507,14 +507,19 @@ final transcriptIndexProvider = Provider<TranscriptIndex>(
 /// downloads (kept when a download is deleted), excluded from backups like the
 /// models.
 final generatedTranscriptStoreProvider = Provider<GeneratedTranscriptStore>(
-  (ref) => GeneratedTranscriptStore(
-    directory: () async {
-      final support = await appDataDirectory();
-      return Directory('${support.path}/generated_transcripts');
-    },
-    storage: PlatformDeviceStorage(),
-  ),
+  (ref) => openGeneratedTranscriptStore(),
 );
+
+/// The store of the transcripts generated on this device (one folder; every
+/// instance sees the same files).
+GeneratedTranscriptStore openGeneratedTranscriptStore() =>
+    GeneratedTranscriptStore(
+      directory: () async {
+        final support = await appDataDirectory();
+        return Directory('${support.path}/generated_transcripts');
+      },
+      storage: PlatformDeviceStorage(),
+    );
 
 /// Builds the "Export all your data" ZIP (D22 phase 5). Tests override it
 /// with a fake.
@@ -854,7 +859,10 @@ final podcastDownloadsProvider =
 /// The user's own audio files (My files, I42). One instance; `bootstrapAudio`
 /// overrides it with the one the player resolves local files with.
 final localFileLibraryProvider = Provider<LocalFileLibrary>(
-  (ref) => DriftLocalFileLibrary(ref.watch(databaseProvider)),
+  (ref) => DriftLocalFileLibrary(
+    ref.watch(databaseProvider),
+    transcripts: ref.watch(generatedTranscriptStoreProvider),
+  ),
 );
 
 /// The files of My files, newest first.

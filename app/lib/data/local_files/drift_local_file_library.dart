@@ -8,6 +8,7 @@ import 'package:drift/drift.dart';
 import '../../domain/local_files.dart';
 import '../app_storage.dart';
 import '../database/app_database.dart';
+import '../transcripts/generated_transcript_store.dart';
 
 /// Name of the folder of the copies inside the app data directory.
 const localFilesDirectoryName = 'my_files';
@@ -26,6 +27,7 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     Future<Directory> Function()? directory,
     DateTime Function()? clock,
     Random? random,
+    this._transcripts,
   }) : _directory = directory ?? _defaultDirectory,
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure();
@@ -34,6 +36,9 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
   final Future<Directory> Function() _directory;
   final DateTime Function() _clock;
   final Random _random;
+
+  /// Where transcripts generated on this device live; a file's goes with it.
+  final GeneratedTranscriptStore? _transcripts;
 
   /// Names of the files an import is writing: [removeStrays] leaves them.
   final _inFlight = <String>{};
@@ -190,7 +195,19 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       await (_db.delete(
         _db.episodeArchive,
       )..where((a) => a.feedUrl.equals(key) & a.guid.equals(id))).go();
+      // Its transcript's search rows (the lines trigger keeps the FTS table).
+      for (final table in ['transcript_lines', 'transcript_indexed']) {
+        await _db.customStatement(
+          'DELETE FROM $table WHERE feed_url = ?1 AND guid = ?2',
+          [key, id],
+        );
+      }
     });
+    // Best effort, like the copy: a transcript file left behind is harmless
+    // (nothing lists it) and its name is derived from the deleted id.
+    try {
+      await _transcripts?.delete(localFilesFeedUrl, id);
+    } catch (_) {}
     await _unlink([row.fileName, ?row.coverFileName], await _directory());
   }
 
