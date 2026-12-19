@@ -7,10 +7,11 @@ import '../state/providers.dart';
 import '../state/watched_folder.dart';
 
 /// Scans the Android watched folder when the app starts and every time it
-/// comes back to the foreground, and says in a short notice how many audio
-/// files were added, or why watching was turned off (T7). Sits under the
-/// navigator, like `OpmlOpenAutomation`. Does nothing where the platform has no
-/// watched folder.
+/// comes back to the foreground (T7), and tells the user, in a snackbar on
+/// whatever screen is showing, what any scan did: how many audio files were
+/// added, how many were refused (their reasons are in My files), or why
+/// watching was turned off. Sits under the navigator, like
+/// `OpmlOpenAutomation`. Does nothing where the platform has no watched folder.
 class WatchedFolderAutomation extends ConsumerStatefulWidget {
   const WatchedFolderAutomation({super.key, required this.child});
 
@@ -42,23 +43,40 @@ class _WatchedFolderAutomationState
     if (state == AppLifecycleState.resumed) _scan();
   }
 
-  Future<void> _scan() async {
+  void _scan() {
     if (!mounted || !ref.read(platformServicesProvider).watchedFolder) return;
-    final result = await ref.read(watchedFolderProvider.notifier).scan();
-    if (!mounted) return;
+    ref.read(watchedFolderProvider.notifier).scan();
+  }
+
+  void _show(WatchedFolderScanResult result) {
     final l10n = AppLocalizations.of(context);
-    final text = result.problem != null
-        ? watchedFolderProblemText(l10n, result.problem!)
-        : result.added > 0
-        ? l10n.watchedFolderAdded(result.added)
-        : null;
-    if (text != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-    }
+    final problem = result.problem;
+    final lines = problem != null
+        ? [watchedFolderProblemText(l10n, problem)]
+        : [
+            if (result.added > 0) l10n.watchedFolderAdded(result.added),
+            if (result.refused > 0) l10n.watchedFolderRefused(result.refused),
+          ];
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [for (final line in lines) Text(line)],
+        ),
+      ),
+    );
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    if (ref.watch(platformServicesProvider).watchedFolder) {
+      ref.listen(watchedFolderNoticeProvider, (previous, notice) {
+        if (notice != null && mounted) _show(notice.result);
+      });
+    }
+    return widget.child;
+  }
 }
 
 /// The explanation of [problem] for the user.

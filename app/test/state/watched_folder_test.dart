@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:blackholecast/domain/local_file_picker.dart';
+import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/watched_folder.dart';
 import 'package:blackholecast/state/my_files.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -10,21 +11,26 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_local_files.dart';
 import '../support/fake_watched_folder.dart';
+import '../support/staging_area.dart';
 
 const _tree = WatchedFolder(uri: 'content://tree/Music', name: 'Music');
 final _now = DateTime.utc(2026, 12, 20, 12);
 final _old = _now.subtract(const Duration(hours: 1)).millisecondsSinceEpoch;
+final _fresh = _now.subtract(const Duration(seconds: 5)).millisecondsSinceEpoch;
 
 WatchedEntry _doc(String id, String name, {int? modified}) =>
     WatchedEntry(id: id, name: name, lastModified: modified ?? _old);
 
 void main() {
+  late StagingArea area;
   late FakeWatchedFolderPlatform platform;
   late MemoryWatchedFolderStore store;
   late FakeLocalFileLibrary library;
 
   ProviderContainer build({bool available = true}) {
-    platform = FakeWatchedFolderPlatform(available: available)..picked = _tree;
+    area = StagingArea.create();
+    platform = FakeWatchedFolderPlatform(available: available, area: area)
+      ..picked = _tree;
     store = MemoryWatchedFolderStore();
     library = FakeLocalFileLibrary();
     final c = ProviderContainer(
@@ -34,6 +40,7 @@ void main() {
         watchedFolderClockProvider.overrideWithValue(() => _now),
         localFileLibraryProvider.overrideWithValue(library),
         importFolderStoreProvider.overrideWithValue(MemoryImportFolderStore()),
+        incomingAudioGuardProvider.overrideWithValue(area.guard),
       ],
     );
     addTearDown(c.dispose);
@@ -59,7 +66,6 @@ void main() {
       expect(store.folder, _tree);
       expect(library.imported, ['one.mp3', 'two.flac']);
       expect(c.read(watchedFolderProvider).value!.folder, _tree);
-      // Only audio is copied out of the folder.
       expect(platform.staged.map((s) => s.$2), ['d1', 'd2']);
     });
 
@@ -118,6 +124,96 @@ void main() {
     });
   });
 
+  group('the audio already in the chosen folder', () {
+    setUp(() {});
+
+    test('the user is asked with the folder and the count; Add all copies '
+        'them', () async {
+      final c = build();
+      platform.entries.addAll([_doc('d1', 'one.mp3'), _doc('d2', 'two.mp3')]);
+      WatchedFolder? askedFolder;
+      int? askedCount;
+      final result = await (await controller(c)).choose(
+        addExisting: (folder, count) async {
+          askedFolder = folder;
+          askedCount = count;
+          return true;
+        },
+      );
+      expect(askedFolder, _tree);
+      expect(askedCount, 2);
+      expect(result.added, 2);
+      expect(library.imported, ['one.mp3', 'two.mp3']);
+    });
+
+    test('Only new from now on records every present document, even one still '
+        'settling, and copies none', () async {
+      final c = build();
+      platform.entries.addAll([
+        _doc('d1', 'one.mp3'),
+        _doc('d2', 'writing.mp3', modified: _fresh),
+        _doc('d3', 'cover.jpg'),
+      ]);
+      final controller0 = await controller(c);
+      final result = await controller0.choose(
+        addExisting: (_, _) async => false,
+      );
+      expect(result.added, 0);
+      expect(store.folder, _tree);
+      expect(store.ledger[_tree.uri]!.keys, unorderedEquals(['d1', 'd2']));
+      expect(platform.staged, isEmpty);
+      // Later scans take only what appeared after the choice.
+      platform.entries.add(_doc('d4', 'later.mp3'));
+      final later = await controller0.scan();
+      expect(later.added, 1);
+      expect(library.imported, ['later.mp3']);
+    });
+
+    test('no question when the folder holds no audio', () async {
+      final c = build();
+      platform.entries.add(_doc('d3', 'cover.jpg'));
+      var asked = false;
+      await (await controller(c)).choose(
+        addExisting: (_, _) async {
+          asked = true;
+          return true;
+        },
+      );
+      expect(asked, isFalse);
+      expect(store.folder, _tree);
+    });
+
+    test('dismissing the question cancels: the new grant is released and the '
+        'old folder is kept', () async {
+      final c = build();
+      final controller0 = await controller(c);
+      await controller0.choose();
+      platform.released.clear();
+      platform.picked = const WatchedFolder(
+        uri: 'content://tree/Other',
+        name: 'Other',
+      );
+      platform.entries.add(_doc('d1', 'one.mp3'));
+      final result = await controller0.choose(
+        addExisting: (_, _) async => null,
+      );
+      expect(result.added, 0);
+      expect(store.folder, _tree);
+      expect(platform.released, ['content://tree/Other']);
+    });
+
+    test('dismissing the question on the folder already watched keeps its '
+        'grant', () async {
+      final c = build();
+      final controller0 = await controller(c);
+      await controller0.choose();
+      platform.entries.add(_doc('d1', 'one.mp3'));
+      await controller0.choose(addExisting: (_, _) async => null);
+      expect(platform.released, isEmpty);
+      expect(store.folder, _tree);
+    });
+  });
+
   group('scanning', () {
     Future<WatchedFolderController> watching(ProviderContainer c) async {
       final controller0 = await controller(c);
@@ -145,47 +241,59 @@ void main() {
       platform.entries.add(_doc('d1', 'one.mp3'));
       final controller0 = await watching(c);
       await controller0.scan();
-      // Imported at choose time; now the user deletes the copy.
       await library.delete('new0');
       final again = await controller0.scan();
       expect(again.added, 0);
       expect(library.imported, isEmpty);
     });
 
+    test('a file that is not audio by content is remembered, not retried, '
+        'and counted as refused', () async {
+      final c = build();
+      platform.entries.add(_doc('d1', 'fake.mp3'));
+      final controller0 = await controller(c);
+      library.unsupportedNames.add('fake.mp3');
+      final result = await controller0.choose();
+      expect(result.refused, 1);
+      expect(store.ledger[_tree.uri]!.keys, contains('d1'));
+      platform.staged.clear();
+      await controller0.scan();
+      expect(platform.staged, isEmpty);
+    });
+
     test(
-      'a file that is not audio by content is remembered, not retried',
+      'a file too large to copy is remembered and counted as refused',
       () async {
         final c = build();
-        platform.entries.add(_doc('d1', 'fake.mp3'));
-        final controller0 = await controller(c);
-        library.unsupportedNames.add('fake.mp3');
-        await controller0.choose();
+        platform.entries.add(_doc('d1', 'huge.wav'));
+        platform.stageErrors['d1'] = const LocalFileImportException(
+          LocalFileImportFailure.tooLarge,
+        );
+        final result = await (await controller(c)).choose();
+        expect(result.refused, 1);
         expect(store.ledger[_tree.uri]!.keys, contains('d1'));
-        platform.staged.clear();
-        await controller0.scan();
-        expect(platform.staged, isEmpty);
       },
     );
 
     test('a file that could not be read is tried again next time', () async {
       final c = build();
       platform.entries.add(_doc('d1', 'one.mp3'));
-      platform.stageFails.add('d1');
+      platform.stageErrors['d1'] = const LocalFileImportException(
+        LocalFileImportFailure.unreadable,
+      );
       final controller0 = await controller(c);
       final first = await controller0.choose();
       expect(first.added, 0);
+      expect(first.refused, 0);
       expect(store.ledger[_tree.uri] ?? {}, isEmpty);
-      platform.stageFails.clear();
+      platform.stageErrors.clear();
       final second = await controller0.scan();
       expect(second.added, 1);
     });
 
     test('a file still being written waits for the next scan', () async {
       final c = build();
-      final fresh = _now.subtract(const Duration(seconds: 5));
-      platform.entries.add(
-        _doc('d1', 'new.mp3', modified: fresh.millisecondsSinceEpoch),
-      );
+      platform.entries.add(_doc('d1', 'new.mp3', modified: _fresh));
       final controller0 = await controller(c);
       final first = await controller0.choose();
       expect(first.added, 0);
@@ -207,11 +315,27 @@ void main() {
       final state = c.read(watchedFolderProvider).value!;
       expect(state.folder, isNull);
       expect(state.problem, WatchedFolderProblem.revoked);
-      // Nothing is scanned any more.
       platform.listError = null;
       platform.listed.clear();
       await controller0.scan();
       expect(platform.listed, isEmpty);
+    });
+
+    test('a revocation in the middle of copying turns it off with the reason '
+        'and releases the grant', () async {
+      final c = build();
+      platform.entries.addAll([_doc('d1', 'one.mp3'), _doc('d2', 'two.mp3')]);
+      platform.stageErrors['d1'] = const WatchedFolderException(
+        WatchedFolderProblem.revoked,
+      );
+      final result = await (await controller(c)).choose();
+      expect(result.problem, WatchedFolderProblem.revoked);
+      expect(store.folder, isNull);
+      expect(store.problem, WatchedFolderProblem.revoked);
+      expect(platform.released, [_tree.uri]);
+      // The second document is not even tried once the grant is gone.
+      expect(platform.staged.map((s) => s.$2), ['d1']);
+      expect(library.imported, isEmpty);
     });
 
     test('a missing folder turns it off and says why', () async {
@@ -241,7 +365,8 @@ void main() {
       expect(platform.listed, isEmpty);
     });
 
-    test('is skipped while another import runs, and nothing is lost', () async {
+    test('a busy import skips the scan and a retry runs when it ends, with no '
+        'one calling scan again', () async {
       final c = build();
       platform.entries.add(_doc('d1', 'one.mp3'));
       store.folder = _tree;
@@ -256,8 +381,8 @@ void main() {
       expect(platform.staged, isEmpty);
       library.hold!.complete();
       await other;
-      final later = await controller0.scan();
-      expect(later.added, 1);
+      await pumpEventQueue();
+      expect(library.imported, ['other.mp3', 'one.mp3']);
     });
 
     test('a platform error other than revoked/missing is not fatal', () async {
@@ -270,6 +395,96 @@ void main() {
       expect(result.added, 0);
       expect(result.problem, isNull);
       expect(store.folder, _tree);
+    });
+
+    test('each document is remembered as soon as its file is added, not when '
+        'the batch ends', () async {
+      final c = build();
+      platform.entries.addAll([_doc('d1', 'one.mp3'), _doc('d2', 'two.mp3')]);
+      platform.stageGates['d2'] = Completer<void>();
+      final controller0 = await controller(c);
+      final choosing = controller0.choose();
+      await pumpEventQueue();
+      // d2 is still being staged: the app could be killed here.
+      expect(library.imported, ['one.mp3']);
+      expect(store.ledger[_tree.uri]!.keys, ['d1']);
+      platform.stageGates['d2']!.complete();
+      await choosing;
+      expect(store.ledger[_tree.uri]!.keys, unorderedEquals(['d1', 'd2']));
+    });
+  });
+
+  group('a stale scan', () {
+    test('a stale missing result cannot clear a replacement watch', () async {
+      build();
+      final platform = _DelayedFirstList();
+      final isolated = ProviderContainer(
+        overrides: [
+          watchedFolderPlatformProvider.overrideWithValue(platform),
+          watchedFolderStoreProvider.overrideWithValue(store),
+        ],
+      );
+      addTearDown(isolated.dispose);
+      const next = WatchedFolder(uri: 'content://tree/Next', name: 'Next');
+      store.folder = _tree;
+      await isolated.read(watchedFolderProvider.future);
+      final watcher = isolated.read(watchedFolderProvider.notifier);
+      final oldScan = watcher.scan();
+      await platform.started.future;
+      await watcher.stop();
+      platform.picked = next;
+      final choose = watcher.choose();
+      await Future<void>.delayed(Duration.zero);
+      platform.answer.completeError(
+        const WatchedFolderException(WatchedFolderProblem.missing),
+      );
+      await oldScan;
+      await choose;
+      expect(store.folder, next);
+      expect(store.problem, isNull);
+      expect(platform.listed, contains(next.uri));
+      expect(platform.released, [_tree.uri]);
+    });
+
+    test('a stale success cannot touch the new choice, and nothing is staged '
+        'after Stop', () async {
+      final c = build();
+      platform.entries.addAll([_doc('d1', 'one.mp3'), _doc('d2', 'two.mp3')]);
+      platform.stageGates['d1'] = Completer<void>();
+      store.folder = _tree;
+      final controller0 = await controller(c);
+      final scanning = controller0.scan();
+      await pumpEventQueue();
+      expect(platform.staged.map((s) => s.$2), ['d1']);
+      await controller0.stop();
+      platform.stageGates['d1']!.complete();
+      final result = await scanning;
+      await pumpEventQueue();
+      // d2 was never staged, and the stopped watch stays stopped.
+      expect(platform.staged.map((s) => s.$2), ['d1']);
+      expect(store.folder, isNull);
+      expect(result.problem, isNull);
+    });
+
+    test('choosing while a scan runs still scans the new folder', () async {
+      final c = build();
+      platform.entries.add(_doc('d1', 'one.mp3'));
+      platform.stageGates['d1'] = Completer<void>();
+      store.folder = _tree;
+      final controller0 = await controller(c);
+      final scanning = controller0.scan();
+      await pumpEventQueue();
+      const next = WatchedFolder(uri: 'content://tree/Next', name: 'Next');
+      platform.picked = next;
+      final choosing = controller0.choose();
+      await pumpEventQueue();
+      platform.stageGates['d1']!.complete();
+      await scanning;
+      final chosen = await choosing;
+      await pumpEventQueue();
+      expect(store.folder, next);
+      expect(platform.listed, contains(next.uri));
+      expect(chosen.problem, isNull);
     });
   });
 
@@ -296,4 +511,17 @@ void main() {
       expect(library.imported, isEmpty);
     });
   });
+}
+
+class _DelayedFirstList extends FakeWatchedFolderPlatform {
+  final started = Completer<void>();
+  final answer = Completer<List<WatchedEntry>>();
+  @override
+  Future<List<WatchedEntry>> list(String uri) {
+    if (!started.isCompleted) {
+      started.complete();
+      return answer.future;
+    }
+    return super.list(uri);
+  }
 }

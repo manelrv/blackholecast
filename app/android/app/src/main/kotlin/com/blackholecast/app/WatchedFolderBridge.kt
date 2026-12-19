@@ -24,7 +24,9 @@ import java.util.concurrent.Executors
  *   folder (no subfolders, no virtual documents). Errors: `revoked` (no
  *   persisted read permission any more), `missing` (the folder is gone).
  * - `stage({uri, id})`: copies one document to a scratch file (AudioIntake)
- *   and answers its path. The document URI is built *under the tree*, so the
+ *   and answers its path. Errors: `revoked` (the grant is gone: the whole watch
+ *   is over), `tooLarge` (over the copy limits) and `unreadable` (this
+ *   document only). The document URI is built *under the tree*, so the
  *   system only grants what is inside the folder the user chose.
  * - `release(uri)`: gives back the persisted permission.
  *
@@ -189,10 +191,13 @@ class WatchedFolderBridge(private val activity: Activity) {
         val document = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
         try {
             return AudioIntake.copy(activity, document).path
+        } catch (e: AudioIntake.TooLargeException) {
+            throw FolderException("tooLarge")
         } catch (e: SecurityException) {
             throw FolderException("revoked")
         } catch (e: Exception) {
-            throw FolderException("missing")
+            // Only this document: gone since the listing, or not readable.
+            throw FolderException("unreadable")
         }
     }
 
@@ -215,7 +220,7 @@ class WatchedFolderBridge(private val activity: Activity) {
             } catch (e: FolderException) {
                 main.post { result.error(e.code, e.code, null) }
             } catch (e: Exception) {
-                main.post { result.error("missing", "unreadable", null) }
+                main.post { result.error("unreadable", "unreadable", null) }
             }
         }
     }

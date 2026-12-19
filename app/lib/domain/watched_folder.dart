@@ -78,6 +78,8 @@ abstract interface class WatchedFolderPlatform {
 
   /// Copies one document of the folder to a scratch file inside the
   /// incoming-audio folder and returns its path; the receiver deletes it.
+  /// Throws [WatchedFolderException] `revoked` when the permission is gone, and
+  /// a `LocalFileImportException` for a problem with that one document.
   Future<String> stage(String uri, String documentId);
 
   /// Gives back the persisted permission of the folder.
@@ -99,7 +101,7 @@ class NoWatchedFolderPlatform implements WatchedFolderPlatform {
 
   @override
   Future<String> stage(String uri, String documentId) =>
-      throw const WatchedFolderException(WatchedFolderProblem.missing);
+      throw const WatchedFolderException(WatchedFolderProblem.revoked);
 
   @override
   Future<void> release(String uri) async {}

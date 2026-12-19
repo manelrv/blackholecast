@@ -1,6 +1,8 @@
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/watched_folder.dart';
+import 'package:blackholecast/ui/my_files/my_files_text.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/state/my_files.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,7 @@ import '../support/fake_local_files.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/fake_watched_folder.dart';
 import '../support/pump_app.dart';
+import '../support/staging_area.dart';
 
 final l10n = lookupAppLocalizations(const Locale('en'));
 const _tree = WatchedFolder(uri: 'content://tree/Music', name: 'Music');
@@ -35,12 +38,14 @@ void leaveAndReturn(WidgetTester tester) {
 }
 
 void main() {
+  late StagingArea area;
   late FakeWatchedFolderPlatform platform;
   late MemoryWatchedFolderStore store;
   late FakeLocalFileLibrary library;
 
   setUp(() {
-    platform = FakeWatchedFolderPlatform()..picked = _tree;
+    area = StagingArea.create();
+    platform = FakeWatchedFolderPlatform(area: area)..picked = _tree;
     store = MemoryWatchedFolderStore();
     library = FakeLocalFileLibrary();
   });
@@ -56,6 +61,7 @@ void main() {
     watchedFolderStore: store,
     overrides: [
       platformServicesProvider.overrideWithValue(platformServicesFor(target)),
+      incomingAudioGuardProvider.overrideWithValue(area.guard),
     ],
   );
 
@@ -90,6 +96,17 @@ void main() {
       leaveAndReturn(tester);
       await tester.pumpAndSettle();
       expect(library.imported, ['b.mp3']);
+      expect(find.text(l10n.watchedFolderAdded(1)), findsOneWidget);
+    });
+
+    testWidgets('a refusal from the watched folder is shown on the current '
+        'route', (tester) async {
+      store.folder = _tree;
+      platform.entries.addAll([_doc('d1', 'a.mp3'), _doc('d2', 'fake.mp3')]);
+      library.unsupportedNames.add('fake.mp3');
+      await pump(tester);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.watchedFolderRefused(1)), findsOneWidget);
       expect(find.text(l10n.watchedFolderAdded(1)), findsOneWidget);
     });
 
@@ -147,6 +164,8 @@ void main() {
       expect(find.text(l10n.settingsWatchedFolderNone), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('watched-folder-choose')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('watched-folder-add-all')));
+      await tester.pumpAndSettle();
       expect(store.folder, _tree);
       expect(library.imported, ['a.mp3']);
       expect(find.text(l10n.settingsWatchedFolderSet('Music')), findsOneWidget);
@@ -192,9 +211,49 @@ void main() {
     testWidgets('no row where the folder access is unavailable', (
       tester,
     ) async {
-      platform = FakeWatchedFolderPlatform(available: false);
+      platform = FakeWatchedFolderPlatform(available: false, area: area);
       await open(tester);
       expect(find.text(l10n.settingsWatchedFolder), findsNothing);
+    });
+
+    testWidgets('the row shows the accepted formats, common ones and "and '
+        'more"', (tester) async {
+      await open(tester);
+      expect(
+        find.text(l10n.myFilesFormats(localFileCommonFormatsText())),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the question names the folder and the count; Only new from '
+        'now on copies nothing', (tester) async {
+      platform.entries.addAll([_doc('d1', 'a.mp3'), _doc('d2', 'b.mp3')]);
+      await open(tester);
+      await tester.tap(find.byKey(const ValueKey('watched-folder-choose')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(l10n.watchedFolderExistingBody(2, 'Music')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('watched-folder-only-new')));
+      await tester.pumpAndSettle();
+      expect(store.folder, _tree);
+      expect(library.imported, isEmpty);
+      expect(store.ledger[_tree.uri]!.keys, unorderedEquals(['d1', 'd2']));
+    });
+
+    testWidgets('dismissing the question keeps the old setting', (
+      tester,
+    ) async {
+      platform.entries.add(_doc('d1', 'a.mp3'));
+      await open(tester);
+      await tester.tap(find.byKey(const ValueKey('watched-folder-choose')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+      expect(store.folder, isNull);
+      expect(library.imported, isEmpty);
+      expect(platform.released, [_tree.uri]);
     });
   });
 }

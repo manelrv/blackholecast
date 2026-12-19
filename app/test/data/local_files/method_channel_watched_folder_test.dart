@@ -1,4 +1,5 @@
 import 'package:blackholecast/data/local_files/method_channel_watched_folder.dart';
+import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/watched_folder.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -128,8 +129,41 @@ void main() {
       answer = (_) => bad;
       await expectLater(
         platform.stage('content://tree/Music', 'd'),
-        throwsA(isA<WatchedFolderException>()),
+        throwsA(isA<LocalFileImportException>()),
         reason: '$bad',
+      );
+    }
+  });
+
+  test('stage errors: revoked turns the watch off, too large and any other '
+      'failure are about that file only', () async {
+    answer = (_) => throw PlatformException(code: 'revoked');
+    await expectLater(
+      platform.stage('content://tree/Music', 'd'),
+      throwsA(
+        isA<WatchedFolderException>().having(
+          (e) => e.problem,
+          'problem',
+          WatchedFolderProblem.revoked,
+        ),
+      ),
+    );
+    for (final (code, failure) in [
+      ('tooLarge', LocalFileImportFailure.tooLarge),
+      ('unreadable', LocalFileImportFailure.unreadable),
+      ('missing', LocalFileImportFailure.unreadable),
+    ]) {
+      answer = (_) => throw PlatformException(code: code);
+      await expectLater(
+        platform.stage('content://tree/Music', 'd'),
+        throwsA(
+          isA<LocalFileImportException>().having(
+            (e) => e.failure,
+            'failure',
+            failure,
+          ),
+        ),
+        reason: code,
       );
     }
   });

@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import '../../domain/local_files.dart'
+    show LocalFileImportException, LocalFileImportFailure;
 import '../../domain/opml_files.dart' show isIncomingAudioPath;
 import '../../domain/watched_folder.dart';
 
@@ -10,7 +12,8 @@ import '../../domain/watched_folder.dart';
 /// cancelled), `list(uri)` (`[{id, name, lastModified}]`, files only, one
 /// level), `stage({uri, id})` (a scratch copy: its path), `release(uri)`. A
 /// native error with code `revoked` or `missing` is the folder's permission
-/// gone or the folder gone. Nothing from native is trusted: the folder must be
+/// gone or the folder gone (for `list`); for `stage`, `revoked`, `tooLarge`
+/// or anything else for that one file. Nothing from native is trusted: the folder must be
 /// a `content://` URI, an entry without a string id is dropped, and a scratch
 /// path must pass [isIncomingAudioPath] (the receiver deletes it).
 class MethodChannelWatchedFolder implements WatchedFolderPlatform {
@@ -70,6 +73,9 @@ class MethodChannelWatchedFolder implements WatchedFolderPlatform {
     ];
   }
 
+  /// Throws [WatchedFolderException] `revoked` when the permission is gone (the
+  /// whole watch is over) and [LocalFileImportException] when only this file
+  /// cannot be copied (`tooLarge`, or `unreadable` for anything else).
   @override
   Future<String> stage(String uri, String documentId) async {
     final Object? path;
@@ -79,14 +85,21 @@ class MethodChannelWatchedFolder implements WatchedFolderPlatform {
         'id': documentId,
       });
     } on PlatformException catch (e) {
-      throw WatchedFolderException(
-        e.code == 'revoked'
-            ? WatchedFolderProblem.revoked
-            : WatchedFolderProblem.missing,
+      if (e.code == 'revoked') {
+        throw const WatchedFolderException(WatchedFolderProblem.revoked);
+      }
+      throw LocalFileImportException(
+        e.code == 'tooLarge'
+            ? LocalFileImportFailure.tooLarge
+            : LocalFileImportFailure.unreadable,
+        e.code,
       );
     }
     if (path is String && isIncomingAudioPath(path)) return path;
-    throw const WatchedFolderException(WatchedFolderProblem.missing);
+    throw const LocalFileImportException(
+      LocalFileImportFailure.unreadable,
+      'bad scratch path',
+    );
   }
 
   @override

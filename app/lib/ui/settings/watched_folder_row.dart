@@ -5,6 +5,7 @@ import '../../app/watched_folder_automation.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../../state/watched_folder.dart';
+import '../my_files/my_files_text.dart';
 import '../theme/bhc_tokens.dart';
 
 /// Settings > Storage (Android): the folder whose new audio files are added to
@@ -14,16 +15,39 @@ import '../theme/bhc_tokens.dart';
 class WatchedFolderRow extends ConsumerWidget {
   const WatchedFolderRow({super.key});
 
-  Future<void> _choose(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
+  /// The system picker, then, when the folder already holds audio, the
+  /// question of what to do with it. What the choice did is told by
+  /// `WatchedFolderAutomation`, on whatever screen shows.
+  Future<void> _choose(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final result = await ref.read(watchedFolderProvider.notifier).choose();
-    final text = result.problem != null
-        ? watchedFolderProblemText(l10n, result.problem!)
-        : result.added > 0
-        ? l10n.watchedFolderAdded(result.added)
-        : null;
-    if (text != null) messenger.showSnackBar(SnackBar(content: Text(text)));
+    return ref
+        .read(watchedFolderProvider.notifier)
+        .choose(
+          addExisting: (folder, count) => showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(l10n.watchedFolderExistingTitle),
+              content: Text(l10n.watchedFolderExistingBody(count, folder.name)),
+              actions: [
+                TextButton(
+                  key: const ValueKey('watched-folder-cancel'),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(l10n.dialogCancel),
+                ),
+                TextButton(
+                  key: const ValueKey('watched-folder-only-new'),
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text(l10n.watchedFolderOnlyNew),
+                ),
+                TextButton(
+                  key: const ValueKey('watched-folder-add-all'),
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: Text(l10n.watchedFolderAddAll),
+                ),
+              ],
+            ),
+          ),
+        );
   }
 
   @override
@@ -46,7 +70,15 @@ class WatchedFolderRow extends ConsumerWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
       leading: const Icon(Icons.folder_open_outlined),
       title: Text(l10n.settingsWatchedFolder),
-      subtitle: Text(subtitle),
+      isThreeLine: true,
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(subtitle),
+          // What a watched folder takes, as under Add audio.
+          Text(l10n.myFilesFormats(localFileCommonFormatsText())),
+        ],
+      ),
       trailing: folder == null
           ? TextButton(
               key: const ValueKey('watched-folder-choose'),
