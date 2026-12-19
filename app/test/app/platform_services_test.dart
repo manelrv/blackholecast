@@ -63,6 +63,7 @@ void main() {
         autoTranscription: true,
         lowBatteryGate: true,
         openedFiles: true,
+        fileDrop: true,
       );
       expect(platformServicesFor(TargetPlatform.macOS), s);
     });

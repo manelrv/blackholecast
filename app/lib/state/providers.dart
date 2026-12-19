@@ -94,6 +94,7 @@ import '../domain/data_import.dart';
 import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
+import '../domain/file_drop.dart';
 import '../domain/downloader.dart';
 import '../domain/local_files.dart';
 import '../domain/clip_player.dart';
@@ -918,6 +919,12 @@ final opmlFilePickerProvider = Provider<OpmlFilePicker>(
 /// overridden in `main` where the platform has a native side.
 final incomingOpmlSourceProvider = Provider<IncomingOpmlSource>(
   (ref) => const NoIncomingOpmlSource(),
+);
+
+/// Files dragged onto the window (macOS); overridden in `main` where the
+/// platform has a native side.
+final fileDropSourceProvider = Provider<FileDropSource>(
+  (ref) => const NoFileDropSource(),
 );
 
 /// Where exports go: the share sheet on iOS and Android, the system save

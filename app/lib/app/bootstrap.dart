@@ -65,6 +65,7 @@ import '../domain/podcast_effects.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
+import '../data/file_drop/method_channel_file_drop_source.dart';
 import '../data/opml/incoming_opml_source.dart';
 import '../data/shortcuts/intents_shortcut_source.dart';
 import '../data/shortcuts/quick_actions_platform.dart';
@@ -522,6 +523,8 @@ Future<List<Override>> bootstrapAudio({
       incomingOpmlSourceProvider.overrideWithValue(
         MethodChannelIncomingOpmlSource(),
       ),
+    if (currentPlatformServices.fileDrop)
+      fileDropSourceProvider.overrideWithValue(MethodChannelFileDropSource()),
     if (handler != null) audioHandlerProvider.overrideWithValue(handler),
   ];
 }

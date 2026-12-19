@@ -42,16 +42,30 @@ final class OpmlOpenBridge {
   /// lib/domain/data_import.dart (a data export ZIP).
   private static let maxArchiveBytes = 256 * 1024 * 1024
 
-  /// The file a drop on the window carries, when it is exactly one `.opml` or
-  /// `.zip` file; nil otherwise (several items, a folder, other types). Pure:
-  /// no file access.
-  static func acceptedDrop(_ urls: [URL]) -> URL? {
-    guard urls.count == 1, let url = urls.first, url.isFileURL,
-      !url.hasDirectoryPath
+  /// What a drop on the window carries: at most one `.opml` or `.zip` file
+  /// (`archive`, sent like an opened file, read here) and every other file
+  /// (`others`, sent to Dart as paths by `FileDropBridge`: Dart decides by
+  /// extension what to do with them).
+  struct DropPlan {
+    let archive: URL?
+    let others: [URL]
+  }
+
+  /// The plan for a drop, or nil when the window refuses it (no highlight,
+  /// nothing sent): nothing dropped, an item that is not a file or is a
+  /// folder, or more than one `.opml`/`.zip`. Pure: no file access.
+  static func planDrop(_ urls: [URL]) -> DropPlan? {
+    guard !urls.isEmpty, urls.allSatisfy({ $0.isFileURL && !$0.hasDirectoryPath })
     else { return nil }
+    let archives = urls.filter { isArchive($0) }
+    guard archives.count <= 1 else { return nil }
+    return DropPlan(archive: archives.first, others: urls.filter { !isArchive($0) })
+  }
+
+  private static func isArchive(_ url: URL) -> Bool {
     switch url.pathExtension.lowercased() {
-    case "opml", "zip": return url
-    default: return nil
+    case "opml", "zip": return true
+    default: return false
     }
   }
 
@@ -77,16 +91,6 @@ final class OpmlOpenBridge {
       result(files)
     }
     self.channel = channel
-  }
-
-  /// A file dropped on the window: sent like a file opened with the app (the
-  /// drop grants access, read under security scope). Dart tells a `.zip` from
-  /// an OPML by the name. Returns whether the drop was accepted.
-  @discardableResult
-  func drop(urls: [URL]) -> Bool {
-    guard let url = OpmlOpenBridge.acceptedDrop(urls) else { return false }
-    open(url: url)
-    return true
   }
 
   /// A file URL was opened: read it now (the sandbox grants read access to
@@ -118,5 +122,44 @@ final class OpmlOpenBridge {
     } catch {
       return ["name": name, "error": "unreadable"]
     }
+  }
+}
+
+/// Files dropped on the window that are not an `.opml` or `.zip` (those go
+/// through `OpmlOpenBridge`): audio for My files, any other file for Dart to
+/// refuse. Channel `blackholecast/file_drop`
+/// (lib/data/file_drop/method_channel_file_drop_source.dart), native -> Dart:
+/// - `hover(Bool)`: files are (true) or are no longer (false) over the window.
+/// - `drop({paths: [String]})`: the files dropped, as local paths. Dart copies
+///   them (My files), so read access to them is kept for the life of the app:
+///   a drop grants it, and a scoped access is started here and never stopped.
+/// Nothing is queued: a drop before Dart listens is lost (no window yet to
+/// drop on).
+final class FileDropBridge {
+  static let shared = FileDropBridge()
+
+  private var channel: FlutterMethodChannel?
+  private var hovering = false
+
+  private init() {}
+
+  /// Registers the channel on the main window's engine (MainFlutterWindow).
+  func attach(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(
+      name: "blackholecast/file_drop", binaryMessenger: messenger)
+  }
+
+  /// Tells Dart when the drag enters or leaves; repeated calls with the same
+  /// value are not sent.
+  func hover(_ over: Bool) {
+    guard over != hovering else { return }
+    hovering = over
+    channel?.invokeMethod("hover", arguments: over)
+  }
+
+  func drop(urls: [URL]) {
+    guard !urls.isEmpty else { return }
+    for url in urls { _ = url.startAccessingSecurityScopedResource() }
+    channel?.invokeMethod("drop", arguments: ["paths": urls.map { $0.path }])
   }
 }

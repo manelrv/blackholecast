@@ -73,6 +73,29 @@ class MyFilesViewNotifier extends AsyncNotifier<MyFilesView> {
   }
 }
 
+/// Whether files are being dragged over the window now (the drop zone of My
+/// files lights up).
+final myFilesDropHoverProvider = NotifierProvider<MyFilesDropHover, bool>(
+  MyFilesDropHover.new,
+);
+
+class MyFilesDropHover extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool over) => state = over;
+}
+
+/// How many My files screens are on screen: a drop opens one only when none
+/// is. A plain counter (nothing listens), kept by the screen itself.
+final myFilesPresenceProvider = Provider<MyFilesPresence>(
+  (ref) => MyFilesPresence(),
+);
+
+class MyFilesPresence {
+  int onScreen = 0;
+}
+
 /// The system picker for audio files.
 final localFilePickerProvider = Provider<LocalFilePicker>(
   (ref) => SystemLocalFilePicker(defaultTargetPlatform),
@@ -157,16 +180,34 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     await importFiles(picked);
   }
 
+  /// The files of the batch that is being copied: files that arrive meanwhile
+  /// (a second drop) join it instead of being lost.
+  List<PickedAudio>? _batch;
+
   Future<void> importFiles(List<PickedAudio> files) async {
-    if (files.isEmpty || state.running) return;
+    if (files.isEmpty) return;
+    final running = _batch;
+    if (running != null) {
+      running.addAll(files);
+      state = MyFilesImportState(
+        total: running.length,
+        done: state.done,
+        current: state.current,
+        added: state.added,
+        errors: state.errors,
+      );
+      return;
+    }
+    final batch = _batch = [...files];
     _hideDone?.cancel();
     final library = ref.read(localFileLibraryProvider);
     final errors = <MyFilesImportError>[];
     var added = 0;
     String? lastFolder;
-    for (final (i, file) in files.indexed) {
+    for (var i = 0; i < batch.length; i++) {
+      final file = batch[i];
       state = MyFilesImportState(
-        total: files.length,
+        total: batch.length,
         done: i,
         current: file.name,
         added: added,
@@ -194,9 +235,10 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
         );
       }
     }
+    _batch = null;
     state = MyFilesImportState(
-      total: files.length,
-      done: files.length,
+      total: batch.length,
+      done: batch.length,
       added: added,
       errors: List.unmodifiable(errors),
     );
