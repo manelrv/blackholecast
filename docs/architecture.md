@@ -38,7 +38,7 @@ Flutter is the only mature option that ships iOS, Android, macOS, Windows and Li
 | RSS / XML parsing | `xml` (adopted: MIT, all platforms) + our own parser in `app/lib/data/feed` |
 | HTTP | `http` (adopted) |
 | Cover images (D28) | `cached_network_image` 4.0.7 and `flutter_cache_manager` 3.5.0 (MIT; adopted; the latter was already a transitive dependency of `audio_service`): disk cache of resized thumbnails behind `CoverCacheManager`; no network access beyond fetching the image URLs, no analytics (S21) |
-| Audio tags and embedded cover (My files, S6) | `audio_metadata_reader` 1.8.1 (MIT; adopted for I42): pure Dart (no native code; its only new transitive dependency is `charset`, MIT/BSD), reads ID3v1/v2 (MP3), MP4/M4A, FLAC, Ogg/Opus, WAV, AIFF and WebM tags and pictures, maintained (1.8.1 published 2026-10). Chosen over `dart_tags` (last release 2024) and `id3tag` (2022, Dart 2) and over Rust-binding packages (`audiotags`, `metadata_god`: native code). Used only in `data/local_files/` |
+| Audio tags and embedded cover (My files, S6) | `audio_metadata_reader` 1.8.1 (MIT; adopted for I42): pure Dart (no native code; its only new transitive dependency is `charset`, Apache-2.0), reads ID3v1/v2 (MP3), MP4/M4A, FLAC, Ogg/Opus, WAV, AIFF and WebM tags and pictures, maintained (1.8.1 published 2026-10). Chosen over `dart_tags` (last release 2024) and `id3tag` (2022, Dart 2) and over Rust-binding packages (`audiotags`, `metadata_god`: native code). Used only in `data/local_files/` |
 | OPML file picking and sharing | `file_picker` (MIT) and `share_plus` (BSD-3), behind small interfaces in `domain/opml_files.dart` |
 | State management | `flutter_riverpod` (adopted, no code generation) |
 | CarPlay (v1.1) | `flutter_carplay` |

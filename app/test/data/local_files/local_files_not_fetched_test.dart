@@ -5,7 +5,6 @@ import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/domain/local_files.dart';
-import 'package:blackholecast/domain/podcast.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
