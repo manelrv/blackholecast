@@ -4525,7 +4525,7 @@
   "@myFilesRename": {
     "description": "Menu entry of a file of My files that changes the title shown in the app."
   },
-  "myFilesRenameHelper": "Only changes the title in the app, not the name of the file.",
+  "myFilesRenameHelper": "Only changes the title in the app, not the name of the file. Leave it empty to restore the original title.",
   "@myFilesRenameHelper": {
     "description": "Helper text of the rename dialog of a file of My files."
   },

@@ -157,14 +157,9 @@ List<LocalFileGroup> groupLocalFiles(
           ),
     ];
   }
-  String? tag(LocalFile f) {
-    final text = (by == LocalFileGroupBy.album ? f.album : f.artist)?.trim();
-    return text == null || text.isEmpty ? null : text;
-  }
-
   final byName = <String, List<LocalFile>>{};
   for (final f in sorted) {
-    (byName[tag(f) ?? ''] ??= []).add(f);
+    (byName[_tag(f, by) ?? ''] ??= []).add(f);
   }
   final names = byName.keys.where((n) => n.isNotEmpty).toList()
     ..sort((a, b) {
@@ -177,3 +172,27 @@ List<LocalFileGroup> groupLocalFiles(
     if (byName.containsKey('')) LocalFileGroup(key: '', files: byName['']!),
   ];
 }
+
+/// The album or artist of [f] for grouping by [by], trimmed; null when it has
+/// none (blank counts as none).
+String? _tag(LocalFile f, LocalFileGroupBy by) {
+  final text = (by == LocalFileGroupBy.album ? f.album : f.artist)?.trim();
+  return text == null || text.isEmpty ? null : text;
+}
+
+/// The keys of the groups [files] make for each grouping mode: what exists
+/// now, for forgetting the open state of groups that are gone.
+Map<LocalFileGroupBy, Set<String>> localFileGroupKeys(
+  Iterable<LocalFile> files,
+  Map<String, EpisodeState> states,
+) => {
+  LocalFileGroupBy.album: {
+    for (final f in files) _tag(f, LocalFileGroupBy.album) ?? '',
+  },
+  LocalFileGroupBy.artist: {
+    for (final f in files) _tag(f, LocalFileGroupBy.artist) ?? '',
+  },
+  LocalFileGroupBy.status: {
+    for (final f in files) localFileStatus(states[f.id]).name,
+  },
+};

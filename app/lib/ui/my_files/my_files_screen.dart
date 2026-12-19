@@ -36,7 +36,8 @@ class MyFilesScreen extends ConsumerWidget {
     final files = filesAsync.value ?? const <LocalFile>[];
     final bytes = ref.watch(localFilesBytesProvider).value ?? 0;
     final states =
-        ref.watch(episodeStatesProvider(localFilesFeedUrl)).value ?? const {};
+        ref.watch(episodeStatesProvider(localFilesFeedUrl)).value ??
+        const <String, EpisodeState>{};
     final viewAsync = ref.watch(myFilesViewProvider);
     final view = viewAsync.value ?? const MyFilesView();
     final loading =
@@ -44,6 +45,22 @@ class MyFilesScreen extends ConsumerWidget {
     final importing = ref.watch(myFilesImportProvider.select((s) => s.running));
     final colors = BhcColors.of(context);
     final notifier = ref.read(myFilesViewProvider.notifier);
+    // The one place open groups that no longer exist are forgotten, whatever
+    // the list holds (also none): a group that comes back later starts
+    // collapsed. Waits for both the files and their states, or a status group
+    // would look gone while the states load.
+    final statesAsync = ref.watch(episodeStatesProvider(localFilesFeedUrl));
+    if (filesAsync.hasValue && statesAsync.hasValue && viewAsync.hasValue) {
+      final present = localFileGroupKeys(files, states);
+      final stored = view.expanded;
+      if (stored.entries.any(
+        (e) => !e.value.every((k) => (present[e.key] ?? const {}).contains(k)),
+      )) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => unawaited(notifier.retainGroups(present)),
+        );
+      }
+    }
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -143,14 +160,6 @@ class MyFilesScreen extends ConsumerWidget {
     final notifier = ref.read(myFilesViewProvider.notifier);
     final mode = view.group;
     final groups = groupLocalFiles(files, states, mode, view.sort);
-    // Open groups that no longer exist are forgotten, so one that comes back
-    // later starts collapsed.
-    final present = {for (final g in groups) g.key};
-    if (!(view.expanded[mode] ?? const <String>{}).every(present.contains)) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => unawaited(notifier.retainGroups(mode, present)),
-      );
-    }
     return [
       for (final g in groups) ...[
         MyFilesGroupHeader(

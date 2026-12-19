@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/local_files.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/my_files.dart';
 import '../../state/providers.dart';
 
 /// What the ⋮ menu of a file of My files can do.
@@ -58,7 +59,11 @@ Future<void> runMyFileAction(
           ),
         );
         if (confirmed ?? false) {
-          await ref.read(localFileLibraryProvider).delete(file.id);
+          await deleteLocalFile(
+            library: ref.read(localFileLibraryProvider),
+            player: ref.read(episodePlayerProvider),
+            id: file.id,
+          );
         }
     }
   } on Object {
@@ -86,11 +91,9 @@ class _RenameDialogState extends State<_RenameDialog> {
     super.dispose();
   }
 
-  bool get _valid => _title.text.trim().isNotEmpty;
-
-  void _submit() {
-    if (_valid) Navigator.of(context).pop(_title.text.trim());
-  }
+  /// An empty title is allowed: it restores the title from the tags (or the
+  /// file name).
+  void _submit() => Navigator.of(context).pop(_title.text.trim());
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +110,6 @@ class _RenameDialogState extends State<_RenameDialog> {
           helperText: l10n.myFilesRenameHelper,
           helperMaxLines: 3,
         ),
-        onChanged: (_) => setState(() {}),
         onSubmitted: (_) => _submit(),
       ),
       actions: [
@@ -115,10 +117,7 @@ class _RenameDialogState extends State<_RenameDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.dialogCancel),
         ),
-        TextButton(
-          onPressed: _valid ? _submit : null,
-          child: Text(l10n.myFilesSave),
-        ),
+        TextButton(onPressed: _submit, child: Text(l10n.myFilesSave)),
       ],
     );
   }

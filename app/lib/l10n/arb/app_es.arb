@@ -1187,7 +1187,7 @@
   "myFilesRowPlayed": "Terminado",
   "myFilesOptions": "Opciones del archivo",
   "myFilesRename": "Renombrar",
-  "myFilesRenameHelper": "Solo cambia el título en la app, no el nombre del archivo.",
+  "myFilesRenameHelper": "Solo cambia el título en la app, no el nombre del archivo. Déjalo vacío para recuperar el título original.",
   "myFilesTitleLabel": "Título",
   "myFilesSave": "Guardar",
   "myFilesDelete": "Eliminar",

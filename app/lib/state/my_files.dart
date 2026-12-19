@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local_files/my_files_view_store.dart';
 import '../data/local_files/system_local_file_picker.dart';
+import '../domain/episode_player.dart' show EpisodePlayer;
 import '../domain/local_file_picker.dart';
 import '../domain/local_files.dart';
 import '../domain/my_files_view.dart';
@@ -47,16 +48,18 @@ class MyFilesViewNotifier extends AsyncNotifier<MyFilesView> {
     );
   }
 
-  /// Forgets the open groups of [mode] that are not in [present]: a group that
-  /// comes back later starts collapsed again.
-  Future<void> retainGroups(LocalFileGroupBy mode, Set<String> present) {
-    final keys = _current.expanded[mode];
-    if (keys == null || keys.every(present.contains)) return Future.value();
-    return _set(
-      _current.copyWith(
-        expanded: {..._current.expanded, mode: keys.intersection(present)},
-      ),
+  /// Forgets the open groups that are not in [present] (the keys of the groups
+  /// that exist now, per grouping mode): a group that comes back later starts
+  /// collapsed. One write, and none when nothing is forgotten.
+  Future<void> retainGroups(Map<LocalFileGroupBy, Set<String>> present) {
+    final expanded = {
+      for (final e in _current.expanded.entries)
+        e.key: e.value.intersection(present[e.key] ?? const <String>{}),
+    };
+    final same = _current.expanded.entries.every(
+      (e) => expanded[e.key]!.length == e.value.length,
     );
+    return same ? Future.value() : _set(_current.copyWith(expanded: expanded));
   }
 }
 
@@ -176,4 +179,21 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
 
   /// Clears the result of the last batch.
   void dismiss() => state = const MyFilesImportState();
+}
+
+/// Deletes the file [id] of My files. When it is the one loaded in [player],
+/// playback is paused first, so nothing keeps playing from a copy that is about
+/// to go; a position the player still reports afterwards is dropped by the
+/// state repository (a deleted file gets no state row back). The one delete
+/// path of the UI: the menu today, auto-delete (T9) later.
+Future<void> deleteLocalFile({
+  required LocalFileLibrary library,
+  required EpisodePlayer player,
+  required String id,
+}) async {
+  final loaded = player.state;
+  if (isLocalFeedUrl(loaded.podcast?.feedUrl) && loaded.episode?.guid == id) {
+    await player.pause();
+  }
+  await library.delete(id);
 }

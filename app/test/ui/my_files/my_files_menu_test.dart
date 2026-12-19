@@ -101,10 +101,21 @@ void main() {
       expect((await library.get('a'))!.renamedTitle, 'Better name');
     });
 
-    testWidgets('cancel keeps the title; a blank title cannot be saved', (
+    testWidgets('cancel keeps the title; a blank title can be saved', (
       tester,
     ) async {
       await open(tester);
+      await openMenu(tester, 'a');
+      await tester.tap(find.text(l10n.myFilesRename));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('my-files-rename')),
+        'Other',
+      );
+      await tester.tap(find.text(l10n.dialogCancel));
+      await tester.pumpAndSettle();
+      expect(find.text('Tune'), findsOneWidget);
+      expect((await library.get('a'))!.renamedTitle, isNull);
       await openMenu(tester, 'a');
       await tester.tap(find.text(l10n.myFilesRename));
       await tester.pumpAndSettle();
@@ -119,12 +130,8 @@ void main() {
               find.widgetWithText(TextButton, l10n.myFilesSave),
             )
             .onPressed,
-        isNull,
+        isNotNull,
       );
-      await tester.tap(find.text(l10n.dialogCancel));
-      await tester.pumpAndSettle();
-      expect(find.text('Tune'), findsOneWidget);
-      expect((await library.get('a'))!.renamedTitle, isNull);
     });
   });
 

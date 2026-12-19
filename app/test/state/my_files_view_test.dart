@@ -52,7 +52,9 @@ void main() {
     final notifier = c.read(myFilesViewProvider.notifier);
     await notifier.setExpanded(LocalFileGroupBy.album, 'Beta', true);
     await notifier.setExpanded(LocalFileGroupBy.album, 'Alfa', true);
-    await notifier.retainGroups(LocalFileGroupBy.album, {'Alfa', 'Gamma'});
+    await notifier.retainGroups({
+      LocalFileGroupBy.album: {'Alfa', 'Gamma'},
+    });
     expect(
       c.read(myFilesViewProvider).value!.expanded[LocalFileGroupBy.album],
       {'Alfa'},

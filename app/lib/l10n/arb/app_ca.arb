@@ -1187,7 +1187,7 @@
   "myFilesRowPlayed": "Acabat",
   "myFilesOptions": "Opcions del fitxer",
   "myFilesRename": "Canvia el nom",
-  "myFilesRenameHelper": "Només canvia el títol a l'app, no el nom del fitxer.",
+  "myFilesRenameHelper": "Només canvia el títol a l'app, no el nom del fitxer. Deixa'l buit per recuperar el títol original.",
   "myFilesTitleLabel": "Títol",
   "myFilesSave": "Desa",
   "myFilesDelete": "Elimina",

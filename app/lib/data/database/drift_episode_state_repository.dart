@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/continue_listening.dart' show continueListeningLimit;
 import '../../domain/episode_state_repository.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
 import 'change_watch.dart';
@@ -113,12 +114,25 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
               .getSingleOrNull())
           ?.updatedAt;
 
+  /// Whether [guid] under [key] is a file of My files that was deleted. Its
+  /// state goes with it (`LocalFileLibrary.delete`), and a late write (the
+  /// player's last position, a natural end) must not bring it back: a row for
+  /// a file that does not exist would stay forever. Checked inside the write's
+  /// transaction, which SQLite serializes with the delete's.
+  Future<bool> _deletedLocalFile(String key, String guid) async =>
+      isLocalFeedUrl(key) &&
+      await (_db.select(
+            _db.localFiles,
+          )..where((f) => f.id.equals(guid))).getSingleOrNull() ==
+          null;
+
   @override
   Future<void> savePosition(Uri feedUrl, String guid, Duration position) async {
     final ms = position.isNegative ? 0 : position.inMilliseconds;
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     await _db.transaction(() async {
+      if (await _deletedLocalFile(key, guid)) return;
       final now = await _db.allocateStamp(
         _clock(),
         after: await _storedStamp(key, guid),
@@ -150,6 +164,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     final transition = await _db.transaction(() async {
+      if (await _deletedLocalFile(key, guid)) return false;
       final before =
           await (_db.select(_db.episodeStates)
                 ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
@@ -183,6 +198,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     await _db.transaction(() async {
+      if (await _deletedLocalFile(key, guid)) return;
       final now = await _db.allocateStamp(
         _clock(),
         after: await _storedStamp(key, guid),
