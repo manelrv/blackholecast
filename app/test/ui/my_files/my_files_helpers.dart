@@ -17,6 +17,7 @@ Future<void> openMyFiles(
   FakeLocalFileLibrary? library,
   FakeLocalFilePicker? picker,
   MemoryMyFilesViewStore? viewStore,
+  MemoryImportFolderStore? folderStore,
   FakeEpisodePlayer? player,
   String locale = 'en',
 }) async {
@@ -26,6 +27,7 @@ Future<void> openMyFiles(
     localFiles: library,
     localFilePicker: picker,
     myFilesViewStore: viewStore,
+    importFolderStore: folderStore,
     player: player,
     locale: locale,
   );

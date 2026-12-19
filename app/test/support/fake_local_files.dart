@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blackholecast/data/local_files/import_folder_store.dart';
 import 'package:blackholecast/data/local_files/my_files_view_store.dart';
 import 'package:blackholecast/domain/local_file_picker.dart';
 import 'package:blackholecast/domain/local_files.dart';
@@ -135,9 +136,16 @@ class FakeLocalFilePicker implements LocalFilePicker {
   List<PickedAudio> next = const [];
   final asked = <List<String>>[];
 
+  /// The `initialDirectory` of each ask.
+  final askedFolders = <String?>[];
+
   @override
-  Future<List<PickedAudio>> pick(List<String> extensions) async {
+  Future<List<PickedAudio>> pick(
+    List<String> extensions, {
+    String? initialDirectory,
+  }) async {
     asked.add(extensions);
+    askedFolders.add(initialDirectory);
     return next;
   }
 }
@@ -157,4 +165,17 @@ class MemoryMyFilesViewStore implements MyFilesViewStore {
     writes++;
     this.view = view;
   }
+}
+
+/// In-memory [ImportFolderStore].
+class MemoryImportFolderStore implements ImportFolderStore {
+  MemoryImportFolderStore([this.folder]);
+
+  String? folder;
+
+  @override
+  Future<String?> read() async => folder;
+
+  @override
+  Future<void> write(String folder) async => this.folder = folder;
 }

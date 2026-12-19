@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/local_files/import_folder_store.dart';
 import '../data/local_files/my_files_view_store.dart';
 import '../data/local_files/system_local_file_picker.dart';
 import '../domain/episode_player.dart' show EpisodePlayer;
@@ -15,6 +17,12 @@ import 'providers.dart';
 /// settings table.
 final myFilesViewStoreProvider = Provider<MyFilesViewStore>(
   (ref) => SettingsMyFilesViewStore(ref.watch(databaseProvider)),
+);
+
+/// Where the folder of the last file added is kept: the device's settings
+/// table.
+final importFolderStoreProvider = Provider<ImportFolderStore>(
+  (ref) => SettingsImportFolderStore(ref.watch(databaseProvider)),
 );
 
 /// How the My files list is ordered and grouped, and which groups are open:
@@ -142,7 +150,10 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     if (state.running) return;
     final picked = await ref
         .read(localFilePickerProvider)
-        .pick(localFileExtensions);
+        .pick(
+          localFileExtensions,
+          initialDirectory: await ref.read(importFolderStoreProvider).read(),
+        );
     await importFiles(picked);
   }
 
@@ -152,6 +163,7 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     final library = ref.read(localFileLibraryProvider);
     final errors = <MyFilesImportError>[];
     var added = 0;
+    String? lastFolder;
     for (final (i, file) in files.indexed) {
       state = MyFilesImportState(
         total: files.length,
@@ -170,6 +182,7 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
         }
         await library.import(path, originalName: file.name);
         added++;
+        lastFolder = File(path).parent.path;
       } on LocalFileImportException catch (e) {
         errors.add(MyFilesImportError(name: file.name, failure: e.failure));
       } on Object {
@@ -187,6 +200,9 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
       added: added,
       errors: List.unmodifiable(errors),
     );
+    if (lastFolder != null) {
+      await ref.read(importFolderStoreProvider).write(lastFolder);
+    }
     if (errors.isEmpty) _hideDone = Timer(doneVisible, dismiss);
   }
 

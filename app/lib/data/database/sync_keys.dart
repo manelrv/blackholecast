@@ -241,6 +241,11 @@ abstract final class LocalSettings {
   /// [SyncedSettings.keys].
   static const myFilesView = 'my_files_view';
 
+  /// The folder of the last file added to My files (I42, S17), a plain path:
+  /// the desktop picker opens there. A device preference (a path names this
+  /// device's folders), never in [SyncedSettings.keys].
+  static const myFilesImportFolder = 'my_files_import_folder';
+
   /// The Library's podcast view: `folders` or `all`; anything else reads as
   /// `folders`. A device preference, never in [SyncedSettings.keys].
   static const libraryView = 'library_view';

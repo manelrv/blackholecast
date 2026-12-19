@@ -12,6 +12,7 @@ import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/folder.dart';
+import 'package:blackholecast/data/local_files/import_folder_store.dart';
 import 'package:blackholecast/data/local_files/my_files_view_store.dart';
 import 'package:blackholecast/domain/library_view.dart';
 import 'package:blackholecast/domain/listening_history.dart';
@@ -135,6 +136,7 @@ Future<void> pumpApp(
   LocalFileLibrary? localFiles,
   LocalFilePicker? localFilePicker,
   MyFilesViewStore? myFilesViewStore,
+  ImportFolderStore? importFolderStore,
   String? deviceRegion = 'ES',
   // The synced transcript ledger, the "server transcript quota is full" flag,
   // the sync stamp of the podcast settings and the Mac's general setting:
@@ -270,6 +272,9 @@ Future<void> pumpApp(
         ),
         myFilesViewStoreProvider.overrideWithValue(
           myFilesViewStore ?? MemoryMyFilesViewStore(),
+        ),
+        importFolderStoreProvider.overrideWithValue(
+          importFolderStore ?? MemoryImportFolderStore(),
         ),
         lastStationStoreProvider.overrideWithValue(
           lastStationStore ?? MemoryLastStationStore(),

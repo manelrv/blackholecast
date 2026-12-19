@@ -14,6 +14,11 @@ class PickedAudio {
 /// The system file picker.
 abstract interface class LocalFilePicker {
   /// Asks for one or more files, limited to [extensions] (without the dot)
-  /// where the platform can; empty when the user cancels.
-  Future<List<PickedAudio>> pick(List<String> extensions);
+  /// where the platform can; empty when the user cancels. The picker opens in
+  /// [initialDirectory] where the platform can (desktop) and the folder still
+  /// exists.
+  Future<List<PickedAudio>> pick(
+    List<String> extensions, {
+    String? initialDirectory,
+  });
 }
