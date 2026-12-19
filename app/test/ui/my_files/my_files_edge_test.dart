@@ -66,7 +66,7 @@ void main() {
     expect(store.view.expanded[LocalFileGroupBy.album], {'Edge'});
   });
 
-  testWidgets('deleting the file that is playing pauses it first', (
+  testWidgets('deleting the file that is playing unloads it first', (
     tester,
   ) async {
     final player = FakeEpisodePlayer();
@@ -79,7 +79,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, l10n.myFilesDelete));
     await tester.pumpAndSettle();
-    expect(player.pauseCalls, 1);
+    expect(player.unloadCalls, 1);
+    expect(player.state.episode, isNull);
     expect(library.deleted, ['a']);
   });
 }
