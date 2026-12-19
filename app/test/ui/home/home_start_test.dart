@@ -567,6 +567,20 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('the "Following {title}" notice goes away by itself', (
+      tester,
+    ) async {
+      await open(tester);
+      await tapFollow(tester, 'Hora');
+      expect(find.text(l10n.homeStartFollowedSnack('Hora')), findsOneWidget);
+      // The snackbar's own timer starts once it has slid in.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.homeStartFollowedSnack('Hora')), findsNothing);
+      expect(find.text(l10n.homeStartUndo), findsNothing);
+    });
+
     testWidgets('Undo before the swap unfollows without asking and the row '
         'goes back to Follow', (tester) async {
       await open(tester);

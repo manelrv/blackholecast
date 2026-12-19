@@ -312,6 +312,8 @@ class _Trending extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
+            // An action keeps a snackbar on screen unless told otherwise.
+            persist: false,
             content: Text(l10n.homeStartFollowedSnack(p.title)),
             action: SnackBarAction(
               label: l10n.homeStartUndo,
