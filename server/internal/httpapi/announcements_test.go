@@ -379,6 +379,71 @@ func TestCriticalAnnouncementsDoNotOutliveTheirValidity(t *testing.T) {
 	})
 }
 
+// A write by the backoffice invalidates this process's cache so the change
+// shows at once; without it the answer is kept for the TTL.
+func TestAnnouncementsInvalidatorDropsTheCache(t *testing.T) {
+	s := newAnnStore(t, annOf("a"))
+	inv := &httpapi.AnnouncementsInvalidator{}
+	h := newAnnHandler(s, &testClock{t: t0}, httpapi.WithAnnouncementsInvalidator(inv))
+	if got := decodeAnn(t, do(h, "/v1/announcements", "")); len(got) != 1 {
+		t.Fatalf("first read: %v", got)
+	}
+	if err := s.CreateAnnouncement(context.Background(), annOf("b"), t0); err != nil {
+		t.Fatal(err)
+	}
+	if got := decodeAnn(t, do(h, "/v1/announcements", "")); len(got) != 1 || s.count() != 1 {
+		t.Fatalf("before invalidation the cache answers: %v, %d reads", got, s.count())
+	}
+	inv.Invalidate()
+	if got := decodeAnn(t, do(h, "/v1/announcements", "")); len(got) != 2 || s.count() != 2 {
+		t.Fatalf("after invalidation: %v, %d reads", got, s.count())
+	}
+}
+
+func TestAnnouncementsInvalidatorWithoutHandlerIsHarmless(t *testing.T) {
+	(&httpapi.AnnouncementsInvalidator{}).Invalidate()
+}
+
+// gatedAnnouncements holds a read until released, to invalidate while it runs.
+type gatedAnnouncements struct {
+	store.AnnouncementStore
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (g *gatedAnnouncements) ListCurrentAnnouncements(ctx context.Context, now time.Time, q store.AnnouncementQuery) ([]store.Announcement, error) {
+	list, err := g.AnnouncementStore.ListCurrentAnnouncements(ctx, now, q) // the snapshot before the write
+	first := false
+	g.once.Do(func() { first = true })
+	if first {
+		close(g.started)
+		<-g.release
+	}
+	return list, err
+}
+
+// A read that began before the write must not put its old answer in the cache
+// after the invalidation.
+func TestAnnouncementsInvalidatorDiscardsAReadInFlight(t *testing.T) {
+	base := newAnnStore(t, annOf("a"))
+	g := &gatedAnnouncements{AnnouncementStore: base, started: make(chan struct{}), release: make(chan struct{})}
+	inv := &httpapi.AnnouncementsInvalidator{}
+	h := newAnnHandler(g, &testClock{t: t0}, httpapi.WithAnnouncementsInvalidator(inv))
+	done := make(chan []map[string]any)
+	go func() { done <- decodeAnn(t, do(h, "/v1/announcements", "")) }()
+	<-g.started
+	if err := base.CreateAnnouncement(context.Background(), annOf("b"), t0); err != nil {
+		t.Fatal(err)
+	}
+	inv.Invalidate()
+	close(g.release)
+	<-done
+	if got := decodeAnn(t, do(h, "/v1/announcements", "")); len(got) != 2 {
+		t.Fatalf("the old snapshot was cached: %v", got)
+	}
+}
+
 // A healthy store never loses a notice to cache age: stale answers and 503 are
 // only for a failing read.
 func TestAnnouncementsHealthyStoreNeverLosesNoticesToCacheAge(t *testing.T) {

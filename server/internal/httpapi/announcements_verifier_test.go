@@ -301,3 +301,37 @@ func TestVerifierAnnouncementDoesNotStarveOtherEndpoints(t *testing.T) {
 		verifierAnnIDs(t, verifierAnnReceive(t, d), 503, "", "")
 	}
 }
+
+func TestVerifierAnnouncementInvalidateWhileExpired(t *testing.T) {
+	base, clock := verifierAnnPair(t), &testClock{t: t0}
+	oldStarted, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	finish := func() { once.Do(func() { close(release) }) }
+	defer finish()
+	st := &verifierAnnStore{read: func(n int32, ctx context.Context, at time.Time, q store.AnnouncementQuery) ([]store.Announcement, error) {
+		if n == 2 {
+			close(oldStarted)
+			<-release
+			return nil, errors.New("old read failed")
+		}
+		return base.ListCurrentAnnouncements(ctx, at, q)
+	}}
+	inv := &httpapi.AnnouncementsInvalidator{}
+	h := newAnnHandler(st, clock, httpapi.WithAnnouncementsInvalidator(inv))
+	do(h, verifierAnnPath, "")
+	clock.advance(2 * time.Minute)
+	_, old := verifierAnnRequest(h, verifierAnnPath)
+	verifierAnnReceive(t, oldStarted)
+	if err := base.CreateAnnouncement(context.Background(), annOf("published"), clock.now()); err != nil {
+		t.Fatal(err)
+	}
+	inv.Invalidate()
+	_, post := verifierAnnRequest(h, verifierAnnPath)
+	verifierAnnIDs(t, verifierAnnReceive(t, post), 200, "", "critical,published,regular")
+	finish()
+	verifierAnnIDs(t, verifierAnnReceive(t, old), 200, "stale", "regular")
+	verifierAnnIDs(t, do(h, verifierAnnPath, ""), 200, "", "critical,published,regular")
+	if st.reads.Load() != 3 {
+		t.Errorf("reads=%d want 3", st.reads.Load())
+	}
+}
