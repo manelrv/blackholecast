@@ -216,6 +216,90 @@ void main() {
     expect(library.deleted, isEmpty);
   });
 
+  group('unreadable marks', () {
+    final corrupt = MemoryAutoDeleteStore(
+      settings: const AutoDeleteSettings(played: PlayedFilesRule.whenFinished),
+      marks: const AutoDeleteMarks.corrupt(),
+    );
+
+    testWidgets('nothing is said while the marks are readable', (tester) async {
+      await open(tester);
+      expect(find.text(en.myFilesAutoDeletePaused), findsNothing);
+    });
+
+    testWidgets('Settings says it is paused; Reset asks first and Cancel '
+        'changes nothing', (tester) async {
+      final store = MemoryAutoDeleteStore(
+        settings: const AutoDeleteSettings(
+          played: PlayedFilesRule.whenFinished,
+        ),
+        marks: const AutoDeleteMarks.corrupt(),
+      );
+      await open(tester, store: store);
+      expect(find.text(en.myFilesAutoDeletePaused), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('settings-auto-delete-reset')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('settings-auto-delete-reset')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(en.myFilesAutoDeleteResetTitle), findsOneWidget);
+      expect(find.text(en.myFilesAutoDeleteResetBody), findsOneWidget);
+      await tester.tap(find.text(en.dialogCancel));
+      await tester.pumpAndSettle();
+      expect((await store.readMarks()).corrupt, isTrue);
+      expect(find.text(en.myFilesAutoDeletePaused), findsOneWidget);
+    });
+
+    testWidgets('confirming writes a clean row where every file there is is '
+        'kept, and the notice goes', (tester) async {
+      final store = MemoryAutoDeleteStore(
+        settings: const AutoDeleteSettings(
+          played: PlayedFilesRule.whenFinished,
+        ),
+        marks: const AutoDeleteMarks.corrupt(),
+      );
+      final library = FakeLocalFileLibrary([
+        localFileOf('a'),
+        localFileOf('b', minute: 1),
+      ]);
+      await open(tester, store: store, library: library);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('settings-auto-delete-reset')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('settings-auto-delete-reset')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('settings-auto-delete-reset-confirm')),
+      );
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+      final marks = await store.readMarks();
+      expect(marks.corrupt, isFalse);
+      expect(marks.kept, {'a', 'b'});
+      expect(find.text(en.myFilesAutoDeletePaused), findsNothing);
+      expect(library.deleted, isEmpty);
+    });
+
+    for (final locale in ['es', 'ca']) {
+      testWidgets('$locale: the notice and the reset are translated', (
+        tester,
+      ) async {
+        await open(tester, store: corrupt, locale: locale);
+        final t = l(locale);
+        expect(find.text(t.myFilesAutoDeletePaused), findsOneWidget);
+        expect(t.myFilesAutoDeletePaused, isNot(en.myFilesAutoDeletePaused));
+        expect(
+          t.myFilesAutoDeleteResetBody,
+          isNot(en.myFilesAutoDeleteResetBody),
+        );
+      });
+    }
+  });
+
   for (final locale in ['es', 'ca']) {
     testWidgets('$locale: rows and choices are translated', (tester) async {
       await open(tester, locale: locale);

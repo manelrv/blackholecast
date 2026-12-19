@@ -55,7 +55,11 @@ class MyFilesScreen extends ConsumerWidget {
     // if it comes back); one that entered gets its mark.
     if (review.newWarned.isNotEmpty || review.dropWarned.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => unawaited(ref.read(myFilesAutoDeleteProvider).updateWarnings()),
+        (_) => unawaited(
+          ref
+              .read(myFilesAutoDeleteProvider)
+              .updateWarnings(left: review.dropWarned),
+        ),
       );
     }
     // The one place open groups that no longer exist are forgotten, whatever

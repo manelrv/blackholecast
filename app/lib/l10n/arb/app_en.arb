@@ -4718,5 +4718,13 @@
     }
   },
   "myFilesSoonDueWhenReleased": "Goes when you stop playing it",
-  "@myFilesSoonDueWhenReleased": {"description": "On a file in the Will be deleted soon section that is due but is loaded in the player: it is deleted once the player lets go of it."}
+  "@myFilesSoonDueWhenReleased": {"description": "On a file in the Will be deleted soon section that is due but is loaded in the player: it is deleted once the player lets go of it."},
+  "myFilesAutoDeletePaused": "Automatic deletion paused: its data could not be read",
+  "@myFilesAutoDeletePaused": {"description": "Settings > Storage notice when the stored Keep list of the My files automatic deletion is unreadable: nothing is deleted until it is reset."},
+  "myFilesAutoDeleteReset": "Reset",
+  "@myFilesAutoDeleteReset": {"description": "Button next to the paused notice."},
+  "myFilesAutoDeleteResetTitle": "Reset automatic deletion?",
+  "@myFilesAutoDeleteResetTitle": {"description": "Title of the confirmation of the reset."},
+  "myFilesAutoDeleteResetBody": "Every file in My files right now will be kept and never deleted automatically. Files you add later follow your settings.",
+  "@myFilesAutoDeleteResetBody": {"description": "Body of the confirmation of the reset."}
 }

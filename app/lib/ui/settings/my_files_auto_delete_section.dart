@@ -65,12 +65,39 @@ class MyFilesAutoDeleteSection extends ConsumerWidget {
     ),
   );
 
+  /// After a confirmation: a clean row where every file there is now is kept.
+  Future<void> _reset(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.myFilesAutoDeleteResetTitle),
+        content: Text(l10n.myFilesAutoDeleteResetBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.dialogCancel),
+          ),
+          TextButton(
+            key: const ValueKey('settings-auto-delete-reset-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.myFilesAutoDeleteReset),
+          ),
+        ],
+      ),
+    );
+    if (sure == true) {
+      await ref.read(myFilesAutoDeleteProvider).resetMarks();
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final settings =
         ref.watch(autoDeleteSettingsProvider).value ??
         const AutoDeleteSettings();
+    final paused = ref.watch(autoDeleteMarksProvider).value?.corrupt ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -83,6 +110,17 @@ class MyFilesAutoDeleteSection extends ConsumerWidget {
                 ?.copyWith(color: BhcColors.of(context).muted),
           ),
         ),
+        if (paused)
+          ListTile(
+            key: const ValueKey('settings-auto-delete-paused'),
+            leading: const Icon(Icons.pause_circle_outline),
+            title: Text(l10n.myFilesAutoDeletePaused),
+            trailing: TextButton(
+              key: const ValueKey('settings-auto-delete-reset'),
+              onPressed: () => unawaited(_reset(context, ref)),
+              child: Text(l10n.myFilesAutoDeleteReset),
+            ),
+          ),
         ListTile(
           key: const ValueKey('settings-auto-delete-played'),
           title: Text(l10n.myFilesAutoDeletePlayedTitle),

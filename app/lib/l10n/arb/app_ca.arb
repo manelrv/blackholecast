@@ -1226,5 +1226,9 @@
   "myFilesAutoDeleteWhenFinished": "En acabar",
   "myFilesAutoDeleteAfterFinishing": "{days, plural, =1{1 dia després d'acabar} other{{days} dies després d'acabar}}",
   "myFilesAutoDeleteAfterAdding": "{days, plural, =1{1 dia després d'afegir-lo} other{{days} dies després d'afegir-lo}}",
-  "myFilesSoonDueWhenReleased": "S'esborra en deixar de reproduir-lo"
+  "myFilesSoonDueWhenReleased": "S'esborra en deixar de reproduir-lo",
+  "myFilesAutoDeletePaused": "Esborrat automàtic en pausa: no s'han pogut llegir les seves dades",
+  "myFilesAutoDeleteReset": "Restableix",
+  "myFilesAutoDeleteResetTitle": "Vols restablir l'esborrat automàtic?",
+  "myFilesAutoDeleteResetBody": "Tots els fitxers que hi ha ara a Els meus fitxers es conservaran i no s'esborraran sols. Els que afegeixis després seguiran els teus ajustos."
 }

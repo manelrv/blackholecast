@@ -1226,5 +1226,9 @@
   "myFilesAutoDeleteWhenFinished": "Al terminar",
   "myFilesAutoDeleteAfterFinishing": "{days, plural, =1{1 día después de terminar} other{{days} días después de terminar}}",
   "myFilesAutoDeleteAfterAdding": "{days, plural, =1{1 día después de añadirlo} other{{days} días después de añadirlo}}",
-  "myFilesSoonDueWhenReleased": "Se borra al dejar de reproducirlo"
+  "myFilesSoonDueWhenReleased": "Se borra al dejar de reproducirlo",
+  "myFilesAutoDeletePaused": "Borrado automático en pausa: no se pudieron leer sus datos",
+  "myFilesAutoDeleteReset": "Restablecer",
+  "myFilesAutoDeleteResetTitle": "¿Restablecer el borrado automático?",
+  "myFilesAutoDeleteResetBody": "Todos los archivos que hay ahora en Mis archivos se conservarán y no se borrarán solos. Los que añadas después seguirán tus ajustes."
 }
