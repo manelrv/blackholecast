@@ -89,7 +89,7 @@ void main() {
     """);
     int version() =>
         raw.select('PRAGMA user_version').single['user_version'] as int;
-    final columns = () => raw
+    List<Object?> columns() => raw
         .select('PRAGMA table_info(local_files)')
         .map((r) => r['name'])
         .toList();
