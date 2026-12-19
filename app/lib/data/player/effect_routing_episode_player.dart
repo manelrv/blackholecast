@@ -129,17 +129,38 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
   /// path before the core player has pinned it, and the automatic deletion
   /// must not take it in that gap. The returned function releases the hold
   /// (once); call it after the core has pinned the episode.
-  void Function() _hold(Podcast podcast, Episode episode) {
+  ///
+  /// [refused] is true when the file is being deleted: nothing is held, and the
+  /// request must not choose an engine (that reads the path): the core player
+  /// refuses it too and reports the file unavailable.
+  ({void Function() release, bool refused}) _hold(
+    Podcast podcast,
+    Episode episode,
+  ) {
     final files = _localFiles;
-    if (files == null || !isLocalFeedUrl(podcast.feedUrl)) return () {};
-    // Refused: the file is being deleted; nothing is held, nothing to release.
-    if (!files.pin(podcast.feedUrl, episode.guid)) return () {};
+    if (files == null || !isLocalFeedUrl(podcast.feedUrl)) {
+      return (release: () {}, refused: false);
+    }
+    if (!files.pin(podcast.feedUrl, episode.guid)) {
+      return (release: () {}, refused: true);
+    }
     var released = false;
-    return () {
-      if (released) return;
-      released = true;
-      files.unpin(podcast.feedUrl, episode.guid);
-    };
+    return (
+      release: () {
+        if (released) return;
+        released = true;
+        files.unpin(podcast.feedUrl, episode.guid);
+      },
+      refused: false,
+    );
+  }
+
+  /// A request whose file cannot be pinned: older choices give up and the core
+  /// player is asked, so it publishes the error state (no lookup here).
+  Future<void> _refuse(Future<void> Function() ask) {
+    _request++;
+    _choosing = false;
+    return ask();
   }
 
   @override
@@ -148,8 +169,15 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
     Episode episode, {
     bool exactStart = false,
   }) async {
-    final release = _hold(podcast, episode);
+    final hold = _hold(podcast, episode);
+    final release = hold.release;
     try {
+      if (hold.refused) {
+        await _refuse(
+          () => _core.play(podcast, episode, exactStart: exactStart),
+        );
+        return;
+      }
       if (!await _choose(podcast, episode)) return;
       // The core pins before its first await: the hold can go once it has.
       final loading = _core.play(podcast, episode, exactStart: exactStart);
@@ -174,8 +202,13 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
 
   /// Starts [episode] at [at] (source time), on the engine the rule picks.
   Future<void> startAt(Podcast podcast, Episode episode, Duration at) async {
-    final release = _hold(podcast, episode);
+    final hold = _hold(podcast, episode);
+    final release = hold.release;
     try {
+      if (hold.refused) {
+        await _refuse(() => _core.startAt(podcast, episode, at));
+        return;
+      }
       if (!await _choose(podcast, episode)) return;
       final loading = _core.startAt(podcast, episode, at);
       release();
