@@ -578,7 +578,7 @@ class HostedRunnersTests(unittest.TestCase):
     def test_flutter_is_cloned_from_git_on_linux_with_caches(self):
         code = self.code()
         self.assertEqual(code.count("channel: master"), 4)
-        self.assertEqual(code.count("flutter-version: 3.50.0"), 4)
+        self.assertEqual(code.count("flutter-version: 3.50.3"), 4)
         self.assertEqual(code.count("uses: actions/cache@"), 4)
         for sha in re.findall(r"uses: \S+@(\S+)", code):
             self.assertRegex(sha, r"^[0-9a-f]{40}$")
