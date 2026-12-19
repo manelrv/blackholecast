@@ -71,16 +71,19 @@ struct ScopedAccessLedgerTests {
     var ledger = counter.ledger()
     let first = ledger.acquire(url("one.mp3"))
     let second = ledger.acquire(url("one.mp3"))
-    #expect(ledger.acquire(url("denied.mp3")) == nil)
-    #expect(first != nil && second != nil && first != second)
+    let denied = ledger.acquire(url("denied.mp3"))
+    #expect(first != second && denied != first && denied != second)
+    // The denied delivery has its slot but holds nothing.
     #expect(ledger.heldCount == 2)
+    ledger.release(token: denied)
+    #expect(counter.stopped.isEmpty)
     ledger.release(path: "/tmp/one.mp3")
     #expect(counter.stopped == ["/tmp/one.mp3"])
     // The token that is gone does nothing; the other one is still held.
-    ledger.release(token: first!)
+    ledger.release(token: first)
     #expect(counter.stopped.count == 1)
     #expect(ledger.heldCount == 1)
-    ledger.release(token: second!)
+    ledger.release(token: second)
     ledger.release(path: "/tmp/one.mp3")
     ledger.release(path: "/tmp/unknown.mp3")
     #expect(ledger.heldCount == 0)
@@ -167,4 +170,29 @@ struct FileDropBridgeTests {
     #expect(counter.started.isEmpty)
     #expect(sent().isEmpty)
   }
+
+@Test func deniedStartDoesNotConsumeNextGrantForSamePath() {
+  let file = url("same.mp3")
+  var attempts = 0
+  var stops = 0
+  let bridge = FileDropBridge(access: ScopedAccessLedger(
+    start: { _ in
+      attempts += 1
+      return attempts == 2
+    },
+    stop: { _ in stops += 1 }))
+  bridge.drop(urls: [file])
+  bridge.drop(urls: [file])
+
+  #expect(bridge.takePending() == [[file.path], [file.path]])
+  #expect(bridge.heldGrants == 1)
+
+  bridge.release(path: file.path) // First delivery had no grant.
+  #expect(bridge.heldGrants == 1)
+  #expect(stops == 0)
+
+  bridge.release(path: file.path) // Second delivery is now done.
+  #expect(bridge.heldGrants == 0)
+  #expect(stops == 1)
+}
 }

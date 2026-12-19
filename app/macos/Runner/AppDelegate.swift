@@ -17,6 +17,7 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationWillTerminate(_ notification: Notification) {
     FileDropBridge.shared.terminate()
+    super.applicationWillTerminate(notification)
   }
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -129,13 +130,16 @@ final class OpmlOpenBridge {
   }
 }
 
-/// The security-scoped accesses given to files handed to Dart. Each grant has
-/// a token: it is stopped exactly once, by its token, so a failed hand-over
-/// can never release another delivery's grant of the same path. Dart releases
-/// by path (it does not know tokens): that stops the oldest grant of the path,
-/// which is the oldest delivery, the one it settles first.
+/// The security-scoped accesses given to files handed to Dart. Every delivery
+/// of a file gets a token, whether the system granted the access or not (a
+/// "no-grant" slot): a grant is stopped exactly once, by its token, so a
+/// failed hand-over can never release another delivery's grant of the same
+/// path. Dart releases by path (it does not know tokens): that settles the
+/// oldest delivery of the path, the one it settles first, and a delivery
+/// without a grant is settled without stopping anything.
 struct ScopedAccessLedger {
-  private var grants: [Int: URL] = [:]
+  private var urls: [Int: URL] = [:]
+  private var granted: Set<Int> = []
   private var order: [String: [Int]] = [:]
   private var next = 0
   private let start: (URL) -> Bool
@@ -149,35 +153,38 @@ struct ScopedAccessLedger {
     self.stop = stop
   }
 
-  /// Starts the access to [url] and returns its token; nil when the system
-  /// does not grant it (nothing is held, nothing will be stopped).
-  mutating func acquire(_ url: URL) -> Int? {
-    guard start(url) else { return nil }
+  /// Records a delivery of [url], starting the access; returns its token.
+  /// When the system does not grant it the delivery still has its slot, and
+  /// nothing will be stopped for it.
+  mutating func acquire(_ url: URL) -> Int {
     next += 1
-    grants[next] = url
+    urls[next] = url
+    if start(url) { granted.insert(next) }
     order[url.path, default: []].append(next)
     return next
   }
 
-  /// Stops the grant [token]; a token already stopped does nothing.
+  /// Settles the delivery [token]: stops its grant, if it has one. A token
+  /// already settled does nothing.
   mutating func release(token: Int) {
-    guard let url = grants.removeValue(forKey: token) else { return }
+    guard let url = urls.removeValue(forKey: token) else { return }
     order[url.path]?.removeAll { $0 == token }
     if order[url.path]?.isEmpty == true { order[url.path] = nil }
-    stop(url)
+    if granted.remove(token) != nil { stop(url) }
   }
 
-  /// Stops the oldest grant of [path], when there is one.
+  /// Settles the oldest delivery of [path], when there is one.
   mutating func release(path: String) {
     if let token = order[path]?.first { release(token: token) }
   }
 
-  /// Stops every grant still held.
+  /// Settles every delivery still open.
   mutating func releaseAll() {
-    for token in grants.keys.sorted() { release(token: token) }
+    for token in urls.keys.sorted() { release(token: token) }
   }
 
-  var heldCount: Int { grants.count }
+  /// Grants held (deliveries whose access was started and not stopped).
+  var heldCount: Int { granted.count }
 }
 
 /// Files dropped on the window that are not an `.opml` or `.zip` (those go
@@ -273,7 +280,7 @@ final class FileDropBridge {
     let tokens = urls.map { access.acquire($0) }
     send(urls.map { $0.path }) { [weak self] taken in
       // Dart did not take them: give back these grants, and only these.
-      if !taken { for case let token? in tokens { self?.access.release(token: token) } }
+      if !taken { for token in tokens { self?.access.release(token: token) } }
     }
   }
 
