@@ -327,15 +327,35 @@ final class OpmlOpenBridge {
       return unreadable
     }
     let size = Int64(values.fileSize ?? 0)
-    if size > maxFileBytes || stagedBytes() + size > maxStagedBytes { return tooLarge }
+    if size > maxFileBytes { return tooLarge }
+    // Copies run one at a time on one queue, so what is staged now cannot grow
+    // under this copy: the room left is the same for the whole copy.
+    let room = min(maxFileBytes, maxStagedBytes - stagedBytes())
+    if size > room { return tooLarge }
     let target = audioDir().appendingPathComponent(UUID().uuidString)
+    // Streamed with a counted limit: the size the provider declared may be stale
+    // or missing, so the copy stops and is deleted at the limit instead of
+    // being measured after the whole file was written.
+    guard FileManager.default.createFile(atPath: target.path, contents: nil),
+      let input = try? FileHandle(forReadingFrom: url),
+      let output = try? FileHandle(forWritingTo: target)
+    else {
+      try? FileManager.default.removeItem(at: target)
+      return unreadable
+    }
+    defer {
+      try? input.close()
+      try? output.close()
+    }
+    var total: Int64 = 0
     do {
-      try FileManager.default.copyItem(at: url, to: target)
-      // The size the provider declared may be stale: check what was written.
-      let written = Int64((try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-      if written > maxFileBytes || stagedBytes() > maxStagedBytes {
-        try? FileManager.default.removeItem(at: target)
-        return tooLarge
+      while let chunk = try input.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+        total += Int64(chunk.count)
+        if total > room {
+          try? FileManager.default.removeItem(at: target)
+          return tooLarge
+        }
+        try output.write(contentsOf: chunk)
       }
       if inInbox { try? FileManager.default.removeItem(at: url) }
       return ["name": name, "audio": true, "path": target.path]

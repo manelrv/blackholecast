@@ -44,6 +44,9 @@ object OpmlOpenBridge {
     // never delays an OPML open.
     private val opmlWorker = Executors.newSingleThreadExecutor()
     private val audioWorker = Executors.newSingleThreadExecutor()
+    // Provider lookups for intake the intent alone cannot classify (and the
+    // refusals): neither the OPML queue nor the audio queue waits on them.
+    private val lookupWorker = Executors.newSingleThreadExecutor()
 
 
     /** Called from configureFlutterEngine, on every Activity (re)creation. */
@@ -78,7 +81,7 @@ object OpmlOpenBridge {
      * decide, the provider's name and type do, and anything that is not OPML is
      * audio for Dart to accept or refuse.
      */
-    fun open(context: Context, uri: Uri, senderType: String?) {
+    fun open(context: Context, uri: Uri, senderType: String?, view: Boolean) {
         val app = context.applicationContext
         val resolver = app.contentResolver
         fun audio() = audioWorker.execute {
@@ -91,7 +94,7 @@ object OpmlOpenBridge {
             val file = readOpml(resolver, uri, name)
             main.post { deliver(file) }
         }
-        fun refuse() = opmlWorker.execute {
+        fun refuse() = lookupWorker.execute {
             val name = AudioIntake.displayName(resolver, uri, "file")
             main.post { deliver(mapOf("name" to name, "audio" to true, "error" to "unreadable")) }
         }
@@ -100,12 +103,13 @@ object OpmlOpenBridge {
             IncomingRouting.Route.AUDIO -> audio()
             IncomingRouting.Route.REFUSE -> refuse()
         }
-        val bySender = IncomingRouting.bySender(senderType, uri.scheme, uri.lastPathSegment)
+        val bySender = IncomingRouting.bySender(senderType, uri.scheme, uri.lastPathSegment, view)
         if (bySender != null) {
             run(bySender)
         } else {
-            opmlWorker.execute {
-                // Only a quick provider query here; the copy goes to the audio queue.
+            lookupWorker.execute {
+                // Only a quick provider query here; the read goes to the OPML
+                // queue and the copy to the audio queue.
                 val name = AudioIntake.displayName(resolver, uri, "file")
                 val providerType = try { resolver.getType(uri) } catch (e: Exception) { null }
                 run(IncomingRouting.guardScheme(IncomingRouting.byProvider(name, providerType), uri.scheme))
@@ -132,7 +136,7 @@ object OpmlOpenBridge {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return unreadable
         return try {
             mapOf("name" to name, "audio" to true, "path" to AudioIntake.copy(context, uri).path)
-        } catch (e: AudioIntake.TooLargeException) {
+        } catch (e: ScratchBudget.TooLarge) {
             mapOf("name" to name, "audio" to true, "error" to "tooLarge")
         } catch (e: Exception) {
             unreadable

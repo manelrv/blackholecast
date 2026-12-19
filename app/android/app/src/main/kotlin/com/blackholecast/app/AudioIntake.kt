@@ -23,17 +23,26 @@ object AudioIntake {
     /** Must equal `incomingAudioDirName` in lib/domain/opml_files.dart. */
     const val DIR = "incoming_audio"
 
-    /**
-     * The most one incoming file may weigh, and the most the scratch folder may
-     * hold at once (what is waiting for Dart to import it plus the file being
-     * copied). Over either, the copy is refused as [TooLargeException] and no
-     * partial file is left. Variables so a build or a test can lower them.
-     */
-    @Volatile var maxFileBytes: Long = 2L * 1024 * 1024 * 1024
-    @Volatile var maxStagedBytes: Long = 4L * 1024 * 1024 * 1024
+    /** The scratch folder, once a copy has used it (for the settled bytes). */
+    @Volatile private var folderInUse: File? = null
 
-    /** The file is over [maxFileBytes], or the folder would pass [maxStagedBytes]. */
-    class TooLargeException : IOException("too large")
+    /**
+     * The room the scratch folder has: at most 2 GiB per file and 4 GiB in all,
+     * counting what still waits for Dart plus every copy in progress. One
+     * object for the whole process (the share and the watched-folder workers
+     * copy concurrently). A variable so a build or a test can replace it.
+     */
+    @Volatile var budget: ScratchBudget = ScratchBudget(
+        maxFile = 2L * 1024 * 1024 * 1024,
+        maxStaged = 4L * 1024 * 1024 * 1024,
+        settledBytes = { settledBytes() },
+    )
+
+    /** Bytes of the finished scratch files that are still there. */
+    private fun settledBytes(): Long =
+        folderInUse?.listFiles()
+            ?.filter { it.isFile && !budget.isReserved(it.name) }
+            ?.sumOf { it.length() } ?: 0L
 
     /** Leftovers of a crash or a kill are removed after this long. */
     private const val STALE_MS = 24L * 60 * 60 * 1000
@@ -70,20 +79,18 @@ object AudioIntake {
     /**
      * Copies what [uri] points to into a new scratch file and returns it.
      * Throws (and leaves no partial file) when it cannot be read (a
-     * [SecurityException] when the grant is gone), or
-     * [TooLargeException] when it is over the limits (the size the provider
-     * declares is checked first, and the bytes are counted while copying, since
-     * a provider may declare nothing or lie).
+     * [SecurityException] when the grant is gone), or [ScratchBudget.TooLarge]
+     * when it is over the limits: the room is reserved before copying (the
+     * provider's declared size, else one chunk) and grown while the bytes are
+     * counted, since a provider may declare nothing or lie.
      */
     @Throws(IOException::class)
     fun copy(context: Context, uri: Uri): File {
         val folder = dir(context)
-        val waiting = folder.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
-        val declared = declaredSize(context.contentResolver, uri)
-        if (declared != null && (declared > maxFileBytes || waiting + declared > maxStagedBytes)) {
-            throw TooLargeException()
-        }
+        folderInUse = folder
         val target = File(folder, UUID.randomUUID().toString())
+        val key = target.name
+        budget.reserve(key, declaredSize(context.contentResolver, uri))
         try {
             val input = context.contentResolver.openInputStream(uri)
                 ?: throw IOException("no stream")
@@ -95,9 +102,7 @@ object AudioIntake {
                         val n = source.read(buffer)
                         if (n < 0) break
                         total += n
-                        if (total > maxFileBytes || waiting + total > maxStagedBytes) {
-                            throw TooLargeException()
-                        }
+                        budget.grow(key, total)
                         out.write(buffer, 0, n)
                     }
                 }
@@ -106,6 +111,8 @@ object AudioIntake {
             target.delete()
             if (e is IOException || e is SecurityException) throw e
             throw IOException(e)
+        } finally {
+            budget.release(key)
         }
         return target
     }

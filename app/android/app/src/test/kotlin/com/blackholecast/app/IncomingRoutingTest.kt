@@ -6,8 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class IncomingRoutingTest {
-    private fun sender(type: String?, scheme: String? = "content", path: String? = "42") =
-        IncomingRouting.bySender(type, scheme, path)
+    private fun sender(
+        type: String?,
+        scheme: String? = "content",
+        path: String? = "42",
+        view: Boolean = false,
+    ) = IncomingRouting.bySender(type, scheme, path, view)
 
     @Test
     fun opmlSenderTypesAreOpml() {
@@ -32,8 +36,20 @@ class IncomingRoutingTest {
     }
 
     @Test
-    fun audioSenderTypeWithAnOpmlLookingNameIsStillAudio() {
+    fun aSharedAudioTypeWithAnOpmlLookingNameIsStillAudio() {
+        // SEND: the path of a stream URI is opaque, the sender's type decides.
         assertEquals(Route.AUDIO, sender("audio/mpeg", path = "notes.opml"))
+    }
+
+    @Test
+    fun aViewOfAnOpmlPathIsOpmlWhateverTheSenderType() {
+        // Parity with the legacy */* + .opml path filter: it matched the path
+        // whatever type the sender put on the intent.
+        for (type in listOf("audio/mpeg", "application/ogg", "video/mp4", "application/octet-stream", null)) {
+            assertEquals("$type", Route.OPML, sender(type, path = "podcasts.opml", view = true))
+        }
+        assertEquals(Route.AUDIO, sender("audio/mpeg", path = "song.mp3", view = true))
+        assertEquals(Route.REFUSE, sender("video/mp4", path = "clip.mp4", view = true))
     }
 
     @Test
@@ -65,7 +81,7 @@ class IncomingRoutingTest {
     fun videoNeverReachesTheAppButIsRefusedIfItDoes() {
         assertEquals(Route.REFUSE, sender("video/mp4"))
         assertEquals(Route.REFUSE, sender("video/webm"))
-        assertEquals(Route.REFUSE, sender("VIDEO/MP4", path = "a.opml"))
+        assertEquals(Route.REFUSE, sender("VIDEO/MP4", path = "a.opml")) // a share, not a view
     }
 
     @Test

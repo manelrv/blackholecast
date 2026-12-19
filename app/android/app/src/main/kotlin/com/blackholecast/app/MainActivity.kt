@@ -47,7 +47,7 @@ class MainActivity : AudioServiceActivity() {
         // Senders may put the files in the EXTRA_STREAM, in the ClipData or in
         // both (some only in the ClipData): each file once.
         for (uri in IncomingRouting.collect(streamed, clipUris(intent))) {
-            OpmlOpenBridge.open(this, uri, intent.type)
+            OpmlOpenBridge.open(this, uri, intent.type, intent.action == Intent.ACTION_VIEW)
         }
     }
 

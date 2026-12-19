@@ -21,14 +21,21 @@ object IncomingRouting {
     private val opmlTypes = setOf("text/x-opml", "text/opml", "application/xml", "text/xml")
     private val audioContainerTypes = setOf("application/ogg", "application/x-ogg")
 
-    /** The route the intent alone gives, or null when the provider must be asked. */
-    fun bySender(senderType: String?, scheme: String?, lastPathSegment: String?): Route? {
+    /**
+     * The route the intent alone gives, or null when the provider must be asked.
+     * [view] is ACTION_VIEW (the path of a shared stream is opaque and says nothing).
+     */
+    fun bySender(senderType: String?, scheme: String?, lastPathSegment: String?, view: Boolean): Route? {
         val type = senderType?.lowercase()
+        val opmlPath = lastPathSegment?.lowercase()?.endsWith(".opml") == true
         val route = when {
+            // Parity with the legacy `*/*` + `.opml` path filter: a view of an
+            // .opml path matched whatever type the sender put on the intent.
+            view && opmlPath -> Route.OPML
             type in opmlTypes -> Route.OPML
             type != null && type.startsWith("video/") -> Route.REFUSE
             type != null && (type.startsWith("audio/") || type in audioContainerTypes) -> Route.AUDIO
-            lastPathSegment?.lowercase()?.endsWith(".opml") == true -> Route.OPML
+            opmlPath -> Route.OPML
             else -> return null
         }
         return guardScheme(route, scheme)
