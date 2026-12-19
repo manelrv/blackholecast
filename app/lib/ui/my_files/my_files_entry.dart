@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/my_files_auto_delete.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_shapes.dart';
@@ -26,6 +27,10 @@ class MyFilesEntry extends ConsumerWidget {
       localFilesProvider.select((a) => a.value?.length ?? 0),
     );
     final bytes = ref.watch(localFilesBytesProvider).value ?? 0;
+    // The list of "Will be deleted soon": the same review as the section.
+    final soon = ref.watch(
+      autoDeleteReviewProvider.select((r) => r.soon.length),
+    );
     final subtitle = count == 0
         ? l10n.myFilesEntryEmpty
         : l10n.myFilesCountSize(count, formatBytes(bytes, locale));
@@ -92,6 +97,17 @@ class MyFilesEntry extends ConsumerWidget {
                             color: colors.muted,
                           ),
                         ),
+                        if (soon > 0)
+                          Text(
+                            l10n.myFilesEntrySoon(soon),
+                            key: const ValueKey('my-files-entry-soon'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.text,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                       ],
                     ),
                   ),

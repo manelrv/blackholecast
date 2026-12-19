@@ -4719,6 +4719,16 @@
   "@myFilesEntryEmpty": {
     "description": "Second line of the My files row in the Library while there are no files yet."
   },
+  "myFilesEntrySoon": "{count, plural, =1{1 will be deleted soon} other{{count} will be deleted soon}}",
+  "@myFilesEntrySoon": {
+    "description": "Line under the My files row in the Library when the automatic deletion will delete files within a week; count is how many the Will be deleted soon section lists.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "myFilesSoonTitle": "Will be deleted soon",
   "@myFilesSoonTitle": {
     "description": "Title of the section at the top of My files that lists the unplayed files the automatic deletion will delete in at most a week."

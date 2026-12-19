@@ -1229,6 +1229,7 @@
   "myFilesStatusPlayed": "Terminados",
   "myFilesFileCount": "{count, plural, =1{1 archivo} other{{count} archivos}}",
   "myFilesEntryEmpty": "Tus propios archivos de audio",
+  "myFilesEntrySoon": "{count, plural, =1{1 se borrará pronto} other{{count} se borrarán pronto}}",
   "myFilesSoonTitle": "Se borrará pronto",
   "myFilesSoonExplanation": "Sin escuchar desde hace casi {days} días. Si no haces nada, se borran solos. «Conservar» los deja como están.",
   "myFilesSoonDue": "{days, plural, =1{Se borra mañana} other{Se borra en {days} días}}",

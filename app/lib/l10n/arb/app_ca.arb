@@ -1229,6 +1229,7 @@
   "myFilesStatusPlayed": "Acabats",
   "myFilesFileCount": "{count, plural, =1{1 fitxer} other{{count} fitxers}}",
   "myFilesEntryEmpty": "Els teus propis fitxers d'àudio",
+  "myFilesEntrySoon": "{count, plural, =1{1 s'esborrarà aviat} other{{count} s'esborraran aviat}}",
   "myFilesSoonTitle": "S'esborrarà aviat",
   "myFilesSoonExplanation": "Sense escoltar des de fa gairebé {days} dies. Si no fas res, s'esborren sols. «Conserva» els deixa tal com estan.",
   "myFilesSoonDue": "{days, plural, =1{S'esborra demà} other{S'esborra d'aquí a {days} dies}}",
