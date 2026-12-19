@@ -1469,7 +1469,11 @@ final continueListeningProvider = Provider<List<ContinueItem>>((ref) {
   final started = ref.watch(startedEpisodesProvider).value;
   final podcasts = ref.watch(subscriptionsProvider).value;
   if (started == null || podcasts == null) return const [];
-  return continueListening(started, podcasts);
+  return continueListening(
+    started,
+    podcasts,
+    localFiles: ref.watch(localFilesProvider).value ?? const [],
+  );
 });
 
 /// The in-app playback message, including a stream stalled without an error.

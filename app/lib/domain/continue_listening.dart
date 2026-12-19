@@ -2,6 +2,7 @@
 library;
 
 import 'episode_state_repository.dart';
+import 'local_files.dart';
 import 'podcast.dart';
 import 'podcast_repository.dart' show normalizeFeedUrl;
 
@@ -19,17 +20,28 @@ class ContinueItem {
 
 /// The episodes to continue: [started] (already ordered, most recently
 /// played first, and free of played and archived ones) kept in that order,
-/// limited to those of [subscriptions] that still list them, at most
+/// limited to those of [subscriptions] that still list them and to the
+/// [localFiles] of My files that are still stored (S7 of I42), at most
 /// [continueListeningLimit].
 List<ContinueItem> continueListening(
   List<StartedEpisode> started,
-  List<Podcast> subscriptions,
-) {
+  List<Podcast> subscriptions, {
+  List<LocalFile> localFiles = const [],
+}) {
   final byFeed = {
     for (final p in subscriptions) normalizeFeedUrl(p.feedUrl): p,
   };
+  final files = {for (final f in localFiles) f.id: f};
   final items = <ContinueItem>[];
   for (final s in started) {
+    if (isLocalFeedUrl(s.ref.feedUrl)) {
+      final file = files[s.ref.guid];
+      if (file != null) {
+        items.add(ContinueItem(file.podcast, file.episode, s.position));
+      }
+      if (items.length == continueListeningLimit) break;
+      continue;
+    }
     final podcast = byFeed[normalizeFeedUrl(s.ref.feedUrl)];
     if (podcast == null) continue;
     for (final episode in podcast.episodes) {

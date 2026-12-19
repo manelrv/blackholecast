@@ -7,6 +7,7 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_sync_server.dart';
+import '../../support/local_file_rows.dart';
 import '../../support/sync_device.dart';
 
 /// S4 of `odd/tasks/i42-local-audio.md`: My files, their progress, plays and
@@ -34,6 +35,10 @@ void main() {
   /// Everything the app records while a file of My files plays.
   Future<void> listenToLocalFile() async {
     final e = episode('0123456789abcdef0123456789abcdef');
+    // The history writes nothing for a file that is not stored.
+    if ((await d.db.select(d.db.localFiles).get()).isEmpty) {
+      await insertLocalFile(d.db, e.guid);
+    }
     await d.states.savePosition(
       localFilesFeedUrl,
       e.guid,

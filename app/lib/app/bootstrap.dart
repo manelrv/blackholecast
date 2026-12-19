@@ -431,6 +431,7 @@ Future<List<Override>> bootstrapAudio({
         final items = continueListening(
           await states.watchStarted().first,
           await podcasts.watchSubscriptions().first,
+          localFiles: await localFiles.watchAll().first,
         );
         if (items.isEmpty) return false;
         await advancer.playNow(items.first.podcast, items.first.episode);

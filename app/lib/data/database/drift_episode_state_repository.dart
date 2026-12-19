@@ -4,7 +4,8 @@ import 'package:drift/drift.dart';
 
 import '../../domain/continue_listening.dart' show continueListeningLimit;
 import '../../domain/episode_state_repository.dart';
-import '../../domain/local_files.dart' show isLocalFeedUrl;
+import '../../domain/local_files.dart'
+    show isLocalFeedUrl, localFilesFeedUrlText;
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
 import 'change_watch.dart';
@@ -365,34 +366,42 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
   }
 
   /// Started episodes of subscribed podcasts that still have the episode
-  /// stored: exactly what the library's row can show (see
-  /// `continueListening`), so the filter and the LIMIT run in SQL and the
-  /// stream never carries more than [continueListeningLimit] rows.
+  /// stored, and started files of My files that are still stored: exactly
+  /// what the library's row can show (see `continueListening`), so the filter
+  /// and the LIMIT run in SQL and the stream never carries more than
+  /// [continueListeningLimit] rows.
   @override
   Stream<List<StartedEpisode>> watchStarted() {
     final s = _db.episodeStates;
     final a = _db.episodeArchive;
     final p = _db.podcasts;
     final e = _db.episodes;
+    final f = _db.localFiles;
     final query =
         _db.select(s).join([
             leftOuterJoin(
               a,
               a.feedUrl.equalsExp(s.feedUrl) & a.guid.equalsExp(s.guid),
             ),
-            innerJoin(
+            leftOuterJoin(
               p,
               p.feedUrl.equalsExp(s.feedUrl) & p.removed.equals(false),
             ),
-            innerJoin(
+            leftOuterJoin(
               e,
               e.feedUrl.equalsExp(s.feedUrl) & e.guid.equalsExp(s.guid),
+            ),
+            leftOuterJoin(
+              f,
+              s.feedUrl.equals(localFilesFeedUrlText) & f.id.equalsExp(s.guid),
             ),
           ])
           ..where(
             s.positionMs.isBiggerThanValue(0) &
                 s.played.equals(false) &
-                (a.archived.isNull() | a.archived.equals(false)),
+                (a.archived.isNull() | a.archived.equals(false)) &
+                ((p.feedUrl.isNotNull() & e.guid.isNotNull()) |
+                    f.id.isNotNull()),
           )
           ..orderBy([
             OrderingTerm.desc(s.updatedAt),

@@ -1,9 +1,12 @@
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:blackholecast/domain/local_files.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/local_file_rows.dart';
 
 void main() {
   late AppDatabase db;
@@ -604,6 +607,50 @@ void main() {
       await repository.archive(feed, 'new');
       await pumpEventQueue();
       expect(emissions.last.map((s) => s.ref.guid), ['mid', 'old']);
+    });
+  });
+
+  group('watchStarted with My files', () {
+    test('a file in progress is listed with the episodes, by latest change; '
+        'a played one, an unstored id and a file without state are not, and '
+        'only stored files count against the limit', () async {
+      await subscribe(feed);
+      await stored(feed, 'ep');
+      await insertLocalFile(db, 'filea');
+      await insertLocalFile(db, 'fileb');
+      await insertLocalFile(db, 'filec');
+      await repository.savePosition(feed, 'ep', const Duration(seconds: 5));
+      now = DateTime.utc(2026, 1, 1, 11);
+      await repository.savePosition(
+        localFilesFeedUrl,
+        'filea',
+        const Duration(seconds: 6),
+      );
+      await repository.savePosition(
+        localFilesFeedUrl,
+        'fileb',
+        const Duration(seconds: 7),
+      );
+      await repository.markPlayed(localFilesFeedUrl, 'fileb');
+      // A row that outlived its file (written some other way).
+      await db
+          .into(db.episodeStates)
+          .insert(
+            EpisodeStatesCompanion.insert(
+              feedUrl: localFilesFeedUrlText,
+              guid: 'ghost',
+              positionMs: const Value(9000),
+              updatedAt: DateTime.utc(2026, 1, 1, 12),
+              deviceId: 'dev',
+            ),
+          );
+
+      final started = await repository.watchStarted().first;
+      expect(
+        [for (final s in started) (s.ref.feedUrl, s.ref.guid)],
+        [(localFilesFeedUrl, 'filea'), (feed, 'ep')],
+      );
+      expect(started.first.position, const Duration(seconds: 6));
     });
   });
 
