@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local_files/import_folder_store.dart';
+import '../data/local_files/ivoox_lookup.dart';
 import '../data/local_files/my_files_view_store.dart';
 import '../data/local_files/system_local_file_picker.dart';
 import '../domain/episode_player.dart' show EpisodePlayer;
@@ -23,6 +24,15 @@ final myFilesViewStoreProvider = Provider<MyFilesViewStore>(
 /// table.
 final importFolderStoreProvider = Provider<ImportFolderStore>(
   (ref) => SettingsImportFolderStore(ref.watch(databaseProvider)),
+);
+
+/// The lookup of a file's iVoox id on iVoox (S16), over the app's HTTP client
+/// and user agent. Only a tap on "Look up on iVoox" calls it.
+final ivooxLookupProvider = Provider<IvooxLookup>(
+  (ref) => IvooxLookup(
+    pages: ref.watch(feedPageFinderProvider),
+    feeds: ref.watch(feedFetcherProvider),
+  ),
 );
 
 /// How the My files list is ordered and grouped, and which groups are open:

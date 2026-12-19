@@ -1,6 +1,7 @@
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/my_files/my_files_screen.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,16 +20,19 @@ Future<void> openMyFiles(
   MemoryMyFilesViewStore? viewStore,
   MemoryImportFolderStore? folderStore,
   FakeEpisodePlayer? player,
+  FakePodcastRepository? repository,
+  List<Override> overrides = const [],
   String locale = 'en',
 }) async {
   await pumpApp(
     tester,
-    FakePodcastRepository(),
+    repository ?? FakePodcastRepository(),
     localFiles: library,
     localFilePicker: picker,
     myFilesViewStore: viewStore,
     importFolderStore: folderStore,
     player: player,
+    overrides: overrides,
     locale: locale,
   );
   await openMyFilesOver(tester);

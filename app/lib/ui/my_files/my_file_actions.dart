@@ -7,6 +7,7 @@ import '../../domain/local_files.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/my_files.dart';
 import '../../state/providers.dart';
+import 'ivoox_lookup_flow.dart';
 
 /// What the ⋮ menu of a file of My files can do. [playNext] and [addLast]
 /// queue it in Up Next, next to episodes.
@@ -15,6 +16,7 @@ enum MyFileAction {
   markUnplayed,
   playNext,
   addLast,
+  lookUpIvoox,
   rename,
   delete,
 }
@@ -54,6 +56,9 @@ Future<void> runMyFileAction(
               content: Text(next ? l10n.queueAddedNext : l10n.queueAddedLast),
             ),
           );
+      case MyFileAction.lookUpIvoox:
+        // Its own states and messages: a failure is not "did not work".
+        await lookUpOnIvoox(context, ref, file);
       case MyFileAction.rename:
         final title = await showDialog<String>(
           context: context,

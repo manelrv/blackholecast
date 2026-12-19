@@ -164,6 +164,11 @@ class MyFileRow extends ConsumerWidget {
                           : l10n.episodeMenuMarkPlayed,
                     ),
                   ),
+                  if (file.ivooxLookupId != null)
+                    PopupMenuItem(
+                      value: MyFileAction.lookUpIvoox,
+                      child: Text(l10n.myFilesLookUpIvoox),
+                    ),
                   PopupMenuItem(
                     value: MyFileAction.rename,
                     child: Text(l10n.myFilesRename),

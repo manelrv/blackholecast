@@ -4558,6 +4558,56 @@
   "@myFilesActionFailed": {
     "description": "Snackbar when renaming, deleting or marking a file of My files failed."
   },
+  "myFilesLookUpIvoox": "Look up on iVoox",
+  "@myFilesLookUpIvoox": {
+    "description": "Menu entry of a file of My files whose name carries an iVoox number and that no followed podcast matched: asks iVoox for the episode's data. Only shown for such files."
+  },
+  "myFilesLookupProgress": "Looking up on iVoox…",
+  "@myFilesLookupProgress": {
+    "description": "Text of the progress dialog while the iVoox lookup of a file of My files runs."
+  },
+  "myFilesLookupFoundTitle": "Found on iVoox",
+  "@myFilesLookupFoundTitle": {
+    "description": "Title of the dialog that shows what iVoox said about a file of My files."
+  },
+  "myFilesLookupFoundBody": "The file now shows the title, podcast and cover of this episode.",
+  "@myFilesLookupFoundBody": {
+    "description": "Body of the dialog after the iVoox lookup filled a file of My files."
+  },
+  "myFilesLookupFollow": "Follow {podcast}",
+  "@myFilesLookupFollow": {
+    "description": "Button that follows the podcast the iVoox lookup found; {podcast} is its title.",
+    "placeholders": {
+      "podcast": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesLookupClose": "Close",
+  "@myFilesLookupClose": {
+    "description": "Button that closes the iVoox lookup result."
+  },
+  "myFilesLookupFollowing": "Following {podcast}",
+  "@myFilesLookupFollowing": {
+    "description": "Snackbar after the podcast found by the iVoox lookup was followed; {podcast} is its title.",
+    "placeholders": {
+      "podcast": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesLookupNotFound": "iVoox has no data for this file.",
+  "@myFilesLookupNotFound": {
+    "description": "Snackbar when the iVoox page, its podcast or the episode in the feed was not found."
+  },
+  "myFilesLookupNetworkError": "Could not reach iVoox. Check your connection and try again.",
+  "@myFilesLookupNetworkError": {
+    "description": "Snackbar when the iVoox lookup failed because of the network."
+  },
+  "myFilesLookupParseError": "iVoox sent something this app could not read.",
+  "@myFilesLookupParseError": {
+    "description": "Snackbar when the feed iVoox sent could not be read."
+  },
   "myFilesSortLabel": "Sort by",
   "@myFilesSortLabel": {
     "description": "Label of the sort control of My files."
