@@ -11,7 +11,10 @@ class MemoryWatchedFolderStore implements WatchedFolderStore {
   final ledger = <String, Map<String, int>>{};
 
   @override
-  Future<WatchedFolder?> read() async => folder;
+  Future<WatchedFolder?> read() async {
+    if (failRead) throw StateError('settings read failed');
+    return folder;
+  }
 
   @override
   Future<void> write(WatchedFolder? folder) async => this.folder = folder;
@@ -21,6 +24,9 @@ class MemoryWatchedFolderStore implements WatchedFolderStore {
 
   /// Makes `markImported` fail (a database error).
   bool failMark = false;
+
+  /// Makes `read` fail (a settings read error).
+  bool failRead = false;
 
   @override
   Future<void> markImported(String uri, Map<String, int> ids) async {

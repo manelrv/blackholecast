@@ -552,6 +552,55 @@ void main() {
     expect(platform.released, hasLength(1));
   });
 
+
+  test('a failed Only-new write does not activate the selected folder', () async {
+    final c = build();
+    platform.entries.add(_doc('d1', 'already-here.mp3'));
+    final watcher = await controller(c);
+
+    store.failMark = true;
+    try {
+      await watcher.choose(addExisting: (_, _) async => false);
+    } on StateError {
+      // The test store injects a ledger-write failure.
+    }
+    store.failMark = false;
+    await watcher.scan();
+
+    expect(store.folder, isNull);
+    expect(c.read(watchedFolderProvider).value!.folder, isNull);
+    expect(library.imported, isEmpty);
+  });
+
+  test('a failed choice keeps the previous folder, gives the new grant back '
+      'and says so', () async {
+    final c = build();
+    final watcher = await controller(c);
+    await watcher.choose();
+    platform.released.clear();
+    platform.picked = const WatchedFolder(
+      uri: 'content://tree/Other',
+      name: 'Other',
+    );
+    platform.entries.add(_doc('d1', 'already-here.mp3'));
+    store.failMark = true;
+    final result = await watcher.choose(addExisting: (_, _) async => false);
+    expect(result.problem, WatchedFolderProblem.pickFailed);
+    expect(store.folder, _tree);
+    expect(c.read(watchedFolderProvider).value!.folder, _tree);
+    expect(platform.released, ['content://tree/Other']);
+  });
+
+  test('a settings read failure in scan is reported as nothing done, not '
+      'thrown', () async {
+    final c = build();
+    store.failRead = true;
+    final watcher = c.read(watchedFolderProvider.notifier);
+    final result = await watcher.scan();
+    expect(result.added, 0);
+    expect(platform.listed, isEmpty);
+  });
+
   group('a stale scan', () {
     test('a stale missing result cannot clear a replacement watch', () async {
       build();

@@ -186,24 +186,57 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
       copyExisting = answer;
     }
     // The decision is made; the rest changes the watch, one change at a time.
+    // The choice is committed first (the Only-new ledger, then the stored
+    // folder) and published only after that succeeded: a failure leaves the
+    // previous watch exactly as it was.
     final target = picked;
-    final committed = await _exclusive(() async {
+    final finished = await _exclusive<WatchedFolderScanResult?>(() async {
       final previous = state.value?.folder;
+      final started = _generation;
+      try {
+        if (!copyExisting) {
+          await _store.markImported(target.uri, {
+            for (final e in existing) e.id: e.lastModified,
+          });
+        }
+        await _store.write(target);
+        await _store.writeProblem(null);
+      } on Object {
+        await _bestEffort(() => _store.write(previous));
+        if (previous?.uri != target.uri) {
+          await _bestEffort(() => _platform.release(target.uri));
+        }
+        return _publish(
+          const WatchedFolderScanResult(
+            problem: WatchedFolderProblem.pickFailed,
+          ),
+        );
+      }
+      if (_generation != started) {
+        // A stop (or a turn-off) came while this was writing: it wins, and its
+        // own turn clears what was just stored.
+        if (previous?.uri != target.uri) {
+          await _bestEffort(() => _platform.release(target.uri));
+        }
+        return const WatchedFolderScanResult();
+      }
       _generation++;
       state = AsyncData(WatchedFolderState(folder: target));
-      if (!copyExisting) {
-        await _store.markImported(target.uri, {
-          for (final e in existing) e.id: e.lastModified,
-        });
-      }
-      await _store.write(target);
-      await _store.writeProblem(null);
       if (previous != null && previous.uri != target.uri) {
         await _platform.release(previous.uri);
       }
-      return true;
+      return null;
     });
-    return committed ? scan() : const WatchedFolderScanResult();
+    // Outside the lock: a scan may need it (a turn-off).
+    return finished ?? scan();
+  }
+
+  Future<void> _bestEffort(Future<void> Function() body) async {
+    try {
+      await body();
+    } on Object {
+      // Cleanup after a failure: nothing more to do about it.
+    }
   }
 
   /// Gives back the permission of a folder that was picked but not kept,
@@ -239,8 +272,13 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
   /// published ([watchedFolderNoticeProvider]).
   Future<WatchedFolderScanResult> scan() async {
     if (!_platform.available) return const WatchedFolderScanResult();
-    // Loaded before the snapshot, which must not wait for anything.
-    if (state.value == null) await future;
+    // Loaded before the snapshot, which must not wait for anything; a failed
+    // settings read is nothing to scan.
+    try {
+      if (state.value == null) await future;
+    } on Object {
+      return const WatchedFolderScanResult();
+    }
     // The folder and its generation, taken together: a watch that is being
     // stopped or replaced has already changed both.
     final folder = state.value?.folder;
