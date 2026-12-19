@@ -153,4 +153,41 @@ void main() {
     await effects.dispose();
     expect(settings.activeWatchers, 0);
   });
+  group('a follow that is replaced before its first value', () {
+    test(
+      'completes, so nobody waits for a podcast no longer followed',
+      () async {
+        final first = effects.follow(feedA);
+        final second = effects.follow(feedB);
+        await first.timeout(const Duration(seconds: 2));
+        await second.timeout(const Duration(seconds: 2));
+        expect(effects.current, globalFx);
+      },
+    );
+
+    test('following nothing completes it too', () async {
+      final first = effects.follow(feedA);
+      final second = effects.follow(null);
+      await first.timeout(const Duration(seconds: 2));
+      await second;
+    });
+
+    test('dispose completes it', () async {
+      final first = effects.follow(feedA);
+      await effects.dispose();
+      await first.timeout(const Duration(seconds: 2));
+    });
+
+    test(
+      'the replaced podcast never overrides the one that is followed',
+      () async {
+        settings.seed(feedA, const PodcastPlaybackSettings(voiceBoost: false));
+        final first = effects.follow(feedA);
+        final second = effects.follow(feedB);
+        await Future.wait([first, second]);
+        await pumpEventQueue();
+        expect(effects.current, globalFx);
+      },
+    );
+  });
 }
