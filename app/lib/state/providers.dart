@@ -778,7 +778,7 @@ final transcriptionJobsProvider = Provider<TranscriptionJobs>((ref) {
   final jobs = EngineTranscriptionJobs(
     engine: ref.watch(transcriptionEngineProvider),
     models: ref.watch(transcriptionModelManagerProvider),
-    files: ref.watch(downloadManagerProvider),
+    files: ref.watch(localEpisodeFilesProvider),
     transcripts: ref.watch(episodeTranscriptsProvider),
     thermal: ref.watch(thermalMonitorProvider),
     foreground: ref.watch(transcriptionForegroundProvider),
@@ -862,6 +862,16 @@ final localFileLibraryProvider = Provider<LocalFileLibrary>(
   (ref) => DriftLocalFileLibrary(
     ref.watch(databaseProvider),
     transcripts: ref.watch(generatedTranscriptStoreProvider),
+  ),
+);
+
+/// Where the audio of an episode or a file of My files is on the device: the
+/// player's and the transcription's one lookup (a file of My files first, then
+/// the downloads).
+final localEpisodeFilesProvider = Provider<LocalEpisodeFiles>(
+  (ref) => LocalFilesEpisodeFiles(
+    ref.watch(localFileLibraryProvider),
+    ref.watch(downloadManagerProvider),
   ),
 );
 
