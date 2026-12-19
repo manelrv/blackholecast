@@ -36,4 +36,23 @@ void main() {
     await openMyFiles(tester, library: library);
     expect(library.completions, 1);
   });
+
+  testWidgets('artist and album that are the same text show once', (
+    tester,
+  ) async {
+    await openMyFiles(
+      tester,
+      library: FakeLocalFileLibrary([
+        localFileOf(
+          'a',
+          title: 'One',
+          artist: 'La Órbita',
+          album: ' la  órbita ',
+        ),
+        localFileOf('b', title: 'Two', artist: 'Ann', album: 'Disc', minute: 1),
+      ]),
+    );
+    expect(find.text('La Órbita'), findsOneWidget);
+    expect(find.text('Ann · Disc'), findsOneWidget);
+  });
 }

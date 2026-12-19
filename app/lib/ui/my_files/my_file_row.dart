@@ -44,7 +44,14 @@ class MyFileRow extends ConsumerWidget {
             1.0,
           )
         : null;
-    final tags = [?_nonBlank(file.artist), ?_nonBlank(file.album)].join(' · ');
+    final artist = _nonBlank(file.artist);
+    final album = _nonBlank(file.album);
+    // An episode matched from a followed podcast has the podcast as both
+    // (S15): say it once.
+    final tags = [
+      ?artist,
+      if (album != null && !_sameText(artist, album)) album,
+    ].join(' · ');
     final small = theme.textTheme.bodySmall?.copyWith(color: colors.muted);
     return InkWell(
       key: ValueKey('my-file-${file.id}'),
@@ -179,3 +186,10 @@ String? _nonBlank(String? text) {
   final trimmed = text?.trim();
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
+
+/// Equal ignoring case and runs of whitespace.
+bool _sameText(String? a, String? b) =>
+    a != null &&
+    b != null &&
+    a.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase() ==
+        b.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
