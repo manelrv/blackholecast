@@ -15,6 +15,7 @@ import '../../domain/episode_list.dart' show parseEpisodeSort;
 import '../../domain/folder.dart';
 import '../../domain/generated_transcript_sync.dart';
 import '../../domain/listening_stats.dart' show parseStatsDay;
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart';
@@ -2135,21 +2136,27 @@ class SyncEngine implements SyncRunner {
     });
     await _db.delete(_db.queueItems).go();
     final now = _clock().toUtc();
+    // Entries that stay here keep the time they were added; the remote
+    // ones are stamped now.
+    final addedAt = {
+      for (final r in localRows)
+        if (isLocalFeedUrl(r.feedUrl)) (r.feedUrl, r.guid): r.addedAt,
+      for (final r in retained) (r.feedUrl, r.guid): r.addedAt,
+    };
+    // The entries of My files are the device's own: the remote queue never
+    // drops them, and they stay after the episode they followed.
+    final order = QueueProjection.placeLocalEntries(localRows, [
+      ...entries,
+      for (final r in retained) (r.feedUrl, r.guid),
+    ]);
     await _db.batch((batch) {
       batch.insertAll(_db.queueItems, [
-        for (final (i, (feedUrl, guid)) in entries.indexed)
+        for (final (i, (feedUrl, guid)) in order.indexed)
           QueueItemsCompanion.insert(
             feedUrl: feedUrl,
             guid: guid,
             position: i,
-            addedAt: now,
-          ),
-        for (final (i, r) in retained.indexed)
-          QueueItemsCompanion.insert(
-            feedUrl: r.feedUrl,
-            guid: r.guid,
-            position: entries.length + i,
-            addedAt: r.addedAt,
+            addedAt: addedAt[(feedUrl, guid)] ?? now,
           ),
       ]);
     });
