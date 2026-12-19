@@ -182,7 +182,12 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
               guid: guid,
               positionMs: const Value(0),
               played: const Value(true),
-              playedAt: Value(playedAt),
+              // A file of My files is never synced and its auto-deletion
+              // counts real time: the raw device clock, with no learned sync
+              // offset and no stamp counter (S9).
+              playedAt: Value(
+                isLocalFeedUrl(key) ? _clock().toUtc() : playedAt,
+              ),
               updatedAt: now,
               deviceId: deviceId,
             ),
