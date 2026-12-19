@@ -155,17 +155,29 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
   }
 
   @override
-  Future<LocalFile> import(String sourcePath, {String? originalName}) async {
+  Future<LocalFile> import(
+    String sourcePath, {
+    String? originalName,
+    Future<void> Function()? inTransaction,
+  }) async {
     // Registered inside the mutex: never in the middle of a delete's section.
     await _mutex.run(() async => _imports++);
     try {
-      return await _import(sourcePath, originalName: originalName);
+      return await _import(
+        sourcePath,
+        originalName: originalName,
+        inTransaction: inTransaction,
+      );
     } finally {
       _imports--;
     }
   }
 
-  Future<LocalFile> _import(String sourcePath, {String? originalName}) async {
+  Future<LocalFile> _import(
+    String sourcePath, {
+    String? originalName,
+    Future<void> Function()? inTransaction,
+  }) async {
     final name = _baseName(originalName ?? sourcePath);
     final extension = _extensionOf(name);
     final mime = extension == null ? null : localFileMimeByExtension[extension];
@@ -231,7 +243,7 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
         mimeType: mime,
         addedAt: _clock().toUtc(),
       );
-      await _db.into(_db.localFiles).insert(row);
+      await _commit(row, inTransaction);
     } catch (e) {
       await _unlink([fileName, ?coverName], dir);
       if (e is FileSystemException) {
@@ -246,6 +258,17 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     }
     return (await get(id))!;
   }
+
+  /// Stores [row] and runs the caller's write in one transaction. A method of
+  /// its own: the closure of `import` that runs in an isolate must not share a
+  /// context with the one that needs `this`.
+  Future<void> _commit(
+    LocalFilesCompanion row,
+    Future<void> Function()? inTransaction,
+  ) => _db.transaction(() async {
+    await _db.into(_db.localFiles).insert(row);
+    await inTransaction?.call();
+  });
 
   @override
   Future<void> delete(String id) async {

@@ -143,19 +143,24 @@ void main() {
     expect(stored(), isEmpty);
   });
 
-  test('a copy created by an import before cleanup lists and stored after it '
-      'read the claims is kept', () async {
+  test('cleanup that starts while an import is storing its row waits for the '
+      'commit and keeps the copy', () async {
     gates.beforeInsert = Completer<void>();
     gates.insertReached = Completer<void>();
     final release = gates.beforeInsert!;
     final importing = library.import(source('a.mp3', _mp3()).path);
     await gates.insertReached!.future;
 
-    await library.removeStrays();
+    // The row is stored in a transaction (with the caller's write): cleanup's
+    // read of `local_files` waits for that commit instead of racing it.
+    final cleanup = library.removeStrays();
+    await pumpEventQueue();
     expect(stored(), hasLength(1), reason: 'the in-flight copy is kept');
 
     release.complete();
     final file = await importing;
+    await cleanup;
+    expect(stored(), hasLength(1), reason: 'and kept after the commit');
     expect(File(file.path).existsSync(), isTrue);
     expect(await library.get(file.id), isNotNull);
   });

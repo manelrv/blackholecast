@@ -1,14 +1,20 @@
 /// Choosing audio files to add to My files (I42, S2). Pure Dart.
 library;
 
+import 'local_files.dart' show LocalFileImportFailure;
+
 /// A file the user chose: where it can be read, and the name they know it by
 /// (the path may be a temporary copy).
 class PickedAudio {
-  const PickedAudio({required this.path, required this.name});
+  const PickedAudio({required this.path, required this.name, this.refusal});
 
   /// Null when the platform gave no local path.
   final String? path;
   final String name;
+
+  /// Why the platform already knows the file cannot be added (it refused to
+  /// copy it): the import does not try and shows this reason.
+  final LocalFileImportFailure? refusal;
 }
 
 /// The system file picker.

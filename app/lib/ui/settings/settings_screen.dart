@@ -26,6 +26,7 @@ import 'account_screen.dart';
 import 'effects_choices.dart';
 import 'generated_transcripts_section.dart';
 import 'my_files_auto_delete_section.dart';
+import 'watched_folder_row.dart';
 import 'report_problem_tile.dart';
 import 'theme_picker.dart';
 import 'transcription_models_section.dart';
@@ -490,6 +491,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               0)
                         const GeneratedTranscriptsRow(),
                       MyFilesAutoDeleteSection(labelKey: _myFilesKey),
+                      // Android only; hides itself elsewhere.
+                      const WatchedFolderRow(),
                       GroupLabel(l10n.settingsStorageImages),
                       ListTile(
                         key: const ValueKey('settings-clear-image-cache'),

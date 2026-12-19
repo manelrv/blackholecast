@@ -263,6 +263,22 @@ abstract final class LocalSettings {
   static const myFilesAutoDeleteMarksExisted =
       'my_files_auto_delete_marks_existed';
 
+  /// The Android folder watched for new audio (I42, T7): a JSON object `{uri,
+  /// name}`, the document tree URI the user chose and its display name. A
+  /// device preference (a persisted permission names this device's storage),
+  /// never in [SyncedSettings.keys].
+  static const watchedFolder = 'watched_folder';
+
+  /// The documents of each watched folder already handled (I42, T7): a JSON
+  /// object `{treeUri: {documentId: lastModifiedMs}}`, so nothing is imported
+  /// twice, even after the copy was deleted from My files. Never in
+  /// [SyncedSettings.keys].
+  static const watchedFolderImported = 'watched_folder_imported';
+
+  /// Why the watched folder was turned off (a `WatchedFolderProblem` name),
+  /// until the user chooses a folder again. Never in [SyncedSettings.keys].
+  static const watchedFolderProblem = 'watched_folder_problem';
+
   /// The Library's podcast view: `folders` or `all`; anything else reads as
   /// `folders`. A device preference, never in [SyncedSettings.keys].
   static const libraryView = 'library_view';

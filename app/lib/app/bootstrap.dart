@@ -66,6 +66,7 @@ import '../domain/playback_settings.dart';
 import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
 import '../data/file_drop/method_channel_file_drop_source.dart';
+import '../data/local_files/method_channel_watched_folder.dart';
 import '../data/opml/incoming_opml_source.dart';
 import '../data/shortcuts/intents_shortcut_source.dart';
 import '../data/shortcuts/quick_actions_platform.dart';
@@ -73,6 +74,7 @@ import '../data/window/method_channel_desktop_window.dart';
 import '../data/window/method_channel_window_controls_source.dart';
 import '../domain/sleep_timer.dart';
 import '../state/first_run.dart';
+import '../state/watched_folder.dart';
 import '../state/whats_new.dart';
 import '../state/providers.dart';
 import '../state/radio.dart'
@@ -525,6 +527,10 @@ Future<List<Override>> bootstrapAudio({
       ),
     if (currentPlatformServices.fileDrop)
       fileDropSourceProvider.overrideWithValue(MethodChannelFileDropSource()),
+    if (currentPlatformServices.watchedFolder)
+      watchedFolderPlatformProvider.overrideWithValue(
+        MethodChannelWatchedFolder(),
+      ),
     if (handler != null) audioHandlerProvider.overrideWithValue(handler),
   ];
 }

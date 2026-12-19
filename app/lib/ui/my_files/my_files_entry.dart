@@ -46,7 +46,10 @@ class MyFilesEntry extends ConsumerWidget {
           key: const ValueKey('my-files-entry'),
           customBorder: shapes.border(shapes.mini),
           onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => const MyFilesScreen()),
+            MaterialPageRoute(
+              settings: const RouteSettings(name: myFilesRouteName),
+              builder: (_) => const MyFilesScreen(),
+            ),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 68),

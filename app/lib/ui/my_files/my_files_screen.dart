@@ -27,6 +27,10 @@ import 'my_files_soon_section.dart';
 import 'my_files_table.dart';
 import 'my_files_text.dart';
 
+/// The route name of the My files screen when it is pushed over the shell, so
+/// an incoming file does not stack a second one.
+const myFilesRouteName = 'my-files';
+
 /// "My files" (I42, D54): the user's own audio files, copied into the app and
 /// played in the normal player. Add audio with the system picker, then the
 /// list; empty, it says what the screen is and how to add files.
@@ -153,7 +157,7 @@ class MyFilesScreen extends ConsumerWidget {
                               ),
                             const MyFilesImportCard(),
                             if (files.isEmpty)
-                              MyFilesEmpty(fileDrop: fileDrop)
+                              const MyFilesEmpty()
                             else ...[
                               MyFilesControls(
                                 view: view,

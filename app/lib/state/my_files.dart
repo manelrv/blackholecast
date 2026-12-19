@@ -8,6 +8,7 @@ import '../app/app_info.dart' show userAgent;
 import '../data/feed/feed_fetcher.dart' show FeedFetcher;
 import '../data/local_files/import_folder_store.dart';
 import '../data/local_files/ivoox_lookup.dart';
+import '../data/local_files/incoming_audio_guard.dart';
 import '../data/local_files/my_files_view_store.dart';
 import '../data/local_files/system_local_file_picker.dart';
 import '../domain/episode_player.dart' show EpisodePlayer;
@@ -124,6 +125,11 @@ class MyFilesPresence {
   void remove(Object who) => _visible.remove(who);
 }
 
+/// The rule for trusting the scratch paths native sends.
+final incomingAudioGuardProvider = Provider<IncomingAudioGuard>(
+  (ref) => IncomingAudioGuard.system(),
+);
+
 /// The system picker for audio files.
 final localFilePickerProvider = Provider<LocalFilePicker>(
   (ref) => SystemLocalFilePicker(defaultTargetPlatform),
@@ -190,6 +196,9 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
 
   Timer? _hideDone;
 
+  /// Counts the batches; a done-notice timer only dismisses its own.
+  var _batchSeq = 0;
+
   @override
   MyFilesImportState build() {
     ref.onDispose(() => _hideDone?.cancel());
@@ -208,69 +217,152 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     await importFiles(picked);
   }
 
-  /// The files of the batch that is being copied, each with what to call when
-  /// it is finished: files that arrive meanwhile (a second drop) join it
-  /// instead of being lost.
-  List<(PickedAudio, void Function(PickedAudio)?)>? _batch;
+  /// The batch being copied, while one runs; files that arrive meanwhile (a
+  /// share of several files reaches the app one by one, a second drop) join it.
+  List<_ImportItem>? _batch;
 
-  /// Copies [files]. [onSettled] is called once for each file when nothing
-  /// more will read it: added, refused or failed (also for files that joined
-  /// a batch already running).
-  Future<void> importFiles(
+  /// Copies [files], one after the other, with progress and refusals in the
+  /// state. With [temporary] the paths are scratch copies native made (an
+  /// incoming file, see `blackholecast/opml_open`): each one is checked
+  /// against the private cache folder ([IncomingAudioGuard]: a regular file
+  /// inside it, links resolved) before it is read, and deleted once imported
+  /// or refused; its folder is not remembered. A path that fails the check is
+  /// refused as unreadable and neither read nor deleted. With [stage] a file is
+  /// made available only when its turn comes (the watched folder copies one
+  /// document at a time): it gives the path of the scratch copy of
+  /// `files[index]`, handled as [temporary]; it may throw [ImportSkipped] to
+  /// drop the file without a refusal, or a [LocalFileImportException] for the
+  /// refusal to show. [isCurrent] is asked of each of these files after every wait and
+  /// just before its import: when it says false the caller gave up (its watch was stopped or
+  /// replaced) and the file is dropped without a refusal, its scratch copy
+  /// deleted. [inTransaction] runs in the transaction that stores the row of
+  /// each file that is added (see `LocalFileLibrary.import`). [onFileDone] runs after each file, once its row is
+  /// stored (or it was refused), before the next one starts. [onSettled] (a
+  /// drop's security-scoped grant, T6) is called once for each file when
+  /// nothing more will read it: added, refused, skipped or failed, also for
+  /// files that joined a batch already running.
+  ///
+  /// The refusals of earlier batches stay in the state until dismissed: a later
+  /// batch adds to them.
+  ///
+  /// Returns what happened to each of [files], in order: null when it was
+  /// added, otherwise why it was not. Returns an empty list when [files] is
+  /// empty, and when a batch is already running: then [files] join that batch,
+  /// except with [stage], which does nothing (the caller tries again later).
+  Future<List<LocalFileImportFailure?>> importFiles(
     List<PickedAudio> files, {
+    bool temporary = false,
+    Future<String> Function(int index)? stage,
+    Future<void> Function(int index, LocalFileImportFailure? outcome)?
+    onFileDone,
+    bool Function()? isCurrent,
+    Future<void> Function(int index)? inTransaction,
     void Function(PickedAudio file)? onSettled,
   }) async {
-    if (files.isEmpty) return;
+    if (files.isEmpty) return const [];
+    final items = [
+      for (final (i, file) in files.indexed)
+        _ImportItem(
+          file,
+          temporary: temporary || stage != null,
+          stage: stage == null ? null : () => stage(i),
+          onDone: onFileDone == null
+              ? null
+              : (outcome) => onFileDone(i, outcome),
+          inTransaction: inTransaction == null ? null : () => inTransaction(i),
+          isCurrent: isCurrent,
+          onSettled: onSettled,
+        ),
+    ];
     final running = _batch;
-    final items = [for (final f in files) (f, onSettled)];
     if (running != null) {
-      running.addAll(items);
-      state = MyFilesImportState(
-        total: running.length,
-        done: state.done,
-        current: state.current,
-        added: state.added,
-        errors: state.errors,
-      );
-      return;
+      // A caller that wants the outcome of its files (the watched folder,
+      // with [stage]) is not queued: it would remember files it never saw.
+      if (stage == null) {
+        running.addAll(items);
+        state = MyFilesImportState(
+          total: running.length,
+          done: state.done,
+          current: state.current,
+          added: state.added,
+          errors: state.errors,
+        );
+      }
+      return const [];
     }
-    final batch = _batch = items;
     _hideDone?.cancel();
+    final seq = ++_batchSeq;
+    final batch = _batch = [...items];
     final library = ref.read(localFileLibraryProvider);
-    final errors = <MyFilesImportError>[];
+    final guard = ref.read(incomingAudioGuardProvider);
+    final errors = <MyFilesImportError>[...state.errors];
+    final outcomes = <LocalFileImportFailure?>[];
     var added = 0;
     String? lastFolder;
     for (var i = 0; i < batch.length; i++) {
-      final (file, settled) = batch[i];
+      final item = batch[i];
+      final file = item.file;
       state = MyFilesImportState(
         total: batch.length,
         done: i,
         current: file.name,
         added: added,
-        errors: errors,
+        errors: List.unmodifiable(errors),
       );
-      final path = file.path;
+      String? path = file.path;
+      LocalFileImportFailure? outcome;
+      var shown = true;
       try {
+        if (file.refusal != null) {
+          throw LocalFileImportException(file.refusal!);
+        }
+        if (!item.isCurrent()) throw const ImportSkipped();
+        if (item.stage != null) path = await item.stage!();
         if (path == null) {
           throw const LocalFileImportException(
             LocalFileImportFailure.unreadable,
             'no path',
           );
         }
-        await library.import(path, originalName: file.name);
-        added++;
-        lastFolder = File(path).parent.path;
-      } on LocalFileImportException catch (e) {
-        errors.add(MyFilesImportError(name: file.name, failure: e.failure));
-      } on Object {
-        errors.add(
-          MyFilesImportError(
-            name: file.name,
-            failure: LocalFileImportFailure.unreadable,
-          ),
+        if (item.temporary) {
+          path = await guard.verify(path);
+          if (path == null) {
+            throw const LocalFileImportException(
+              LocalFileImportFailure.unreadable,
+              'not a private scratch file',
+            );
+          }
+        }
+        if (!item.isCurrent()) throw const ImportSkipped();
+        await library.import(
+          path,
+          originalName: file.name,
+          inTransaction: item.inTransaction,
         );
+        added++;
+        if (!item.temporary) lastFolder = File(path).parent.path;
+      } on ImportSkipped {
+        outcome = LocalFileImportFailure.unreadable;
+        shown = false;
+      } on LocalFileImportException catch (e) {
+        outcome = e.failure;
+      } on Object {
+        outcome = LocalFileImportFailure.unreadable;
       } finally {
-        settled?.call(file);
+        try {
+          if (item.temporary && path != null) await guard.delete(path);
+        } finally {
+          item.onSettled?.call(file);
+        }
+      }
+      if (outcome != null && shown) {
+        errors.add(MyFilesImportError(name: file.name, failure: outcome));
+      }
+      if (i < files.length) outcomes.add(outcome);
+      try {
+        await item.onDone?.call(outcome);
+      } on Object {
+        // Bookkeeping of the caller must not stop the batch.
       }
     }
     _batch = null;
@@ -280,10 +372,17 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
       added: added,
       errors: List.unmodifiable(errors),
     );
+    // Armed before the awaited write and only for this batch: a newer batch
+    // (or its refusal) is never dismissed by an older batch's timer.
+    if (errors.isEmpty) {
+      _hideDone = Timer(doneVisible, () {
+        if (_batchSeq == seq) dismiss();
+      });
+    }
     if (lastFolder != null) {
       await ref.read(importFolderStoreProvider).write(lastFolder);
     }
-    if (errors.isEmpty) _hideDone = Timer(doneVisible, dismiss);
+    return outcomes;
   }
 
   /// Clears the result of the last batch.
@@ -308,4 +407,39 @@ Future<void> deleteLocalFile({
     await player.unload();
   }
   await library.delete(id);
+}
+
+class _ImportItem {
+  _ImportItem(
+    this.file, {
+    required this.temporary,
+    this.stage,
+    this.onDone,
+    this.inTransaction,
+    this.onSettled,
+    bool Function()? isCurrent,
+  }) : isCurrent = isCurrent ?? _always;
+
+  static bool _always() => true;
+
+  final PickedAudio file;
+  final bool temporary;
+  final Future<String> Function()? stage;
+  final Future<void> Function(LocalFileImportFailure? outcome)? onDone;
+  final Future<void> Function()? inTransaction;
+
+  /// Called once when nothing more will read the file (T6 drops).
+  final void Function(PickedAudio file)? onSettled;
+
+  /// Whether whoever asked for this file still wants it. Belongs to the item,
+  /// not to the batch: files that join a running batch from another source
+  /// (a share, the picker) carry none and are never dropped for a watch that
+  /// was stopped.
+  final bool Function() isCurrent;
+}
+
+/// Thrown by a `stage` function to drop a file without showing a refusal (the
+/// caller gave up on it: its watch was stopped or replaced).
+class ImportSkipped implements Exception {
+  const ImportSkipped();
 }

@@ -214,6 +214,9 @@ enum LocalFileImportFailure {
   /// The source cannot be read (missing, no permission) or the copy could not
   /// be written (full disk).
   unreadable,
+
+  /// Bigger than the app copies (the limits of the incoming copy).
+  tooLarge,
 }
 
 /// An import that was refused; nothing was copied or stored.
@@ -244,7 +247,16 @@ abstract interface class LocalFileLibrary {
   /// [sourcePath] is a temporary one (a picker or a share). Throws
   /// [LocalFileImportException] and leaves no copy and no row when the file is
   /// not supported or cannot be read.
-  Future<LocalFile> import(String sourcePath, {String? originalName});
+  ///
+  /// [inTransaction] runs in the same database transaction that stores the
+  /// row, after it: what it writes commits with the file or not at all, and if
+  /// it throws the import is rolled back (no row, no copy) and the error is
+  /// rethrown. The watched folder writes its ledger entry there.
+  Future<LocalFile> import(
+    String sourcePath, {
+    String? originalName,
+    Future<void> Function()? inTransaction,
+  });
 
   /// Gives the file the display title [title] (trimmed); null or blank removes
   /// the user's title so the tags' (or the file name) show again. Only the

@@ -19,6 +19,8 @@ String myFilesErrorText(AppLocalizations l10n, MyFilesImportError error) {
   switch (error.failure) {
     case LocalFileImportFailure.unreadable:
       return l10n.myFilesUnreadable(error.name);
+    case LocalFileImportFailure.tooLarge:
+      return l10n.myFilesTooLarge(error.name);
     case LocalFileImportFailure.unsupported:
       final extension = error.extension;
       return extension == null || localFileExtensions.contains(extension)
