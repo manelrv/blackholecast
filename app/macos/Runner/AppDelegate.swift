@@ -15,6 +15,10 @@ class AppDelegate: FlutterAppDelegate {
     }
   }
 
+  override func applicationWillTerminate(_ notification: Notification) {
+    FileDropBridge.shared.terminate()
+  }
+
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }
@@ -125,12 +129,15 @@ final class OpmlOpenBridge {
   }
 }
 
-/// The security-scoped accesses a drop's files were given, started when the
-/// files are handed to Dart and stopped when Dart says it is done with each
-/// one, so every start has exactly one stop. A path dropped twice counts
-/// twice. A release of a path nothing holds does nothing.
+/// The security-scoped accesses given to files handed to Dart. Each grant has
+/// a token: it is stopped exactly once, by its token, so a failed hand-over
+/// can never release another delivery's grant of the same path. Dart releases
+/// by path (it does not know tokens): that stops the oldest grant of the path,
+/// which is the oldest delivery, the one it settles first.
 struct ScopedAccessLedger {
-  private var held: [String: (url: URL, count: Int)] = [:]
+  private var grants: [Int: URL] = [:]
+  private var order: [String: [Int]] = [:]
+  private var next = 0
   private let start: (URL) -> Bool
   private let stop: (URL) -> Void
 
@@ -142,21 +149,35 @@ struct ScopedAccessLedger {
     self.stop = stop
   }
 
-  /// Starts the access to [url] and remembers it, when the system grants it.
-  mutating func acquire(_ url: URL) {
-    guard start(url) else { return }
-    held[url.path, default: (url, 0)].count += 1
+  /// Starts the access to [url] and returns its token; nil when the system
+  /// does not grant it (nothing is held, nothing will be stopped).
+  mutating func acquire(_ url: URL) -> Int? {
+    guard start(url) else { return nil }
+    next += 1
+    grants[next] = url
+    order[url.path, default: []].append(next)
+    return next
   }
 
-  /// Stops one access to [path].
-  mutating func release(_ path: String) {
-    guard var entry = held[path] else { return }
-    stop(entry.url)
-    entry.count -= 1
-    held[path] = entry.count > 0 ? entry : nil
+  /// Stops the grant [token]; a token already stopped does nothing.
+  mutating func release(token: Int) {
+    guard let url = grants.removeValue(forKey: token) else { return }
+    order[url.path]?.removeAll { $0 == token }
+    if order[url.path]?.isEmpty == true { order[url.path] = nil }
+    stop(url)
   }
 
-  var heldPaths: [String] { held.keys.sorted() }
+  /// Stops the oldest grant of [path], when there is one.
+  mutating func release(path: String) {
+    if let token = order[path]?.first { release(token: token) }
+  }
+
+  /// Stops every grant still held.
+  mutating func releaseAll() {
+    for token in grants.keys.sorted() { release(token: token) }
+  }
+
+  var heldCount: Int { grants.count }
 }
 
 /// Files dropped on the window that are not an `.opml` or `.zip` (those go
@@ -164,25 +185,42 @@ struct ScopedAccessLedger {
 /// refuse. Native <-> Dart, lib/data/file_drop/method_channel_file_drop_source.dart:
 /// - `blackholecast/file_drop`: `drop({paths: [String]})` to Dart; from Dart
 ///   `takePending` (the drops that came before Dart listened, once; it also
-///   marks Dart as listening, so no drop is lost) and `release({path})` (Dart
-///   no longer needs that file).
+///   marks Dart as listening, so no drop is lost), `release({path})` (Dart no
+///   longer needs that file) and `unavailable` (Dart will never listen: the
+///   start-up error screen; drops are refused from then on).
 /// - `blackholecast/file_drop_hover`: `hover(Bool)` to Dart, files are (true)
 ///   or are no longer (false) over the window. A channel of its own and never
 ///   kept: a hover must not push a drop out of the engine's channel buffer.
-/// Read access: a drop grants it, but only while a scoped access is held, so
-/// one is started for each file handed to Dart and stopped when Dart releases
-/// it (imported, refused or failed), or at once if the hand-over fails.
+/// Read access: a drop grants it only while a scoped access is held. Drops
+/// that wait for Dart are kept as plain URLs, with no grant; a grant is
+/// started only when a file is handed to Dart (`takePending` or a warm
+/// delivery), stopped when Dart releases the path (imported, refused or
+/// failed) or at once if that hand-over fails, and every one still held is
+/// stopped when the app terminates (`terminate`).
 final class FileDropBridge {
   static let shared = FileDropBridge()
+
+  /// Sends one drop to Dart; calls back with whether Dart took it. Set by
+  /// `attach`; tests set their own.
+  var send: ((_ paths: [String], _ done: @escaping (Bool) -> Void) -> Void)?
 
   private var channel: FlutterMethodChannel?
   private var hoverChannel: FlutterMethodChannel?
   private var hovering = false
   private var dartReady = false
-  private var pending: [[String]] = []
-  private var access = ScopedAccessLedger()
+  private(set) var available = true
+  private var pending: [[URL]] = []
+  private var access: ScopedAccessLedger
 
-  private init() {}
+  init(access: ScopedAccessLedger = ScopedAccessLedger()) {
+    self.access = access
+  }
+
+  /// Whether the window takes audio drops: not once Dart said it never will.
+  var accepts: Bool { available }
+
+  var heldGrants: Int { access.heldCount }
+  var pendingDrops: Int { pending.count }
 
   /// Registers the channels on the main window's engine (MainFlutterWindow).
   func attach(messenger: FlutterBinaryMessenger) {
@@ -192,20 +230,26 @@ final class FileDropBridge {
       guard let self else { return result(FlutterMethodNotImplemented) }
       switch call.method {
       case "takePending":
-        self.dartReady = true
-        let drops = self.pending.map { ["paths": $0] }
-        self.pending = []
-        result(drops)
+        result(self.takePending().map { ["paths": $0] })
       case "release":
         if let args = call.arguments as? [String: Any], let path = args["path"] as? String {
-          self.access.release(path)
+          self.release(path: path)
         }
+        result(nil)
+      case "unavailable":
+        self.markUnavailable()
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
     self.channel = channel
+    send = { [weak channel] paths, done in
+      guard let channel else { return done(false) }
+      channel.invokeMethod("drop", arguments: ["paths": paths]) { reply in
+        done(!(reply is FlutterError) && (reply as AnyObject?) !== FlutterMethodNotImplemented)
+      }
+    }
     hoverChannel = FlutterMethodChannel(
       name: "blackholecast/file_drop_hover", binaryMessenger: messenger)
   }
@@ -218,21 +262,46 @@ final class FileDropBridge {
     hoverChannel?.invokeMethod("hover", arguments: over)
   }
 
-  /// Hands the files to Dart (or keeps them until it listens), holding the
-  /// read access to each until Dart releases it.
+  /// A drop: handed to Dart now when it listens (with a grant for each file),
+  /// else kept, with no grant, until it asks.
   func drop(urls: [URL]) {
-    guard !urls.isEmpty else { return }
-    for url in urls { access.acquire(url) }
-    let paths = urls.map { $0.path }
-    guard dartReady, let channel else {
-      pending.append(paths)
+    guard available, !urls.isEmpty else { return }
+    guard dartReady, let send else {
+      pending.append(urls)
       return
     }
-    channel.invokeMethod("drop", arguments: ["paths": paths]) { [weak self] reply in
-      // Dart did not take them: give the access back now.
-      if reply is FlutterError || (reply as AnyObject?) === FlutterMethodNotImplemented {
-        for path in paths { self?.access.release(path) }
-      }
+    let tokens = urls.map { access.acquire($0) }
+    send(urls.map { $0.path }) { [weak self] taken in
+      // Dart did not take them: give back these grants, and only these.
+      if !taken { for case let token? in tokens { self?.access.release(token: token) } }
     }
+  }
+
+  /// Dart starts listening: the drops that waited, each file with its grant.
+  func takePending() -> [[String]] {
+    dartReady = true
+    let drops = pending
+    pending = []
+    return drops.map { urls in
+      for url in urls { _ = access.acquire(url) }
+      return urls.map { $0.path }
+    }
+  }
+
+  func release(path: String) {
+    access.release(path: path)
+  }
+
+  /// Dart will never listen (it shows the start-up error): drop what waits
+  /// and refuse every drop from now on, so nothing is granted or kept.
+  func markUnavailable() {
+    available = false
+    pending = []
+  }
+
+  /// The app is quitting: give back every grant still held.
+  func terminate() {
+    pending = []
+    access.releaseAll()
   }
 }

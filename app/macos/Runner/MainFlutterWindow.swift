@@ -237,14 +237,21 @@ extension MainFlutterWindow: NSDraggingDestination {
     return (objects as? [URL]) ?? []
   }
 
+  /// Audio drops are refused once Dart said it never listens (start-up error);
+  /// a lone .opml/.zip still goes its own way.
+  private func accepts(_ plan: OpmlOpenBridge.DropPlan) -> Bool {
+    return plan.others.isEmpty || FileDropBridge.shared.accepts
+  }
+
   func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-    guard OpmlOpenBridge.planDrop(droppedURLs(sender)) != nil else { return [] }
+    guard let plan = OpmlOpenBridge.planDrop(droppedURLs(sender)), accepts(plan) else { return [] }
     FileDropBridge.shared.hover(true)
     return .copy
   }
 
   func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-    return OpmlOpenBridge.planDrop(droppedURLs(sender)) == nil ? [] : .copy
+    guard let plan = OpmlOpenBridge.planDrop(droppedURLs(sender)), accepts(plan) else { return [] }
+    return .copy
   }
 
   func draggingExited(_ sender: NSDraggingInfo?) {
@@ -253,7 +260,7 @@ extension MainFlutterWindow: NSDraggingDestination {
 
   func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     FileDropBridge.shared.hover(false)
-    guard let plan = OpmlOpenBridge.planDrop(droppedURLs(sender)) else { return false }
+    guard let plan = OpmlOpenBridge.planDrop(droppedURLs(sender)), accepts(plan) else { return false }
     if let archive = plan.archive { OpmlOpenBridge.shared.open(url: archive) }
     FileDropBridge.shared.drop(urls: plan.others)
     return true

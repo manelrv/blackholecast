@@ -42,29 +42,129 @@ struct DropRoutingTests {
   }
 }
 
+/// Counts the starts and stops of scoped access, to check each start has one
+/// stop.
+final class AccessCounter {
+  var started: [String] = []
+  var stopped: [String] = []
+  var denied: Set<String> = []
+
+  func ledger() -> ScopedAccessLedger {
+    ScopedAccessLedger(
+      start: { [self] url in
+        started.append(url.path)
+        return !denied.contains(url.lastPathComponent)
+      },
+      stop: { [self] url in stopped.append(url.path) })
+  }
+
+  /// Successful starts minus stops: grants that should still be held.
+  var outstanding: Int { started.count - denied.count - stopped.count }
+}
+
+func url(_ name: String) -> URL { URL(fileURLWithPath: "/tmp/\(name)") }
+
 struct ScopedAccessLedgerTests {
   @Test func everyStartHasExactlyOneStop() {
-    var started: [String] = []
-    var stopped: [String] = []
-    var ledger = ScopedAccessLedger(
-      start: { started.append($0.path); return $0.lastPathComponent != "denied.mp3" },
-      stop: { stopped.append($0.path) })
-    let one = URL(fileURLWithPath: "/tmp/one.mp3")
-    let denied = URL(fileURLWithPath: "/tmp/denied.mp3")
-    ledger.acquire(one)
-    ledger.acquire(one)
-    ledger.acquire(denied)
-    #expect(ledger.heldPaths == ["/tmp/one.mp3"])
-    ledger.release("/tmp/one.mp3")
-    #expect(stopped == ["/tmp/one.mp3"])
-    ledger.release("/tmp/one.mp3")
-    #expect(stopped == ["/tmp/one.mp3", "/tmp/one.mp3"])
-    #expect(ledger.heldPaths.isEmpty)
-    // Releasing again, a path never held, or one whose access was denied.
-    ledger.release("/tmp/one.mp3")
-    ledger.release("/tmp/denied.mp3")
-    ledger.release("/tmp/unknown.mp3")
-    #expect(stopped.count == 2)
-    #expect(started.count == 3)
+    let counter = AccessCounter()
+    counter.denied = ["denied.mp3"]
+    var ledger = counter.ledger()
+    let first = ledger.acquire(url("one.mp3"))
+    let second = ledger.acquire(url("one.mp3"))
+    #expect(ledger.acquire(url("denied.mp3")) == nil)
+    #expect(first != nil && second != nil && first != second)
+    #expect(ledger.heldCount == 2)
+    ledger.release(path: "/tmp/one.mp3")
+    #expect(counter.stopped == ["/tmp/one.mp3"])
+    // The token that is gone does nothing; the other one is still held.
+    ledger.release(token: first!)
+    #expect(counter.stopped.count == 1)
+    #expect(ledger.heldCount == 1)
+    ledger.release(token: second!)
+    ledger.release(path: "/tmp/one.mp3")
+    ledger.release(path: "/tmp/unknown.mp3")
+    #expect(ledger.heldCount == 0)
+    #expect(counter.stopped.count == 2)
+  }
+}
+
+struct FileDropBridgeTests {
+  /// A bridge whose hand-overs are recorded and answered by `answer`.
+  func bridge(_ counter: AccessCounter, answer: @escaping (Int) -> Bool = { _ in true })
+    -> (FileDropBridge, () -> [[String]])
+  {
+    let bridge = FileDropBridge(access: counter.ledger())
+    var sent: [[String]] = []
+    bridge.send = { paths, done in
+      sent.append(paths)
+      done(answer(sent.count))
+    }
+    return (bridge, { sent })
+  }
+
+  @Test func dropsThatWaitHoldNoGrantAndTerminateDropsThem() {
+    let counter = AccessCounter()
+    let (bridge, sent) = bridge(counter)
+    bridge.drop(urls: [url("a.mp3"), url("b.mp3")])
+    bridge.drop(urls: [url("c.mp3")])
+    #expect(bridge.pendingDrops == 2)
+    #expect(counter.started.isEmpty)
+    #expect(bridge.heldGrants == 0)
+    bridge.terminate()
+    #expect(bridge.pendingDrops == 0)
+    #expect(bridge.takePending().isEmpty)
+    #expect(counter.started.isEmpty)
+    #expect(sent().isEmpty)
+  }
+
+  @Test func takePendingGrantsOnlyWhatIsHandedOverAndTerminateReleasesAll() {
+    let counter = AccessCounter()
+    let (bridge, _) = bridge(counter)
+    bridge.drop(urls: [url("a.mp3"), url("b.mp3")])
+    bridge.drop(urls: [url("c.mp3")])
+    #expect(bridge.takePending() == [["/tmp/a.mp3", "/tmp/b.mp3"], ["/tmp/c.mp3"]])
+    #expect(bridge.heldGrants == 3)
+    bridge.release(path: "/tmp/a.mp3")
+    #expect(bridge.heldGrants == 2)
+    bridge.terminate()
+    #expect(bridge.heldGrants == 0)
+    #expect(counter.started.count == 3)
+    #expect(counter.stopped.count == 3)
+    // Warm from now on: nothing waits.
+    bridge.drop(urls: [url("d.mp3")])
+    #expect(bridge.pendingDrops == 0)
+  }
+
+  @Test func aFailedHandOverReleasesOnlyItsOwnGrant() {
+    let counter = AccessCounter()
+    // The first delivery is taken, the second (same path) is not.
+    let (bridge, sent) = bridge(counter, answer: { $0 == 1 })
+    _ = bridge.takePending()
+    bridge.drop(urls: [url("a.mp3")])
+    #expect(bridge.heldGrants == 1)
+    bridge.drop(urls: [url("a.mp3")])
+    #expect(sent().count == 2)
+    // The failed one gave its grant back; the earlier one is still in use.
+    #expect(counter.started.count == 2)
+    #expect(counter.stopped.count == 1)
+    #expect(bridge.heldGrants == 1)
+    // Its settlement releases it, once.
+    bridge.release(path: "/tmp/a.mp3")
+    bridge.release(path: "/tmp/a.mp3")
+    #expect(bridge.heldGrants == 0)
+    #expect(counter.stopped.count == 2)
+  }
+
+  @Test func whenDartNeverListensNothingIsKeptOrGranted() {
+    let counter = AccessCounter()
+    let (bridge, sent) = bridge(counter)
+    bridge.drop(urls: [url("early.mp3")])
+    bridge.markUnavailable()
+    #expect(bridge.pendingDrops == 0)
+    #expect(!bridge.accepts)
+    for _ in 0..<5 { bridge.drop(urls: [url("a.mp3")]) }
+    #expect(bridge.pendingDrops == 0)
+    #expect(counter.started.isEmpty)
+    #expect(sent().isEmpty)
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:blackholecast/app/file_drop_automation.dart';
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/opml_files.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -198,5 +199,38 @@ void main() {
     library.hold!.complete();
     await tester.pumpAndSettle();
     expect(drop.released, ['/a/One.mp3', '/a/notes.txt', '/b/Bad.mp3']);
+  });
+
+  testWidgets('drops that waited for the app open My files once, after it '
+      'settled', (tester) async {
+    final (drop, library, _) = await _pump(tester);
+    drop.dropEarly(['/a/One.mp3', '/a/Two.mp3']);
+    await tester.pump();
+    expect(find.byType(MyFilesScreen), findsNothing);
+    await tester.pump(FileDropAutomation.startDelay);
+    await tester.pumpAndSettle();
+    expect(library.imported, ['One.mp3', 'Two.mp3']);
+    expect(find.byType(MyFilesScreen), findsOneWidget);
+    Navigator.of(tester.element(find.byType(MyFilesScreen))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(MyFilesScreen), findsNothing);
+  });
+
+  testWidgets('a drop does not dismiss a dialog that is open', (tester) async {
+    final (drop, library, _) = await _pump(tester);
+    final context = tester.element(find.byType(Scaffold).first);
+    unawaited(
+      showDialog<void>(
+        context: context,
+        useRootNavigator: true,
+        builder: (_) => const AlertDialog(content: Text('Question')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    drop.drop(['/a/One.mp3']);
+    await tester.pumpAndSettle();
+    expect(find.text('Question'), findsOneWidget);
+    expect(library.imported, ['One.mp3']);
+    expect(find.byType(MyFilesScreen, skipOffstage: false), findsOneWidget);
   });
 }

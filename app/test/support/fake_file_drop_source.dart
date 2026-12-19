@@ -9,15 +9,18 @@ class FakeFileDropSource implements FileDropSource {
   final released = <String>[];
   void Function(bool over)? _onHover;
   void Function(List<String> paths)? _onDrop;
+  void Function(List<String> paths)? _onEarly;
 
   @override
   void listen({
     required void Function(bool over) onHover,
     required void Function(List<String> paths) onDrop,
+    void Function(List<String> paths)? onEarly,
   }) {
     listenCalls++;
     _onHover = onHover;
     _onDrop = onDrop;
+    _onEarly = onEarly;
   }
 
   @override
@@ -26,4 +29,7 @@ class FakeFileDropSource implements FileDropSource {
   void hover(bool over) => _onHover!(over);
 
   void drop(List<String> paths) => _onDrop!(paths);
+
+  /// A drop that happened while the app was starting.
+  void dropEarly(List<String> paths) => _onEarly!(paths);
 }

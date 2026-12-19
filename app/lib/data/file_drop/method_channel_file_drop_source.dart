@@ -9,7 +9,8 @@ import '../../domain/file_drop.dart';
 /// files are dropped, once [listen] has collected what was dropped before
 /// Dart was ready with `takePending` (native keeps those until then, so none
 /// is lost or evicted); Dart calls `release` with `{path}` when it is done
-/// with a file.
+/// with a file, and `unavailable` when it will never listen (the start-up
+/// error screen).
 ///
 /// `blackholecast/file_drop_hover`: native calls `hover` with a bool while
 /// files are dragged over the window. A channel of its own, and not queued:
@@ -31,15 +32,17 @@ class MethodChannelFileDropSource implements FileDropSource {
   void listen({
     required void Function(bool over) onHover,
     required void Function(List<String> paths) onDrop,
+    void Function(List<String> paths)? onEarly,
   }) {
+    List<String> pathsOf(Object? payload) {
+      final paths = payload is Map ? payload['paths'] : null;
+      return paths is List
+          ? paths.whereType<String>().toList(growable: false)
+          : const [];
+    }
+
     void deliver(Object? payload) {
-      final paths = payload is Map
-          ? payload['paths']
-          : payload is List
-          ? payload
-          : null;
-      if (paths is! List) return;
-      final list = paths.whereType<String>().toList(growable: false);
+      final list = pathsOf(payload);
       if (list.isNotEmpty) onDrop(list);
     }
 
@@ -50,19 +53,32 @@ class MethodChannelFileDropSource implements FileDropSource {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'drop') deliver(call.arguments);
     });
-    _takePending(deliver);
+    _takePending((early) {
+      final all = [for (final drop in early) ...pathsOf(drop)];
+      if (all.isNotEmpty) (onEarly ?? onDrop)(all);
+    });
   }
 
-  Future<void> _takePending(void Function(Object?) deliver) async {
+  Future<void> _takePending(void Function(List<Object?> drops) deliver) async {
     try {
       final drops = await _channel.invokeListMethod<Object?>('takePending');
-      for (final drop in drops ?? const <Object?>[]) {
-        deliver(drop);
-      }
+      deliver(drops ?? const <Object?>[]);
     } on MissingPluginException {
       // No native side (tests).
     } on PlatformException {
       // Nothing pending we can read.
+    }
+  }
+
+  /// Tells native that this process will never listen (it shows the start-up
+  /// error screen), so it refuses drops instead of keeping them.
+  Future<void> declineDrops() async {
+    try {
+      await _channel.invokeMethod<void>('unavailable');
+    } on MissingPluginException {
+      // No native side.
+    } on PlatformException {
+      // Nothing to tell.
     }
   }
 

@@ -285,7 +285,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       // Close what is over the shell (the full player) and keep the tab.
       Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
     } else {
-      _goTo(tab);
+      _goTo(tab, closeOverlays: !request.keepOverlays);
     }
     final builder = request.builder;
     if (builder == null) return;
@@ -300,8 +300,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   /// Shows [tab] at its root, with nothing over the shell.
-  void _goTo(ShellTab tab) {
-    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+  void _goTo(ShellTab tab, {bool closeOverlays = true}) {
+    if (closeOverlays) {
+      Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+    }
     _keys[tab.index].currentState?.popUntil((r) => r.isFirst);
     setState(() {
       _current = tab;

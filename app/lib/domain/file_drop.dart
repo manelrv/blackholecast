@@ -14,10 +14,13 @@ abstract interface class FileDropSource {
   /// false when they leave or are dropped; [onDrop] with the paths of the
   /// files dropped (never empty).
   ///
-  /// Drops that happened before this call are delivered by it, once each.
+  /// Drops that happened before this call (the app was still starting) are
+  /// delivered by it, once each, all together to [onEarly]; without one they
+  /// go to [onDrop] like the rest.
   void listen({
     required void Function(bool over) onHover,
     required void Function(List<String> paths) onDrop,
+    void Function(List<String> paths)? onEarly,
   });
 
   /// Tells the native side that [path] was handed over and is no longer
@@ -35,6 +38,7 @@ class NoFileDropSource implements FileDropSource {
   void listen({
     required void Function(bool over) onHover,
     required void Function(List<String> paths) onDrop,
+    void Function(List<String> paths)? onEarly,
   }) {}
 
   @override

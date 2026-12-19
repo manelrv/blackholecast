@@ -41,7 +41,7 @@ void main() {
     ]);
   });
 
-  test('listening collects the drops that came before, once each', () async {
+  test('listening collects the drops that came before, all together', () async {
     var asked = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method != 'takePending') return null;
@@ -56,12 +56,33 @@ void main() {
       ];
     });
     final drops = <List<String>>[];
-    MethodChannelFileDropSource().listen(onHover: (_) {}, onDrop: drops.add);
+    final early = <List<String>>[];
+    MethodChannelFileDropSource().listen(
+      onHover: (_) {},
+      onDrop: drops.add,
+      onEarly: early.add,
+    );
     await Future<void>.delayed(Duration.zero);
     expect(asked, 1);
+    expect(drops, isEmpty);
+    expect(early, [
+      ['/a/One.mp3', '/a/Two.mp3', '/a/Three.mp3'],
+    ]);
+  });
+
+  test('without an early listener the early drops go to onDrop', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return [
+        {
+          'paths': ['/a/One.mp3'],
+        },
+      ];
+    });
+    final drops = <List<String>>[];
+    MethodChannelFileDropSource().listen(onHover: (_) {}, onDrop: drops.add);
+    await Future<void>.delayed(Duration.zero);
     expect(drops, [
       ['/a/One.mp3'],
-      ['/a/Two.mp3', '/a/Three.mp3'],
     ]);
   });
 
@@ -75,6 +96,16 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(calls.single.method, 'release');
     expect(calls.single.arguments, {'path': '/a/One.mp3'});
+  });
+
+  test('declineDrops tells native this side never listens', () async {
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    await MethodChannelFileDropSource().declineDrops();
+    expect(calls, ['unavailable']);
   });
 
   test('malformed payloads and unknown calls are ignored', () async {

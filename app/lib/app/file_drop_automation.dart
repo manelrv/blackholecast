@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,15 +21,28 @@ class FileDropAutomation extends ConsumerStatefulWidget {
 
   final Widget child;
 
+  /// How long the app is given to settle before My files opens for drops
+  /// that were waiting for it (a launch by dropping files on the icon).
+  static const startDelay = Duration(milliseconds: 500);
+
   @override
   ConsumerState<FileDropAutomation> createState() => _FileDropAutomationState();
 }
 
 class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
+  bool _opening = false;
+  Timer? _openTimer;
+
   @override
   void initState() {
     super.initState();
-    ref.read(fileDropSourceProvider).listen(onHover: _onHover, onDrop: _onDrop);
+    ref
+        .read(fileDropSourceProvider)
+        .listen(
+          onHover: _onHover,
+          onDrop: _onDrop,
+          onEarly: (paths) => _onDrop(paths, early: true),
+        );
   }
 
   void _onHover(bool over) {
@@ -36,7 +50,7 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
     ref.read(myFilesDropHoverProvider.notifier).set(over);
   }
 
-  void _onDrop(List<String> paths) {
+  void _onDrop(List<String> paths, {bool early = false}) {
     if (!mounted) return;
     _onHover(false);
     if (paths.isEmpty) return;
@@ -47,11 +61,44 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
           PickedAudio(path: path, name: _baseName(path)),
       ], onSettled: (file) => source.release(file.path!)),
     );
-    if (!ref.read(myFilesPresenceProvider).visible) {
-      ref
-          .read(shellOpenProvider.notifier)
-          .open(ShellOpenTab.library, (_) => const MyFilesScreen());
+    if (!_opening && !ref.read(myFilesPresenceProvider).visible) {
+      _opening = true;
+      // Drops that waited for the app to start: let it settle first. Others
+      // open at once.
+      if (early) {
+        _openTimer = Timer(FileDropAutomation.startDelay, _openMyFiles);
+      } else {
+        _openMyFiles();
+      }
     }
+  }
+
+  /// Opens My files once (`_opening` holds further drops back until it is on
+  /// screen), so one Back leaves it. A dialog that is open stays: the screen
+  /// goes on the Library underneath it.
+  void _openMyFiles() {
+    _openTimer = null;
+    if (!mounted) return;
+    ref
+        .read(shellOpenProvider.notifier)
+        .open(
+          ShellOpenTab.library,
+          (_) => const MyFilesScreen(),
+          keepOverlays: true,
+        );
+    // The push happens after this frame and the screen reports itself on
+    // screen after the next one; a drop in between must not open another.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _opening = false);
+      SchedulerBinding.instance.ensureVisualUpdate();
+    });
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void dispose() {
+    _openTimer?.cancel();
+    super.dispose();
   }
 
   @override

@@ -107,4 +107,51 @@ void main() {
     expect(table, findsOneWidget);
     expect(row, findsOneWidget);
   });
+
+  testWidgets('pending drops open My files only once', (tester) async {
+    const channel = MethodChannel('blackholecast/file_drop');
+    const hover = MethodChannel('blackholecast/file_drop_hover');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final released = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'takePending') {
+        return [
+          {
+            'paths': ['/a/One.mp3'],
+          },
+          {
+            'paths': ['/a/Two.mp3'],
+          },
+        ];
+      }
+      if (call.method == 'release') {
+        released.add((call.arguments as Map)['path'] as String);
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      channel.setMethodCallHandler(null);
+      hover.setMethodCallHandler(null);
+    });
+
+    final library = FakeLocalFileLibrary();
+    await pumpApp(
+      tester,
+      FakePodcastRepository(),
+      localFiles: library,
+      overrides: [
+        fileDropSourceProvider.overrideWithValue(MethodChannelFileDropSource()),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(library.imported, ['One.mp3', 'Two.mp3']);
+    expect(released, ['/a/One.mp3', '/a/Two.mp3']);
+    final screen = find.byType(MyFilesScreen);
+    expect(screen, findsOneWidget);
+    Navigator.of(tester.element(screen)).pop();
+    await tester.pumpAndSettle();
+    expect(screen, findsNothing);
+  });
 }
