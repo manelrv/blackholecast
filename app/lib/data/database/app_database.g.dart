@@ -12163,6 +12163,728 @@ class RadioFavouritesCompanion extends UpdateCompanion<RadioFavouriteRow> {
   }
 }
 
+class $LocalFilesTable extends LocalFiles
+    with TableInfo<$LocalFilesTable, LocalFileRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalFilesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _artistMeta = const VerificationMeta('artist');
+  @override
+  late final GeneratedColumn<String> artist = GeneratedColumn<String>(
+    'artist',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _albumMeta = const VerificationMeta('album');
+  @override
+  late final GeneratedColumn<String> album = GeneratedColumn<String>(
+    'album',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fileNameMeta = const VerificationMeta(
+    'fileName',
+  );
+  @override
+  late final GeneratedColumn<String> fileName = GeneratedColumn<String>(
+    'file_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _coverFileNameMeta = const VerificationMeta(
+    'coverFileName',
+  );
+  @override
+  late final GeneratedColumn<String> coverFileName = GeneratedColumn<String>(
+    'cover_file_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _originalNameMeta = const VerificationMeta(
+    'originalName',
+  );
+  @override
+  late final GeneratedColumn<String> originalName = GeneratedColumn<String>(
+    'original_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sizeBytesMeta = const VerificationMeta(
+    'sizeBytes',
+  );
+  @override
+  late final GeneratedColumn<int> sizeBytes = GeneratedColumn<int>(
+    'size_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _mimeTypeMeta = const VerificationMeta(
+    'mimeType',
+  );
+  @override
+  late final GeneratedColumn<String> mimeType = GeneratedColumn<String>(
+    'mime_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _addedAtMeta = const VerificationMeta(
+    'addedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> addedAt = GeneratedColumn<DateTime>(
+    'added_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _renamedTitleMeta = const VerificationMeta(
+    'renamedTitle',
+  );
+  @override
+  late final GeneratedColumn<String> renamedTitle = GeneratedColumn<String>(
+    'renamed_title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    title,
+    artist,
+    album,
+    durationMs,
+    fileName,
+    coverFileName,
+    originalName,
+    sizeBytes,
+    mimeType,
+    addedAt,
+    renamedTitle,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_files';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalFileRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('artist')) {
+      context.handle(
+        _artistMeta,
+        artist.isAcceptableOrUnknown(data['artist']!, _artistMeta),
+      );
+    }
+    if (data.containsKey('album')) {
+      context.handle(
+        _albumMeta,
+        album.isAcceptableOrUnknown(data['album']!, _albumMeta),
+      );
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('file_name')) {
+      context.handle(
+        _fileNameMeta,
+        fileName.isAcceptableOrUnknown(data['file_name']!, _fileNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fileNameMeta);
+    }
+    if (data.containsKey('cover_file_name')) {
+      context.handle(
+        _coverFileNameMeta,
+        coverFileName.isAcceptableOrUnknown(
+          data['cover_file_name']!,
+          _coverFileNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('original_name')) {
+      context.handle(
+        _originalNameMeta,
+        originalName.isAcceptableOrUnknown(
+          data['original_name']!,
+          _originalNameMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_originalNameMeta);
+    }
+    if (data.containsKey('size_bytes')) {
+      context.handle(
+        _sizeBytesMeta,
+        sizeBytes.isAcceptableOrUnknown(data['size_bytes']!, _sizeBytesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeBytesMeta);
+    }
+    if (data.containsKey('mime_type')) {
+      context.handle(
+        _mimeTypeMeta,
+        mimeType.isAcceptableOrUnknown(data['mime_type']!, _mimeTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_mimeTypeMeta);
+    }
+    if (data.containsKey('added_at')) {
+      context.handle(
+        _addedAtMeta,
+        addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_addedAtMeta);
+    }
+    if (data.containsKey('renamed_title')) {
+      context.handle(
+        _renamedTitleMeta,
+        renamedTitle.isAcceptableOrUnknown(
+          data['renamed_title']!,
+          _renamedTitleMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalFileRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalFileRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      artist: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}artist'],
+      ),
+      album: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}album'],
+      ),
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      ),
+      fileName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_name'],
+      )!,
+      coverFileName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_file_name'],
+      ),
+      originalName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}original_name'],
+      )!,
+      sizeBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size_bytes'],
+      )!,
+      mimeType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime_type'],
+      )!,
+      addedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}added_at'],
+      )!,
+      renamedTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}renamed_title'],
+      ),
+    );
+  }
+
+  @override
+  $LocalFilesTable createAlias(String alias) {
+    return $LocalFilesTable(attachedDatabase, alias);
+  }
+}
+
+class LocalFileRow extends DataClass implements Insertable<LocalFileRow> {
+  final String id;
+  final String title;
+  final String? artist;
+  final String? album;
+  final int? durationMs;
+  final String fileName;
+  final String? coverFileName;
+  final String originalName;
+  final int sizeBytes;
+  final String mimeType;
+  final DateTime addedAt;
+  final String? renamedTitle;
+  const LocalFileRow({
+    required this.id,
+    required this.title,
+    this.artist,
+    this.album,
+    this.durationMs,
+    required this.fileName,
+    this.coverFileName,
+    required this.originalName,
+    required this.sizeBytes,
+    required this.mimeType,
+    required this.addedAt,
+    this.renamedTitle,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['title'] = Variable<String>(title);
+    if (!nullToAbsent || artist != null) {
+      map['artist'] = Variable<String>(artist);
+    }
+    if (!nullToAbsent || album != null) {
+      map['album'] = Variable<String>(album);
+    }
+    if (!nullToAbsent || durationMs != null) {
+      map['duration_ms'] = Variable<int>(durationMs);
+    }
+    map['file_name'] = Variable<String>(fileName);
+    if (!nullToAbsent || coverFileName != null) {
+      map['cover_file_name'] = Variable<String>(coverFileName);
+    }
+    map['original_name'] = Variable<String>(originalName);
+    map['size_bytes'] = Variable<int>(sizeBytes);
+    map['mime_type'] = Variable<String>(mimeType);
+    map['added_at'] = Variable<DateTime>(addedAt);
+    if (!nullToAbsent || renamedTitle != null) {
+      map['renamed_title'] = Variable<String>(renamedTitle);
+    }
+    return map;
+  }
+
+  LocalFilesCompanion toCompanion(bool nullToAbsent) {
+    return LocalFilesCompanion(
+      id: Value(id),
+      title: Value(title),
+      artist: artist == null && nullToAbsent
+          ? const Value.absent()
+          : Value(artist),
+      album: album == null && nullToAbsent
+          ? const Value.absent()
+          : Value(album),
+      durationMs: durationMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMs),
+      fileName: Value(fileName),
+      coverFileName: coverFileName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverFileName),
+      originalName: Value(originalName),
+      sizeBytes: Value(sizeBytes),
+      mimeType: Value(mimeType),
+      addedAt: Value(addedAt),
+      renamedTitle: renamedTitle == null && nullToAbsent
+          ? const Value.absent()
+          : Value(renamedTitle),
+    );
+  }
+
+  factory LocalFileRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalFileRow(
+      id: serializer.fromJson<String>(json['id']),
+      title: serializer.fromJson<String>(json['title']),
+      artist: serializer.fromJson<String?>(json['artist']),
+      album: serializer.fromJson<String?>(json['album']),
+      durationMs: serializer.fromJson<int?>(json['durationMs']),
+      fileName: serializer.fromJson<String>(json['fileName']),
+      coverFileName: serializer.fromJson<String?>(json['coverFileName']),
+      originalName: serializer.fromJson<String>(json['originalName']),
+      sizeBytes: serializer.fromJson<int>(json['sizeBytes']),
+      mimeType: serializer.fromJson<String>(json['mimeType']),
+      addedAt: serializer.fromJson<DateTime>(json['addedAt']),
+      renamedTitle: serializer.fromJson<String?>(json['renamedTitle']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'title': serializer.toJson<String>(title),
+      'artist': serializer.toJson<String?>(artist),
+      'album': serializer.toJson<String?>(album),
+      'durationMs': serializer.toJson<int?>(durationMs),
+      'fileName': serializer.toJson<String>(fileName),
+      'coverFileName': serializer.toJson<String?>(coverFileName),
+      'originalName': serializer.toJson<String>(originalName),
+      'sizeBytes': serializer.toJson<int>(sizeBytes),
+      'mimeType': serializer.toJson<String>(mimeType),
+      'addedAt': serializer.toJson<DateTime>(addedAt),
+      'renamedTitle': serializer.toJson<String?>(renamedTitle),
+    };
+  }
+
+  LocalFileRow copyWith({
+    String? id,
+    String? title,
+    Value<String?> artist = const Value.absent(),
+    Value<String?> album = const Value.absent(),
+    Value<int?> durationMs = const Value.absent(),
+    String? fileName,
+    Value<String?> coverFileName = const Value.absent(),
+    String? originalName,
+    int? sizeBytes,
+    String? mimeType,
+    DateTime? addedAt,
+    Value<String?> renamedTitle = const Value.absent(),
+  }) => LocalFileRow(
+    id: id ?? this.id,
+    title: title ?? this.title,
+    artist: artist.present ? artist.value : this.artist,
+    album: album.present ? album.value : this.album,
+    durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    fileName: fileName ?? this.fileName,
+    coverFileName: coverFileName.present
+        ? coverFileName.value
+        : this.coverFileName,
+    originalName: originalName ?? this.originalName,
+    sizeBytes: sizeBytes ?? this.sizeBytes,
+    mimeType: mimeType ?? this.mimeType,
+    addedAt: addedAt ?? this.addedAt,
+    renamedTitle: renamedTitle.present ? renamedTitle.value : this.renamedTitle,
+  );
+  LocalFileRow copyWithCompanion(LocalFilesCompanion data) {
+    return LocalFileRow(
+      id: data.id.present ? data.id.value : this.id,
+      title: data.title.present ? data.title.value : this.title,
+      artist: data.artist.present ? data.artist.value : this.artist,
+      album: data.album.present ? data.album.value : this.album,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      fileName: data.fileName.present ? data.fileName.value : this.fileName,
+      coverFileName: data.coverFileName.present
+          ? data.coverFileName.value
+          : this.coverFileName,
+      originalName: data.originalName.present
+          ? data.originalName.value
+          : this.originalName,
+      sizeBytes: data.sizeBytes.present ? data.sizeBytes.value : this.sizeBytes,
+      mimeType: data.mimeType.present ? data.mimeType.value : this.mimeType,
+      addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
+      renamedTitle: data.renamedTitle.present
+          ? data.renamedTitle.value
+          : this.renamedTitle,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalFileRow(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('artist: $artist, ')
+          ..write('album: $album, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('fileName: $fileName, ')
+          ..write('coverFileName: $coverFileName, ')
+          ..write('originalName: $originalName, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('addedAt: $addedAt, ')
+          ..write('renamedTitle: $renamedTitle')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    artist,
+    album,
+    durationMs,
+    fileName,
+    coverFileName,
+    originalName,
+    sizeBytes,
+    mimeType,
+    addedAt,
+    renamedTitle,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalFileRow &&
+          other.id == this.id &&
+          other.title == this.title &&
+          other.artist == this.artist &&
+          other.album == this.album &&
+          other.durationMs == this.durationMs &&
+          other.fileName == this.fileName &&
+          other.coverFileName == this.coverFileName &&
+          other.originalName == this.originalName &&
+          other.sizeBytes == this.sizeBytes &&
+          other.mimeType == this.mimeType &&
+          other.addedAt == this.addedAt &&
+          other.renamedTitle == this.renamedTitle);
+}
+
+class LocalFilesCompanion extends UpdateCompanion<LocalFileRow> {
+  final Value<String> id;
+  final Value<String> title;
+  final Value<String?> artist;
+  final Value<String?> album;
+  final Value<int?> durationMs;
+  final Value<String> fileName;
+  final Value<String?> coverFileName;
+  final Value<String> originalName;
+  final Value<int> sizeBytes;
+  final Value<String> mimeType;
+  final Value<DateTime> addedAt;
+  final Value<String?> renamedTitle;
+  final Value<int> rowid;
+  const LocalFilesCompanion({
+    this.id = const Value.absent(),
+    this.title = const Value.absent(),
+    this.artist = const Value.absent(),
+    this.album = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.fileName = const Value.absent(),
+    this.coverFileName = const Value.absent(),
+    this.originalName = const Value.absent(),
+    this.sizeBytes = const Value.absent(),
+    this.mimeType = const Value.absent(),
+    this.addedAt = const Value.absent(),
+    this.renamedTitle = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalFilesCompanion.insert({
+    required String id,
+    required String title,
+    this.artist = const Value.absent(),
+    this.album = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    required String fileName,
+    this.coverFileName = const Value.absent(),
+    required String originalName,
+    required int sizeBytes,
+    required String mimeType,
+    required DateTime addedAt,
+    this.renamedTitle = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       title = Value(title),
+       fileName = Value(fileName),
+       originalName = Value(originalName),
+       sizeBytes = Value(sizeBytes),
+       mimeType = Value(mimeType),
+       addedAt = Value(addedAt);
+  static Insertable<LocalFileRow> custom({
+    Expression<String>? id,
+    Expression<String>? title,
+    Expression<String>? artist,
+    Expression<String>? album,
+    Expression<int>? durationMs,
+    Expression<String>? fileName,
+    Expression<String>? coverFileName,
+    Expression<String>? originalName,
+    Expression<int>? sizeBytes,
+    Expression<String>? mimeType,
+    Expression<DateTime>? addedAt,
+    Expression<String>? renamedTitle,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (title != null) 'title': title,
+      if (artist != null) 'artist': artist,
+      if (album != null) 'album': album,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (fileName != null) 'file_name': fileName,
+      if (coverFileName != null) 'cover_file_name': coverFileName,
+      if (originalName != null) 'original_name': originalName,
+      if (sizeBytes != null) 'size_bytes': sizeBytes,
+      if (mimeType != null) 'mime_type': mimeType,
+      if (addedAt != null) 'added_at': addedAt,
+      if (renamedTitle != null) 'renamed_title': renamedTitle,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalFilesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? title,
+    Value<String?>? artist,
+    Value<String?>? album,
+    Value<int?>? durationMs,
+    Value<String>? fileName,
+    Value<String?>? coverFileName,
+    Value<String>? originalName,
+    Value<int>? sizeBytes,
+    Value<String>? mimeType,
+    Value<DateTime>? addedAt,
+    Value<String?>? renamedTitle,
+    Value<int>? rowid,
+  }) {
+    return LocalFilesCompanion(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      artist: artist ?? this.artist,
+      album: album ?? this.album,
+      durationMs: durationMs ?? this.durationMs,
+      fileName: fileName ?? this.fileName,
+      coverFileName: coverFileName ?? this.coverFileName,
+      originalName: originalName ?? this.originalName,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      mimeType: mimeType ?? this.mimeType,
+      addedAt: addedAt ?? this.addedAt,
+      renamedTitle: renamedTitle ?? this.renamedTitle,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (artist.present) {
+      map['artist'] = Variable<String>(artist.value);
+    }
+    if (album.present) {
+      map['album'] = Variable<String>(album.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (fileName.present) {
+      map['file_name'] = Variable<String>(fileName.value);
+    }
+    if (coverFileName.present) {
+      map['cover_file_name'] = Variable<String>(coverFileName.value);
+    }
+    if (originalName.present) {
+      map['original_name'] = Variable<String>(originalName.value);
+    }
+    if (sizeBytes.present) {
+      map['size_bytes'] = Variable<int>(sizeBytes.value);
+    }
+    if (mimeType.present) {
+      map['mime_type'] = Variable<String>(mimeType.value);
+    }
+    if (addedAt.present) {
+      map['added_at'] = Variable<DateTime>(addedAt.value);
+    }
+    if (renamedTitle.present) {
+      map['renamed_title'] = Variable<String>(renamedTitle.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalFilesCompanion(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('artist: $artist, ')
+          ..write('album: $album, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('fileName: $fileName, ')
+          ..write('coverFileName: $coverFileName, ')
+          ..write('originalName: $originalName, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('addedAt: $addedAt, ')
+          ..write('renamedTitle: $renamedTitle, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $GeneratedTranscriptsTable extends GeneratedTranscripts
     with TableInfo<$GeneratedTranscriptsTable, GeneratedTranscriptRow> {
   @override
@@ -14680,6 +15402,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $RadioFavouritesTable radioFavourites = $RadioFavouritesTable(
     this,
   );
+  late final $LocalFilesTable localFiles = $LocalFilesTable(this);
   late final $GeneratedTranscriptsTable generatedTranscripts =
       $GeneratedTranscriptsTable(this);
   late final $PodcastPodrollTable podcastPodroll = $PodcastPodrollTable(this);
@@ -14730,6 +15453,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     podcastFolders,
     podcastEpisodeSorts,
     radioFavourites,
+    localFiles,
     generatedTranscripts,
     podcastPodroll,
     podcastPeople,
@@ -21299,6 +22023,354 @@ typedef $$RadioFavouritesTableProcessedTableManager =
       RadioFavouriteRow,
       PrefetchHooks Function()
     >;
+typedef $$LocalFilesTableCreateCompanionBuilder = LocalFilesCompanion Function({
+  required String id,
+  required String title,
+  Value<String?> artist,
+  Value<String?> album,
+  Value<int?> durationMs,
+  required String fileName,
+  Value<String?> coverFileName,
+  required String originalName,
+  required int sizeBytes,
+  required String mimeType,
+  required DateTime addedAt,
+  Value<String?> renamedTitle,
+  Value<int> rowid,
+});
+typedef $$LocalFilesTableUpdateCompanionBuilder = LocalFilesCompanion Function({
+  Value<String> id,
+  Value<String> title,
+  Value<String?> artist,
+  Value<String?> album,
+  Value<int?> durationMs,
+  Value<String> fileName,
+  Value<String?> coverFileName,
+  Value<String> originalName,
+  Value<int> sizeBytes,
+  Value<String> mimeType,
+  Value<DateTime> addedAt,
+  Value<String?> renamedTitle,
+  Value<int> rowid,
+});
+
+class $$LocalFilesTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalFilesTable> {
+  $$LocalFilesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get artist => $composableBuilder(
+    column: $table.artist,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get album => $composableBuilder(
+    column: $table.album,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get coverFileName => $composableBuilder(
+    column: $table.coverFileName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originalName => $composableBuilder(
+    column: $table.originalName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get renamedTitle => $composableBuilder(
+    column: $table.renamedTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalFilesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalFilesTable> {
+  $$LocalFilesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get artist => $composableBuilder(
+    column: $table.artist,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get album => $composableBuilder(
+    column: $table.album,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get coverFileName => $composableBuilder(
+    column: $table.coverFileName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originalName => $composableBuilder(
+    column: $table.originalName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get renamedTitle => $composableBuilder(
+    column: $table.renamedTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalFilesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalFilesTable> {
+  $$LocalFilesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get artist =>
+      $composableBuilder(column: $table.artist, builder: (column) => column);
+
+  GeneratedColumn<String> get album =>
+      $composableBuilder(column: $table.album, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fileName =>
+      $composableBuilder(column: $table.fileName, builder: (column) => column);
+
+  GeneratedColumn<String> get coverFileName => $composableBuilder(
+    column: $table.coverFileName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get originalName => $composableBuilder(
+    column: $table.originalName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sizeBytes =>
+      $composableBuilder(column: $table.sizeBytes, builder: (column) => column);
+
+  GeneratedColumn<String> get mimeType =>
+      $composableBuilder(column: $table.mimeType, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get addedAt =>
+      $composableBuilder(column: $table.addedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get renamedTitle => $composableBuilder(
+    column: $table.renamedTitle,
+    builder: (column) => column,
+  );
+}
+
+class $$LocalFilesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalFilesTable,
+          LocalFileRow,
+          $$LocalFilesTableFilterComposer,
+          $$LocalFilesTableOrderingComposer,
+          $$LocalFilesTableAnnotationComposer,
+          $$LocalFilesTableCreateCompanionBuilder,
+          $$LocalFilesTableUpdateCompanionBuilder,
+          (
+            LocalFileRow,
+            BaseReferences<_$AppDatabase, $LocalFilesTable, LocalFileRow>,
+          ),
+          LocalFileRow,
+          PrefetchHooks Function()
+        > {
+  $$LocalFilesTableTableManager(_$AppDatabase db, $LocalFilesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalFilesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalFilesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalFilesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String?> artist = const Value.absent(),
+                Value<String?> album = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<String> fileName = const Value.absent(),
+                Value<String?> coverFileName = const Value.absent(),
+                Value<String> originalName = const Value.absent(),
+                Value<int> sizeBytes = const Value.absent(),
+                Value<String> mimeType = const Value.absent(),
+                Value<DateTime> addedAt = const Value.absent(),
+                Value<String?> renamedTitle = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalFilesCompanion(
+                id: id,
+                title: title,
+                artist: artist,
+                album: album,
+                durationMs: durationMs,
+                fileName: fileName,
+                coverFileName: coverFileName,
+                originalName: originalName,
+                sizeBytes: sizeBytes,
+                mimeType: mimeType,
+                addedAt: addedAt,
+                renamedTitle: renamedTitle,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String title,
+                Value<String?> artist = const Value.absent(),
+                Value<String?> album = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                required String fileName,
+                Value<String?> coverFileName = const Value.absent(),
+                required String originalName,
+                required int sizeBytes,
+                required String mimeType,
+                required DateTime addedAt,
+                Value<String?> renamedTitle = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalFilesCompanion.insert(
+                id: id,
+                title: title,
+                artist: artist,
+                album: album,
+                durationMs: durationMs,
+                fileName: fileName,
+                coverFileName: coverFileName,
+                originalName: originalName,
+                sizeBytes: sizeBytes,
+                mimeType: mimeType,
+                addedAt: addedAt,
+                renamedTitle: renamedTitle,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocalFilesTable, LocalFileRow>(table),
+                  BaseReferences<_$AppDatabase, $LocalFilesTable, LocalFileRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalFilesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalFilesTable,
+      LocalFileRow,
+      $$LocalFilesTableFilterComposer,
+      $$LocalFilesTableOrderingComposer,
+      $$LocalFilesTableAnnotationComposer,
+      $$LocalFilesTableCreateCompanionBuilder,
+      $$LocalFilesTableUpdateCompanionBuilder,
+      (
+        LocalFileRow,
+        BaseReferences<_$AppDatabase, $LocalFilesTable, LocalFileRow>,
+      ),
+      LocalFileRow,
+      PrefetchHooks Function()
+    >;
 typedef $$GeneratedTranscriptsTableCreateCompanionBuilder =
     GeneratedTranscriptsCompanion Function({
       required String id,
@@ -22704,6 +23776,8 @@ class $AppDatabaseManager {
       $$PodcastEpisodeSortsTableTableManager(_db, _db.podcastEpisodeSorts);
   $$RadioFavouritesTableTableManager get radioFavourites =>
       $$RadioFavouritesTableTableManager(_db, _db.radioFavourites);
+  $$LocalFilesTableTableManager get localFiles =>
+      $$LocalFilesTableTableManager(_db, _db.localFiles);
   $$GeneratedTranscriptsTableTableManager get generatedTranscripts =>
       $$GeneratedTranscriptsTableTableManager(_db, _db.generatedTranscripts);
   $$PodcastPodrollTableTableManager get podcastPodroll =>

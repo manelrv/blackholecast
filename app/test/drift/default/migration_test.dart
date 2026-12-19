@@ -41,10 +41,10 @@ void main() {
     }
   });
 
-  test('a fresh install creates exactly the v23 schema', () async {
+  test('a fresh install creates exactly the v24 schema', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 23);
+    await verifier.migrateAndValidate(db, 24);
   });
 
   test('a fresh install has an empty downloads table', () async {
