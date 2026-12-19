@@ -430,8 +430,22 @@ class _AppShellState extends ConsumerState<AppShell> {
       .read(screenPreferencesRepositoryProvider)
       .setSidebarCollapsed(collapsed);
 
+  /// The destinations' stack, in a semantics node of its own. Without it the
+  /// modal barrier of a route in a destination's Navigator (a BlockSemantics)
+  /// reaches the shell's route node and blocks the semantics of what is painted
+  /// before the stack: the sidebar and the title bar. Their OverlayPortal
+  /// anchors then drop out of the tree while the portal's overlay child
+  /// (traversal child) is still sent, and Flutter 3.50.0's accessibility
+  /// bridge rejects that first update ("0 will not be in the tree and is not
+  /// the new root") and every update after it (flutter/flutter#193588).
+  Widget _content() => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    child: _banneredStack(),
+  );
+
   // The banner of a critical announcement sits above every tab (S3).
-  Widget _content() => AnnouncementBannerFrame(
+  Widget _banneredStack() => AnnouncementBannerFrame(
     child: Stack(
       key: _contentKey,
       fit: StackFit.expand,
