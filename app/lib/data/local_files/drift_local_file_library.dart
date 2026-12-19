@@ -166,9 +166,11 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       }
       // S15: what the tags lack comes from a followed podcast's episode.
       final match = await findIvooxMatch(_db, name);
+      final tagTitle = _clean(tags.title);
       final row = LocalFilesCompanion.insert(
         id: id,
-        title: _clean(tags.title) ?? match?.title ?? _stem(name),
+        title: tagTitle ?? match?.title ?? localFileStem(name),
+        titleFromTags: Value(tagTitle != null),
         artist: Value(_clean(tags.artist) ?? match?.podcast),
         album: Value(_clean(tags.album) ?? match?.podcast),
         durationMs: Value(tags.durationMs),
@@ -280,9 +282,10 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     var changed = 0;
     for (final row in await _db.select(_db.localFiles).get()) {
       if (ivooxAudioId(row.originalName) == null) continue;
-      // The title is "missing" when it is the file-name fallback; the user's
-      // own title lives in `renamed_title` and is never touched.
-      final untitled = row.title == _stem(row.originalName);
+      // The title is "missing" when no tag gave it (the file-name fallback or
+      // an earlier completion); the user's own title lives in `renamed_title`
+      // and is never touched.
+      final untitled = !row.titleFromTags;
       if (!untitled &&
           row.artist != null &&
           row.album != null &&
@@ -348,13 +351,6 @@ String? _extensionOf(String name) {
   final dot = name.lastIndexOf('.');
   if (dot <= 0 || dot == name.length - 1) return null;
   return name.substring(dot + 1).toLowerCase();
-}
-
-/// The name without its extension (the whole name when it has none).
-String _stem(String name) {
-  final dot = name.lastIndexOf('.');
-  final stem = dot > 0 ? name.substring(0, dot) : name;
-  return stem.trim().isEmpty ? name : stem.trim();
 }
 
 String? _clean(String? text) {
