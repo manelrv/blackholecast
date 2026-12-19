@@ -285,15 +285,34 @@ final class OpmlOpenBridge {
     return dir
   }
 
+  /// The most one incoming file may weigh, and the most the scratch folder may
+  /// hold at once (what waits for Dart to import it plus this file). Over
+  /// either the file is refused as `tooLarge` and nothing is copied. Variables
+  /// so a build can lower them.
+  static var maxFileBytes: Int64 = 2 * 1024 * 1024 * 1024
+  static var maxStagedBytes: Int64 = 4 * 1024 * 1024 * 1024
+
+  /// Bytes of the scratch files that are still there.
+  private static func stagedBytes() -> Int64 {
+    let files = (try? FileManager.default.contentsOfDirectory(
+      at: audioDir(), includingPropertiesForKeys: [.fileSizeKey])) ?? []
+    return files.reduce(0) { total, file in
+      total + Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+  }
+
   /// Copies [url] (security-scoped while it is read) to a new scratch file
   /// with a random name; the incoming name is only reported, never used in a
-  /// path. A URL inside the app's own container is refused, except the
-  /// system's Documents/Inbox (where "Copy to" and Mail leave their copies, and
-  /// which is emptied of this file once it is copied): another app could send
-  /// a URL of the app's private files to make the app read them.
+  /// path. Only a regular file is copied (not a folder, and not a link, which
+  /// could point anywhere the app can read). A URL inside the app's own
+  /// container is refused, except the system's Documents/Inbox (where "Copy
+  /// to" and Mail leave their copies, and which is emptied of this file once
+  /// it is copied): another app could send a URL of the app's private files to
+  /// make the app read them.
   private static func copyAudio(_ url: URL) -> [String: Any] {
     let name = url.lastPathComponent
     let unreadable: [String: Any] = ["name": name, "audio": true, "error": "unreadable"]
+    let tooLarge: [String: Any] = ["name": name, "audio": true, "error": "tooLarge"]
     let source = url.resolvingSymlinksInPath().standardizedFileURL
     let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path
     let inbox = home + "/Documents/Inbox/"
@@ -301,9 +320,23 @@ final class OpmlOpenBridge {
     if source.path.hasPrefix(home + "/") && !inInbox { return unreadable }
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    // The URL itself, not what it resolves to: a link is not a regular file.
+    guard let values = try? url.resourceValues(forKeys: [
+      .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+    ]), values.isRegularFile == true, values.isSymbolicLink != true else {
+      return unreadable
+    }
+    let size = Int64(values.fileSize ?? 0)
+    if size > maxFileBytes || stagedBytes() + size > maxStagedBytes { return tooLarge }
     let target = audioDir().appendingPathComponent(UUID().uuidString)
     do {
       try FileManager.default.copyItem(at: url, to: target)
+      // The size the provider declared may be stale: check what was written.
+      let written = Int64((try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+      if written > maxFileBytes || stagedBytes() > maxStagedBytes {
+        try? FileManager.default.removeItem(at: target)
+        return tooLarge
+      }
       if inInbox { try? FileManager.default.removeItem(at: url) }
       return ["name": name, "audio": true, "path": target.path]
     } catch {

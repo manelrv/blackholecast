@@ -39,12 +39,20 @@ class MainActivity : AudioServiceActivity() {
     private fun handleOpenedFile(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val uris: List<Uri> = when (intent.action) {
-            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
-            Intent.ACTION_SEND -> listOfNotNull(streamExtra(intent))
-            Intent.ACTION_SEND_MULTIPLE -> streamExtras(intent)
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data) + clipUris(intent)
+            Intent.ACTION_SEND -> listOfNotNull(streamExtra(intent)) + clipUris(intent)
+            Intent.ACTION_SEND_MULTIPLE -> streamExtras(intent) + clipUris(intent)
             else -> emptyList()
         }
-        for (uri in uris) OpmlOpenBridge.open(this, uri)
+        // Senders may put the files in the EXTRA_STREAM, in the ClipData or in
+        // both (some only in the ClipData): each file once.
+        for (uri in uris.distinct()) OpmlOpenBridge.open(this, uri, intent.type)
+    }
+
+    /** The URIs in the intent's ClipData (the grant of a share rides on it). */
+    private fun clipUris(intent: Intent): List<Uri> {
+        val clip = intent.clipData ?: return emptyList()
+        return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
     }
 
     private fun streamExtra(intent: Intent): Uri? =

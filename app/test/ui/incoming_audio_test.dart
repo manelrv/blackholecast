@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:blackholecast/domain/opml_files.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/state/my_files.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/my_files/my_files_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,17 +13,17 @@ import '../support/fake_local_files.dart';
 import '../support/fake_opml_files.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
+import '../support/staging_area.dart';
 
 final l10n = lookupAppLocalizations(const Locale('en'));
 
 void main() {
-  late Directory scratch;
+  late StagingArea area;
   late FakeIncomingOpmlSource source;
   late FakeLocalFileLibrary library;
 
   setUp(() {
-    scratch = Directory.systemTemp.createTempSync('bhc_incoming_audio');
-    addTearDown(() => scratch.deleteSync(recursive: true));
+    area = StagingArea.create();
     source = FakeIncomingOpmlSource();
     library = FakeLocalFileLibrary();
   });
@@ -34,13 +34,13 @@ void main() {
     localFiles: library,
     overrides: [
       incomingOpmlSourceProvider.overrideWithValue(source),
+      incomingAudioGuardProvider.overrideWithValue(area.guard),
       opmlFilePickerProvider.overrideWithValue(FakeOpmlFilePicker()),
     ],
   );
 
   OpenedOpmlFile audio(String name) {
-    final file = File('${scratch.path}/${name.hashCode}.tmp')
-      ..writeAsBytesSync([1]);
+    final file = area.file('${name.hashCode}.tmp');
     return OpenedOpmlFile(fileName: name, audio: true, path: file.path);
   }
 
@@ -58,7 +58,7 @@ void main() {
     expect(library.imported, ['Episode 1.mp3']);
     expect(find.byType(MyFilesScreen), findsOneWidget);
     expect(find.text(l10n.myFilesImportDone(1)), findsOneWidget);
-    expect(scratch.listSync(), isEmpty);
+    expect(area.dir.listSync(), isEmpty);
     // The notice goes away by itself, like after Add audio.
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
@@ -88,7 +88,7 @@ void main() {
     expect(find.textContaining('photo.jpg'), findsOneWidget);
     expect(find.byKey(const ValueKey('my-files-import-dismiss')), findsOne);
     expect(find.text(l10n.myFilesImportDone(1)), findsNothing);
-    expect(scratch.listSync(), isEmpty);
+    expect(area.dir.listSync(), isEmpty);
   });
 
   testWidgets('an audio file native could not copy is shown as not read', (
@@ -124,6 +124,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(l10n.opmlImportTitle), findsOneWidget);
     expect(find.byType(MyFilesScreen), findsNothing);
+    expect(library.imported, isEmpty);
+  });
+
+  testWidgets('later shared audio does not dismiss a refusal', (tester) async {
+    await pump(tester);
+    source.open(audio('photo.jpg'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('photo.jpg'), findsOneWidget);
+
+    source.open(audio('episode.mp3'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    expect(library.imported, contains('episode.mp3'));
+    expect(find.textContaining('photo.jpg'), findsOneWidget);
+    expect(area.dir.listSync(), isEmpty);
+  });
+
+  testWidgets('a file native refused as too large says so, with its name', (
+    tester,
+  ) async {
+    await pump(tester);
+    source.open(
+      const OpenedOpmlFile(
+        fileName: 'huge.wav',
+        audio: true,
+        failure: OpenedOpmlFailure.tooLarge,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.myFilesTooLarge('huge.wav')), findsOneWidget);
     expect(library.imported, isEmpty);
   });
 }

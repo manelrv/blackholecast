@@ -40,10 +40,14 @@ object OpmlOpenBridge {
     private var dartReady = false
     private val pending = mutableListOf<Map<String, Any>>()
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    // OPML and audio have their own queue: a slow copy of a large audio file
+    // never delays an OPML open.
+    private val opmlWorker = Executors.newSingleThreadExecutor()
+    private val audioWorker = Executors.newSingleThreadExecutor()
 
-    /** Types and names that are an OPML file; anything else is audio for Dart to accept or refuse. */
+    /** Sender types that are an OPML file; see [read]. */
     private val opmlTypes = setOf("text/x-opml", "text/opml", "application/xml", "text/xml")
+    private val audioContainerTypes = setOf("application/ogg", "application/x-ogg")
 
     /** Called from configureFlutterEngine, on every Activity (re)creation. */
     fun attach(flutterEngine: FlutterEngine) {
@@ -68,16 +72,59 @@ object OpmlOpenBridge {
             }
     }
 
+    private enum class Route { OPML, AUDIO, UNDECIDED }
+
     /**
-     * Reads [uri] off the main thread, one file at a time (a share of several
-     * large files does not copy them all at once), then sends or queues the
-     * result.
+     * What the intent itself says, with no provider call. The sender's MIME
+     * type is what the intent filters matched, so it decides first: an OPML
+     * type is OPML even if the provider reports another type or name, and an
+     * audio type is audio. A generic or missing type is OPML when the URI path
+     * ends in `.opml` (the second OPML filter), else undecided.
      */
-    fun open(context: Context, uri: Uri) {
+    private fun routeBySender(senderType: String?, uri: Uri): Route {
+        val type = senderType?.lowercase()
+        if (type in opmlTypes) return Route.OPML
+        if (type != null && (type.startsWith("audio/") || type in audioContainerTypes)) return Route.AUDIO
+        if (uri.lastPathSegment?.lowercase()?.endsWith(".opml") == true) return Route.OPML
+        return Route.UNDECIDED
+    }
+
+    /**
+     * Reads [uri] off the main thread and sends or queues the result. OPML and
+     * audio have their own queue, so a slow copy of a large audio file never
+     * delays an OPML open; audio is copied one file at a time (a share of
+     * several large files does not copy them all at once). [senderType] is the
+     * MIME type of the intent (see [routeBySender]); only when it does not
+     * decide, the provider's name and type do, and anything that is not OPML is
+     * audio for Dart to accept or refuse.
+     */
+    fun open(context: Context, uri: Uri, senderType: String?) {
         val app = context.applicationContext
-        worker.execute {
-            val file = read(app, uri)
+        val resolver = app.contentResolver
+        fun audio() = audioWorker.execute {
+            val name = AudioIntake.displayName(resolver, uri, "file")
+            val file = copyAudio(app, uri, name)
             main.post { deliver(file) }
+        }
+        fun opml() = opmlWorker.execute {
+            val name = AudioIntake.displayName(resolver, uri, "file")
+            val file = readOpml(resolver, uri, name)
+            main.post { deliver(file) }
+        }
+        when (routeBySender(senderType, uri)) {
+            Route.OPML -> opml()
+            Route.AUDIO -> audio()
+            Route.UNDECIDED -> opmlWorker.execute {
+                // Only a quick provider query here; the copy goes to the audio queue.
+                val name = AudioIntake.displayName(resolver, uri, "file")
+                val providerType = try { resolver.getType(uri)?.lowercase() } catch (e: Exception) { null }
+                if (name.lowercase().endsWith(".opml") || providerType in opmlTypes) {
+                    val file = readOpml(resolver, uri, name)
+                    main.post { deliver(file) }
+                } else {
+                    audio()
+                }
+            }
         }
     }
 
@@ -90,18 +137,6 @@ object OpmlOpenBridge {
         }
     }
 
-    private fun read(context: Context, uri: Uri): Map<String, Any> {
-        val resolver = context.contentResolver
-        val name = AudioIntake.displayName(resolver, uri, "file")
-        val type = try {
-            resolver.getType(uri)?.lowercase()
-        } catch (e: Exception) {
-            null
-        }
-        val opml = type in opmlTypes || name.lowercase().endsWith(".opml")
-        return if (opml) readOpml(resolver, uri, name) else copyAudio(context, uri, name)
-    }
-
     /**
      * Audio comes from other apps, so the URI is checked: only content://
      * (a file:// URI could name the app's own private files). Whether it is
@@ -112,6 +147,8 @@ object OpmlOpenBridge {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return unreadable
         return try {
             mapOf("name" to name, "audio" to true, "path" to AudioIntake.copy(context, uri).path)
+        } catch (e: AudioIntake.TooLargeException) {
+            mapOf("name" to name, "audio" to true, "error" to "tooLarge")
         } catch (e: Exception) {
             unreadable
         }

@@ -187,6 +187,9 @@ enum LocalFileImportFailure {
   /// The source cannot be read (missing, no permission) or the copy could not
   /// be written (full disk).
   unreadable,
+
+  /// Bigger than the app copies (the limits of the incoming copy).
+  tooLarge,
 }
 
 /// An import that was refused; nothing was copied or stored.

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/local_file_picker.dart';
+import '../../domain/local_files.dart' show LocalFileImportFailure;
 import '../../domain/opml_files.dart';
 import '../../state/my_files.dart';
 import 'my_files_screen.dart';
@@ -31,6 +32,14 @@ Future<void> openIncomingAudio(
     );
   }
   return ref.read(myFilesImportProvider.notifier).importFiles([
-    PickedAudio(path: file.path, name: file.fileName),
+    PickedAudio(
+      path: file.path,
+      name: file.fileName,
+      refusal: switch (file.failure) {
+        OpenedOpmlFailure.tooLarge => LocalFileImportFailure.tooLarge,
+        OpenedOpmlFailure.unreadable => LocalFileImportFailure.unreadable,
+        null => null,
+      },
+    ),
   ], temporary: true);
 }

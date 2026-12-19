@@ -9,16 +9,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_local_files.dart';
+import '../support/staging_area.dart';
 
 void main() {
   late FakeLocalFileLibrary library;
   late MemoryImportFolderStore store;
-  late Directory scratch;
+  late StagingArea area;
 
-  setUp(() {
-    scratch = Directory.systemTemp.createTempSync('bhc_incoming_test');
-    addTearDown(() => scratch.deleteSync(recursive: true));
-  });
+  setUp(() => area = StagingArea.create());
 
   ProviderContainer build() {
     library = FakeLocalFileLibrary();
@@ -27,6 +25,7 @@ void main() {
       overrides: [
         localFileLibraryProvider.overrideWithValue(library),
         importFolderStoreProvider.overrideWithValue(store),
+        incomingAudioGuardProvider.overrideWithValue(area.guard),
       ],
     );
     addTearDown(c.dispose);
@@ -34,7 +33,7 @@ void main() {
   }
 
   File scratchFile(String name) =>
-      File('${scratch.path}/$name')..writeAsBytesSync([1]);
+      File('${area.dir.path}/$name')..writeAsBytesSync([1]);
 
   test('a temporary file is deleted after it was imported, and its folder is '
       'not remembered', () async {
@@ -82,7 +81,7 @@ void main() {
       PickedAudio(path: file.path, name: 'c.mp3'),
     ]);
     expect(file.existsSync(), isTrue);
-    expect(store.folder, scratch.path);
+    expect(store.folder, area.dir.path);
   });
 
   test('files that arrive while a batch runs join it, in order', () async {
@@ -105,7 +104,7 @@ void main() {
     expect(state.added, 2);
     expect(state.total, 2);
     expect(state.running, isFalse);
-    expect(scratch.listSync(), isEmpty);
+    expect(area.dir.listSync(), isEmpty);
   });
 
   test('stage copies one file at a time, when its turn comes', () async {
@@ -121,14 +120,14 @@ void main() {
           stage: (i) async {
             calls.add(i);
             // The previous scratch copy is gone before the next is made.
-            expect(scratch.listSync(), isEmpty);
+            expect(area.dir.listSync(), isEmpty);
             return scratchFile('s$i.tmp').path;
           },
         );
     expect(out, [null, null]);
     expect(calls, [0, 1]);
     expect(library.imported, ['one.mp3', 'two.mp3']);
-    expect(scratch.listSync(), isEmpty);
+    expect(area.dir.listSync(), isEmpty);
     expect(store.folder, '/old');
   });
 
@@ -160,11 +159,111 @@ void main() {
     var staged = 0;
     final out = await notifier.importFiles(const [
       PickedAudio(path: null, name: 'two.mp3'),
-    ], stage: (i) async => '${scratch.path}/${++staged}');
+    ], stage: (i) async => '${area.dir.path}/${++staged}');
     expect(out, isEmpty);
     library.hold!.complete();
     await first;
     expect(staged, 0);
     expect(library.imported, ['one.mp3']);
+  });
+
+  test('a path outside the private folder is never read or deleted', () async {
+    final c = build();
+    final outside = File('${area.outside.path}/mine.mp3')
+      ..writeAsBytesSync([1]);
+    final out = await c.read(myFilesImportProvider.notifier).importFiles([
+      PickedAudio(path: outside.path, name: 'mine.mp3'),
+    ], temporary: true);
+    expect(out, [LocalFileImportFailure.unreadable]);
+    expect(library.imported, isEmpty);
+    expect(outside.existsSync(), isTrue);
+  });
+
+  test(
+    'a link out of the private folder is never followed or deleted',
+    () async {
+      final c = build();
+      final target = File('${area.outside.path}/secret.mp3')
+        ..writeAsBytesSync([1]);
+      final link = Link('${area.dir.path}/l')..createSync(target.path);
+      final out = await c.read(myFilesImportProvider.notifier).importFiles([
+        PickedAudio(path: link.path, name: 'secret.mp3'),
+      ], temporary: true);
+      expect(out, [LocalFileImportFailure.unreadable]);
+      expect(library.imported, isEmpty);
+      expect(target.existsSync(), isTrue);
+    },
+  );
+
+  test('a file native refused as too large is shown as such', () async {
+    final c = build();
+    final out = await c.read(myFilesImportProvider.notifier).importFiles(const [
+      PickedAudio(
+        path: null,
+        name: 'huge.wav',
+        refusal: LocalFileImportFailure.tooLarge,
+      ),
+    ], temporary: true);
+    expect(out, [LocalFileImportFailure.tooLarge]);
+    expect(library.imported, isEmpty);
+    expect(
+      c.read(myFilesImportProvider).errors.single.failure,
+      LocalFileImportFailure.tooLarge,
+    );
+  });
+
+  test(
+    'a refusal stays when a later batch is imported, until dismissed',
+    () async {
+      final c = build();
+      final notifier = c.read(myFilesImportProvider.notifier);
+      await notifier.importFiles([
+        PickedAudio(path: scratchFile('1').path, name: 'photo.jpg'),
+      ], temporary: true);
+      await notifier.importFiles([
+        PickedAudio(path: scratchFile('2').path, name: 'song.mp3'),
+      ], temporary: true);
+      final state = c.read(myFilesImportProvider);
+      expect(state.added, 1);
+      expect(state.errors.map((e) => e.name), ['photo.jpg']);
+      notifier.dismiss();
+      expect(c.read(myFilesImportProvider).errors, isEmpty);
+    },
+  );
+
+  test('onFileDone runs after each file, before the next one starts', () async {
+    final c = build();
+    final seen = <String>[];
+    await c
+        .read(myFilesImportProvider.notifier)
+        .importFiles(
+          const [
+            PickedAudio(path: null, name: 'one.mp3'),
+            PickedAudio(path: null, name: 'bad.jpg'),
+            PickedAudio(path: null, name: 'two.mp3'),
+          ],
+          stage: (i) async {
+            seen.add('stage$i');
+            return scratchFile('s$i').path;
+          },
+          onFileDone: (i, outcome) async => seen.add('done$i:${outcome?.name}'),
+        );
+    expect(seen, [
+      'stage0',
+      'done0:null',
+      'stage1',
+      'done1:unsupported',
+      'stage2',
+      'done2:null',
+    ]);
+  });
+
+  test('a stage that skips leaves no refusal behind', () async {
+    final c = build();
+    final out = await c.read(myFilesImportProvider.notifier).importFiles(const [
+      PickedAudio(path: null, name: 'one.mp3'),
+    ], stage: (i) async => throw const ImportSkipped());
+    expect(out, [LocalFileImportFailure.unreadable]);
+    expect(c.read(myFilesImportProvider).errors, isEmpty);
   });
 }

@@ -58,7 +58,9 @@ class MethodChannelIncomingOpmlSource implements IncomingOpmlSource {
         return OpenedOpmlFile(
           fileName: name,
           audio: true,
-          failure: OpenedOpmlFailure.unreadable,
+          failure: error == 'tooLarge'
+              ? OpenedOpmlFailure.tooLarge
+              : OpenedOpmlFailure.unreadable,
         );
       }
       if (path is! String) return null;

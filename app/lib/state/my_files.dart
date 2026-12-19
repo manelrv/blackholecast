@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local_files/import_folder_store.dart';
+import '../data/local_files/incoming_audio_guard.dart';
 import '../data/local_files/my_files_view_store.dart';
 import '../data/local_files/system_local_file_picker.dart';
 import '../domain/episode_player.dart' show EpisodePlayer;
@@ -72,6 +73,11 @@ class MyFilesViewNotifier extends AsyncNotifier<MyFilesView> {
     return same ? Future.value() : _set(_current.copyWith(expanded: expanded));
   }
 }
+
+/// The rule for trusting the scratch paths native sends.
+final incomingAudioGuardProvider = Provider<IncomingAudioGuard>(
+  (ref) => IncomingAudioGuard.system(),
+);
 
 /// The system picker for audio files.
 final localFilePickerProvider = Provider<LocalFilePicker>(
@@ -162,12 +168,21 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
   List<_ImportItem>? _batch;
 
   /// Copies [files], one after the other, with progress and refusals in the
-  /// state. With [temporary] the paths are scratch copies the caller made (an
-  /// incoming file, see `blackholecast/opml_open`): each one is deleted once
-  /// it has been imported or refused, and its folder is not remembered. With
-  /// [stage] a file is made available only when its turn comes (the watched
-  /// folder copies one document at a time): it gives the path of the scratch
-  /// copy of `files[index]`, which is then handled as [temporary].
+  /// state. With [temporary] the paths are scratch copies native made (an
+  /// incoming file, see `blackholecast/opml_open`): each one is checked
+  /// against the private cache folder ([IncomingAudioGuard]: a regular file
+  /// inside it, links resolved) before it is read, and deleted once imported
+  /// or refused; its folder is not remembered. A path that fails the check is
+  /// refused as unreadable and neither read nor deleted. With [stage] a file is
+  /// made available only when its turn comes (the watched folder copies one
+  /// document at a time): it gives the path of the scratch copy of
+  /// `files[index]`, handled as [temporary]; it may throw [ImportSkipped] to
+  /// drop the file without a refusal, or a [LocalFileImportException] for the
+  /// refusal to show. [onFileDone] runs after each file, once its row is
+  /// stored (or it was refused), before the next one starts.
+  ///
+  /// The refusals of earlier batches stay in the state until dismissed: a later
+  /// batch adds to them.
   ///
   /// Returns what happened to each of [files], in order: null when it was
   /// added, otherwise why it was not. Returns an empty list when [files] is
@@ -177,6 +192,8 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     List<PickedAudio> files, {
     bool temporary = false,
     Future<String> Function(int index)? stage,
+    Future<void> Function(int index, LocalFileImportFailure? outcome)?
+    onFileDone,
   }) async {
     if (files.isEmpty) return const [];
     final items = [
@@ -185,6 +202,9 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
           file,
           temporary: temporary || stage != null,
           stage: stage == null ? null : () => stage(i),
+          onDone: onFileDone == null
+              ? null
+              : (outcome) => onFileDone(i, outcome),
         ),
     ];
     final running = _batch;
@@ -197,7 +217,8 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     _hideDone?.cancel();
     final batch = _batch = [...items];
     final library = ref.read(localFileLibraryProvider);
-    final errors = <MyFilesImportError>[];
+    final guard = ref.read(incomingAudioGuardProvider);
+    final errors = <MyFilesImportError>[...state.errors];
     final outcomes = <LocalFileImportFailure?>[];
     var added = 0;
     String? lastFolder;
@@ -213,7 +234,11 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
       );
       String? path = file.path;
       LocalFileImportFailure? outcome;
+      var shown = true;
       try {
+        if (file.refusal != null) {
+          throw LocalFileImportException(file.refusal!);
+        }
         if (item.stage != null) path = await item.stage!();
         if (path == null) {
           throw const LocalFileImportException(
@@ -221,20 +246,37 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
             'no path',
           );
         }
+        if (item.temporary) {
+          path = await guard.verify(path);
+          if (path == null) {
+            throw const LocalFileImportException(
+              LocalFileImportFailure.unreadable,
+              'not a private scratch file',
+            );
+          }
+        }
         await library.import(path, originalName: file.name);
         added++;
         if (!item.temporary) lastFolder = File(path).parent.path;
+      } on ImportSkipped {
+        outcome = LocalFileImportFailure.unreadable;
+        shown = false;
       } on LocalFileImportException catch (e) {
         outcome = e.failure;
       } on Object {
         outcome = LocalFileImportFailure.unreadable;
       } finally {
-        if (item.temporary && path != null) _deleteQuietly(path);
+        if (item.temporary && path != null) await guard.delete(path);
       }
-      if (outcome != null) {
+      if (outcome != null && shown) {
         errors.add(MyFilesImportError(name: file.name, failure: outcome));
       }
       if (i < files.length) outcomes.add(outcome);
+      try {
+        await item.onDone?.call(outcome);
+      } on Object {
+        // Bookkeeping of the caller must not stop the batch.
+      }
     }
     _batch = null;
     state = MyFilesImportState(
@@ -248,14 +290,6 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     }
     if (errors.isEmpty) _hideDone = Timer(doneVisible, dismiss);
     return outcomes;
-  }
-
-  void _deleteQuietly(String path) {
-    try {
-      File(path).deleteSync();
-    } on Object {
-      // Already gone, or the system clears the cache itself.
-    }
   }
 
   /// Clears the result of the last batch.
@@ -283,9 +317,16 @@ Future<void> deleteLocalFile({
 }
 
 class _ImportItem {
-  _ImportItem(this.file, {required this.temporary, this.stage});
+  _ImportItem(this.file, {required this.temporary, this.stage, this.onDone});
 
   final PickedAudio file;
   final bool temporary;
   final Future<String> Function()? stage;
+  final Future<void> Function(LocalFileImportFailure? outcome)? onDone;
+}
+
+/// Thrown by a `stage` function to drop a file without showing a refusal (the
+/// caller gave up on it: its watch was stopped or replaced).
+class ImportSkipped implements Exception {
+  const ImportSkipped();
 }

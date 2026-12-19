@@ -4511,6 +4511,50 @@
   "@watchedFolderPickFailed": {
     "description": "Shown when the chosen folder cannot be watched."
   },
+  "myFilesTooLarge": "Not added «{name}»: the file is too large for the app to copy.",
+  "@myFilesTooLarge": {
+    "description": "Shown when a file was not added because it is bigger than the app copies.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "watchedFolderExistingTitle": "Add the audio already in this folder?",
+  "@watchedFolderExistingTitle": {
+    "description": "Title of the question after choosing a watched folder that already holds audio."
+  },
+  "watchedFolderExistingBody": "{count, plural, =1{1 audio file is already in «{name}».} other{{count} audio files are already in «{name}».}} Add them to My files (they are copied, so they take space twice), or only watch for new ones from now on?",
+  "@watchedFolderExistingBody": {
+    "description": "Asks whether to copy the audio already in the chosen watched folder.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "watchedFolderAddAll": "Add all",
+  "@watchedFolderAddAll": {
+    "description": "Button: copy the audio already in the folder."
+  },
+  "watchedFolderOnlyNew": "Only new from now on",
+  "@watchedFolderOnlyNew": {
+    "description": "Button: watch only for audio that appears from now on."
+  },
+  "watchedFolderRefused": "{count, plural, =1{1 file from the watched folder was not added} other{{count} files from the watched folder were not added}}. See My files for the reason.",
+  "@watchedFolderRefused": {
+    "description": "Notice: files of the watched folder that were not added (not audio, too large).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "myFilesImportProgress": "Copying {position} of {total}: {name}",
   "@myFilesImportProgress": {
     "description": "Shown while files are added to My files: which one is being copied.",
