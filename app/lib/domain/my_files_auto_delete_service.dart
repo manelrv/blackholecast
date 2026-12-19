@@ -38,23 +38,18 @@ abstract interface class AutoDeleteStore {
 /// unplayed, loaded, kept, setting changed) wins.
 class MyFilesAutoDelete {
   MyFilesAutoDelete({
-    required LocalFileLibrary library,
-    required EpisodeStateRepository states,
-    required AutoDeleteStore store,
-    required EpisodePlayer player,
-    required Future<void> Function(String id) delete,
+    required this._library,
+    required this._states,
+    required this._store,
+    required this._player,
+    required this._delete,
     DateTime Function()? clock,
-  }) : _library = library,
-       _states = states,
-       _store = store,
-       _player = player,
-       _delete = delete,
-       _clock = clock ?? DateTime.now {
+  }) : _clock = clock ?? DateTime.now {
     _loaded = _loadedId();
-    _playedSub = states.playedEvents.listen((event) {
+    _playedSub = _states.playedEvents.listen((event) {
       if (isLocalFeedUrl(event.feedUrl)) unawaited(run());
     });
-    _playerSub = player.states.listen((_) {
+    _playerSub = _player.states.listen((_) {
       final loaded = _loadedId();
       final released = _loaded;
       _loaded = loaded;

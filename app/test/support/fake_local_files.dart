@@ -185,10 +185,9 @@ class MemoryImportFolderStore implements ImportFolderStore {
 /// In-memory [AutoDeleteStore].
 class MemoryAutoDeleteStore implements AutoDeleteStore {
   MemoryAutoDeleteStore({
-    AutoDeleteSettings settings = const AutoDeleteSettings(),
-    AutoDeleteMarks marks = const AutoDeleteMarks(),
-  }) : _settings = settings,
-       _marks = marks;
+    this._settings = const AutoDeleteSettings(),
+    this._marks = const AutoDeleteMarks(),
+  });
 
   AutoDeleteSettings _settings;
   AutoDeleteMarks _marks;
