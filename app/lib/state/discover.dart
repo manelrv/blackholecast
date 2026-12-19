@@ -328,7 +328,11 @@ class DiscoverController extends Notifier<DiscoverState> {
     } on SearchException catch (e) {
       if (selection != _selection) return;
       final notConfigured = e.kind == SearchErrorKind.notConfigured;
+      // Carried rows belong to the previous selection: a failure drops them
+      // (only the error and Retry remain); a selection's own copy stays.
+      final dropCarried = state.trendingCarried;
       state = state.copyWith(
+        trending: dropCarried ? () => null : null,
         refreshing: false,
         inline: false,
         trendingCarried: false,

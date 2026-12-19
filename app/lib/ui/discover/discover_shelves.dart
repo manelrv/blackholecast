@@ -323,7 +323,8 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     // ask), so the chips can bring the user back.
     final loading = state.refreshing && state.inline;
     if (trending == null &&
-        (chips == null || (state.category == null && !loading))) {
+        (chips == null ||
+            (state.category == null && !loading && state.error == null))) {
       return const SizedBox.shrink();
     }
     final selected = state.categories

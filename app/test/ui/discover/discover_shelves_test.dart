@@ -770,8 +770,8 @@ void main() {
         );
       });
 
-      testWidgets('a failure restores the previous rows and shows the error '
-          'affordance', (tester) async {
+      testWidgets('a failure removes the previous selection\'s rows: only '
+          'the error, Retry and the chips remain', (tester) async {
         await open(tester, subscriptions: [followed('Café')]);
         final gate = Completer<void>();
         api.trendingGate = gate.future;
@@ -782,18 +782,40 @@ void main() {
         gate.complete();
         await tester.pumpAndSettle();
 
-        expect(find.text('Hoy'), findsOneWidget);
-        expect(
-          tester
-              .widget<Opacity>(
-                find
-                    .ancestor(of: rowOf('Hoy'), matching: find.byType(Opacity))
-                    .first,
-              )
-              .opacity,
-          1,
-        );
+        expect(find.text('Hoy'), findsNothing);
         expect(key('discover-trending-loading'), findsNothing);
+        expect(key('discover-retry'), findsOneWidget);
+        expect(key('discover-category-all'), findsOneWidget);
+        expect(
+          find.textContaining('${l10n.discoverTrending} · '),
+          findsOneWidget,
+        );
+
+        api.failure = null;
+        await tester.ensureVisible(key('discover-retry'));
+        await tester.tap(key('discover-retry'));
+        await tester.pumpAndSettle();
+        expect(find.text('Antiguo'), findsOneWidget);
+      });
+
+      testWidgets('a failure keeps the selection\'s own cached copy', (
+        tester,
+      ) async {
+        api.trendingBy['es|62'] = [
+          discoverPodcastOf('Antiguo', categories: [history]),
+        ];
+        now = now.subtract(const Duration(hours: 3));
+        await repo().fetchTrending(languages: ['es'], category: 62);
+        now = now.add(const Duration(hours: 3));
+        await open(tester, subscriptions: [followed('Café')]);
+
+        api.failure = const SearchException(SearchErrorKind.unavailable, 'x');
+        await tester.ensureVisible(key('discover-category-62'));
+        await tester.tap(key('discover-category-62'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Antiguo'), findsOneWidget);
+        expect(find.text('Hoy'), findsNothing);
         expect(key('discover-retry'), findsOneWidget);
       });
     });
