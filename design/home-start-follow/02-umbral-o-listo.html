@@ -1,0 +1,222 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=1720"><title>BlackholeCast — Seguir desde Inicio: 02 · B: umbral de 3 o «Listo»</title><style>
+:root{--void:#05060a;--surface:#0c0e15;--raised:#131724;--hair:#2a3043;--text:#eef0f6;--muted:#a3abc0;--corona:#ffb454;--on-corona:#1a1004;--glow:255,150,60;
+--track:color-mix(in srgb,var(--muted) 40%,transparent);
+--enter:280ms cubic-bezier(.2,.8,.2,1);
+--display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--void);color:var(--text);font-family:var(--sans)}
+body{width:1720px;height:1130px;overflow:hidden;position:relative}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+h1,h2,h3,h4,h5,p,figure,ul,ol{margin:0;padding:0}
+ul,ol{list-style:none}
+[hidden]{display:none!important}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.s{width:18px;height:18px}
+.kick{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.vh{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.board-h{padding:22px 40px 0;height:108px}
+.board-h h1{font:700 30px/1.1 var(--display);letter-spacing:-.01em;margin-top:4px}
+.board-h p{font-size:14px;line-height:20px;color:var(--muted);margin-top:6px;max-width:1240px}
+.board-h p b{color:var(--text);font-weight:600}
+.layout{position:absolute;left:40px;top:122px;width:1640px;display:flex;gap:40px;align-items:flex-start}
+.story{width:1204px;flex:none}
+.live{width:390px;flex:none}
+h2.lab{font:500 17px/21px var(--display);margin:0 0 10px;display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.frames{display:flex;gap:16px;align-items:flex-start}
+figure{width:289px;flex:none}
+figcaption{margin:8px 2px 0;font-size:12px;line-height:17px;color:var(--muted)}
+figcaption b{color:var(--text);font-weight:600}
+.sc{width:289px;height:625px}
+.sc .phone{transform:scale(.74);transform-origin:0 0}
+/* phone */
+.phone{width:390px;height:844px;border-radius:46px;border:1px solid var(--hair);background:var(--void);position:relative;overflow:hidden}
+.sb{height:36px;display:flex;justify-content:space-between;align-items:center;padding:4px 28px 0;font-size:14px;font-weight:600}
+.scr{position:absolute;inset:36px 0 0 0;overflow:hidden;background:radial-gradient(80% 26% at 18% 0,rgba(var(--glow),.13),transparent 70%);display:flex;flex-direction:column}
+.body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;position:relative;scrollbar-width:none}
+.body::-webkit-scrollbar{display:none}
+.hi{position:absolute;left:50%;bottom:7px;width:120px;height:4px;margin-left:-60px;border-radius:2px;background:var(--track);z-index:6}
+.tabs{display:flex;border-top:1px solid var(--hair);background:var(--void);padding:6px 4px 22px;flex:none}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:48px;padding:4px 0;font:600 11.5px/14px var(--sans);color:var(--muted);text-decoration:none}
+.tabs a[aria-current]{color:var(--text)}
+.tabs svg{width:24px;height:24px}
+.hdr{display:flex;align-items:baseline;justify-content:space-between;padding:10px 24px 8px}
+.hdr h3{font:500 30px/34px var(--display);letter-spacing:-.01em}
+.hdr span{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.sec{padding:8px 24px 0}
+.sec h4{font:500 19px/23px var(--display);letter-spacing:-.2px}
+.sec .sub{font-size:12.5px;line-height:17px;color:var(--muted);margin-top:2px}
+/* start block */
+.start{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows 320ms cubic-bezier(.2,.8,.2,1),opacity 240ms ease-out}
+.start>.in{overflow:hidden;min-height:0}
+.start.off{display:none}
+.start.gone{grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows 320ms cubic-bezier(.2,.8,.2,1),opacity 200ms ease-out,visibility 0s 320ms}
+.top{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.prog{display:flex;align-items:center;gap:10px;margin-top:10px}
+.pdots{display:flex;gap:6px}
+.pdots li{width:8px;height:8px;border-radius:50%;background:var(--track);transition:background 200ms,width 200ms}
+.pdots li.on{background:var(--text);width:22px;border-radius:4px}
+.pline{font-size:13px;line-height:18px;color:var(--text)}
+.cv{display:flex;align-items:center;justify-content:center;flex:none;font:700 14px/1 var(--display);letter-spacing:.02em;border:1px solid var(--hair);overflow:hidden;color:var(--text);width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,hsl(var(--h) 34% 17%),hsl(var(--h) 26% 9%))}
+.prow,.ep{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hair);min-height:60px}
+.prow .t,.ep .t{flex:1;min-width:0}
+.prow h5,.ep h5{font:500 15px/19px var(--display)}
+.prow p,.ep p{font-size:12.5px;line-height:17px;color:var(--muted);margin-top:1px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border:1.5px solid var(--muted);border-radius:14px;font:600 13px/18px var(--sans);text-align:center;color:var(--text);background:transparent;transition:transform 120ms ease-out,background 200ms,border-color 200ms}
+.btn:active{transform:scale(.96)}
+.btn.fill{background:var(--corona);border-color:var(--corona);color:var(--on-corona);border-radius:26px}
+.btn.txt{border-color:transparent;text-decoration:underline;text-underline-offset:3px;padding:8px 4px}
+.btn.fol{min-width:100px}
+.btn.fol[aria-pressed=true]{background:var(--raised);border-color:var(--text)}
+.btn.fol .on{display:none;align-items:center;gap:6px}
+.btn.fol[aria-pressed=true] .on{display:inline-flex}
+.btn.fol[aria-pressed=true] .off{display:none}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:1px solid var(--hair);border-radius:14px;padding:12px;min-height:84px;font:600 13px/17px var(--sans)}
+.tile svg{width:22px;height:22px;color:var(--muted)}
+.hint{margin-top:16px;padding-top:12px;border-top:1px solid var(--hair);font-size:12.5px;line-height:18px;color:var(--muted)}
+.gap{height:24px}
+.news{padding-top:14px}
+.grp{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);padding:12px 0 2px}
+.ico{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:50%}
+.news h4:focus{outline:none}
+.news h4:focus-visible{outline:2px solid var(--text);outline-offset:4px}
+.enter{animation:enter var(--enter) both}
+@keyframes enter{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.fade{animation:fade var(--enter) both}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.snack{position:absolute;left:16px;right:16px;bottom:92px;z-index:5;display:flex;align-items:center;gap:8px;background:var(--raised);border:1px solid var(--hair);border-radius:14px;padding:4px 4px 4px 16px;font-size:13px;line-height:18px}
+.snack span{flex:1;padding:6px 0}
+.still,.still *{transition:none!important;animation:none!important}
+/* notes */
+.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
+.note{border:1px solid var(--hair);border-radius:14px;padding:14px 16px;font-size:12.5px;line-height:18px;color:var(--muted)}
+.note h3{font:500 15px/19px var(--display);color:var(--text);margin-bottom:6px}
+.note b{color:var(--text);font-weight:600}
+.note ul{list-style:disc;padding-left:16px}
+.note li{margin-top:3px}
+.livecap{margin:10px 2px 0;font-size:12px;line-height:17px;color:var(--muted)}
+.livecap b{color:var(--text);font-weight:600}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="lib" viewBox="0 0 24 24"><path d="M6 4h12M8 8h8M4 12h16v8H4z"/></symbol>
+<symbol id="queue" viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h6M17 13v6M17 19a2 2 0 1 1-2-2h2z"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+<symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+<symbol id="imp" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></symbol>
+</defs></svg>
+<header class="board-h"><div class="kick">Seguir desde Inicio · propuesta B</div><h1>02 · B: umbral de 3 o «Listo»</h1><p>El bloque «Empieza aquí» se queda completo, <b>encima de «Nuevos episodios»</b>, hasta que sigues 3 podcasts o tocas «Listo». Entonces colapsa con animación; ya no hay fila intermedia. <b>Compromiso:</b> nadie pierde la lista por error, pero quien solo quería uno tiene que tocar «Listo» para ver sus episodios sin bajar.</p></header>
+<main class="layout">
+<section class="story" aria-label="Storyboard en cuatro pasos"><h2 class="lab">Storyboard · de Inicio vacío a Inicio con episodios</h2>
+<div class="frames">
+<figure><div class="sc" id="sa"></div><figcaption><b>a · Inicio vacío.</b> Igual que hoy, con tres puntos de progreso. «Listo» aún no aparece: sin nada seguido no hay nada que dar por terminado.</figcaption></figure>
+<figure><div class="sc" id="sb"></div><figcaption><b>b · Tras 1 seguido.</b> La fila queda en «Siguiendo» y entra una 5.ª sugerencia por abajo: siempre hay 4 por elegir. Aparece «Listo». Los episodios nuevos asoman debajo con un fundido; nada sube ni baja encima.</figcaption></figure>
+<figure><div class="sc" id="sc"></div><figcaption><b>c · Tras 2.</b> Entra la 6.ª (tope de la lista). Queda 1 para llegar al umbral. Los episodios de los dos podcasts se ven al bajar.</figcaption></figure>
+<figure><div class="sc" id="sd"></div><figcaption><b>d · 3.º seguido o «Listo».</b> Pasados 0,7 s (para ver «Siguiendo») el bloque colapsa en 320 ms: altura y opacidad. Un aviso con «Deshacer» lo recupera. Inicio sigue con «Nuevos episodios».</figcaption></figure>
+</div>
+<div class="notes">
+<div class="note"><h3>Decisiones</h3><ul><li><b>Umbral:</b> el actual, 3 suscripciones.</li><li><b>«Listo»:</b> sale al seguir el primero; antes, nada que cerrar.</li><li><b>Siguiendo</b> se deshace con otro toque mientras el bloque esté.</li><li>Las sugerencias siguen en <b>Buscar</b>; ya no hay fila «Sigue descubriendo».</li></ul></div>
+<div class="note"><h3>Compromiso</h3><p>Quien solo quería un podcast ve sus episodios debajo del bloque (hay que bajar) hasta tocar «Listo»: un toque más a cambio de no perder la lista sin querer. Con «Deshacer» el cierre es reversible.</p></div>
+<div class="note"><h3>Accesibilidad y movimiento</h3><ul><li>La línea de progreso avisa los cambios (aria-live); al colapsar, el foco pasa a «Nuevos episodios».</li><li>Objetivos de 44 px; el estado no depende solo del color: texto «Siguiendo» y marca ✓.</li><li>Con reducir movimiento el bloque se cierra al instante; el estado final es el mismo.</li></ul></div>
+</div></section>
+<section class="live" aria-label="Prototipo interactivo"><h2 class="lab"><span>Prototipo en vivo</span><button class="btn" type="button" id="reset">Reiniciar</button></h2>
+<div id="live"></div>
+<p class="livecap"><b>Pruébalo:</b> sigue uno, sigue otro y deja de seguirlo; toca «Listo» o llega a 3 para ver el colapso. Con «Reiniciar» vuelves a empezar.</p></section>
+</main>
+<script>
+var POOL=[
+{id:'ns',n:'Nadie sabe nada',m:'Humor',i:'NS',h:270},
+{id:'eb',n:'La Escóbula de la Brújula',m:'Cultura y misterio',i:'EB',h:150},
+{id:'dp',n:'Dentro de la pirámide',m:'Historia',i:'DP',h:38},
+{id:'hz',n:'Horizonte',m:'Actualidad',i:'HZ',h:205},
+{id:'cc',n:'Cuaderno de Campo',m:'Naturaleza',i:'CC',h:95},
+{id:'ac',n:'Átomos y Café',m:'Ciencia',i:'AC',h:320}];
+var EPS=[
+{p:'ns',t:'El invitado que no vino',d:62,g:0},{p:'eb',t:'Los mapas que mienten',d:48,g:0},{p:'hz',t:'Lo que dejó la cumbre',d:27,g:0},{p:'cc',t:'Un día entre las salinas',d:44,g:0},
+{p:'ns',t:'Una hora de preguntas absurdas',d:58,g:1},{p:'dp',t:'Quién construyó Saqqara',d:55,g:1},{p:'eb',t:'El faro que nadie encendió',d:41,g:1},{p:'ac',t:'Café, átomos y mala memoria',d:29,g:1}];
+var INITIAL=4,MAXROWS=6,THRESHOLD=3;
+function byId(id){for(var i=0;i<POOL.length;i++)if(POOL[i].id===id)return POOL[i]}
+function cover(p){return '<span class="cv" aria-hidden="true" style="--h:'+p.h+'">'+p.i+'</span>'}
+function use(id,c){return '<svg class="i '+(c||'')+'" aria-hidden="true" focusable="false"><use href="#'+id+'"/></svg>'}
+function build(root,k){
+ var rows=POOL.map(function(p){return '<li class="prow" data-p="'+p.id+'">'+cover(p)+'<div class="t"><h5>'+p.n+'</h5><p>'+p.m+'</p></div><button class="btn fol" type="button" aria-pressed="false"><span class="off">Seguir</span><span class="on">'+use('check','s')+'Siguiendo</span></button></li>'}).join('');
+ var eps=EPS.map(function(e,ix){var p=byId(e.p);return '<li class="ep" data-e="'+ix+'" data-g="'+e.g+'">'+cover(p)+'<div class="t"><h5>'+e.t+'</h5><p>'+p.n+' · '+e.d+' min</p></div><button class="ico" type="button" aria-label="Añadir «'+e.t+'» al final de Siguiente">'+use('plus')+'</button></li>'}).join('');
+ root.innerHTML='<div class="phone"><div class="sb" aria-hidden="true"><span>9:41</span><span>●●● ▮</span></div><div class="scr"><div class="body">'+
+ '<div class="hdr"><h3>Inicio</h3><span>Sáb, 19 dic</span></div>'+
+ '<div class="start"><div class="in"><section class="sec" aria-labelledby="st'+k+'"><div class="top"><div class="kick">Empieza aquí</div><button class="btn txt listo" type="button" hidden>Listo</button></div>'+
+ '<h4 id="st'+k+'" style="margin-top:2px">Recomendados en español</h4><p class="sub">Una selección para empezar, más lo que está en tendencia en Podcast Index, en el idioma de tu dispositivo.</p>'+
+ '<div class="prog"><ol class="pdots" aria-hidden="true"><li></li><li></li><li></li></ol><p class="pline" aria-live="polite"></p></div>'+
+ '<ul class="plist" style="margin-top:6px">'+rows+'</ul>'+
+ '<div class="tiles" role="group" aria-label="Más formas de empezar"><button class="tile" type="button">'+use('search')+'Buscar</button><button class="tile" type="button">'+use('imp')+'Importar OPML</button><button class="tile" type="button">'+use('person')+'Iniciar sesión</button></div>'+
+ '<p class="hint">Tus listas y tu actividad (historial, descargas, marcadores y estadísticas) aparecerán aquí cuando sigas un podcast.</p><div class="gap"></div></section></div></div>'+
+ '<section class="sec news" aria-labelledby="nw'+k+'" hidden><h4 id="nw'+k+'" tabindex="-1">Nuevos episodios</h4><p class="sub">Últimos 7 días</p>'+
+ '<div class="g0"><div class="grp">Hoy</div><ul class="l0">'+eps+'</ul></div><div class="g1"><div class="grp">Ayer</div><ul class="l1"></ul></div></section><div class="gap"></div></div>'+
+ '<div class="snack" role="status" hidden><span>Sugerencias ocultas. Las encuentras en Buscar.</span><button class="btn txt undo" type="button">Deshacer</button></div>'+
+ '<nav class="tabs" aria-label="Secciones"><a href="#" aria-current="page">'+use('home')+'<span>Inicio</span></a><a href="#">'+use('lib')+'<span>Biblioteca</span></a><a href="#">'+use('queue')+'<span>Siguiente</span></a><a href="#">'+use('search')+'<span>Buscar</span></a><a href="#">'+use('person')+'<span>Tú</span></a></nav></div><div class="hi"></div></div>';
+ var l=[root.querySelector('.l0'),root.querySelector('.l1')];
+ root.querySelectorAll('.ep').forEach(function(li){l[li.dataset.g].appendChild(li)});
+}
+function lineFor(n){
+ if(n===0)return 'Sigue 3 para empezar a ver episodios aquí';
+ var left=THRESHOLD-n;
+ return 'Sigue '+left+' más, o toca «Listo» cuando quieras';
+}
+function apply(root,st,instant){
+ var n=st.f.length;
+ root.classList.toggle('still',!!instant);
+ root.querySelectorAll('.prow').forEach(function(li,ix){
+  var on=st.f.indexOf(li.dataset.p)>-1,b=li.querySelector('.fol'),p=byId(li.dataset.p);
+  var show=ix<st.rev;
+  if(show&&li.hidden&&!instant){li.classList.remove('enter');void li.offsetWidth;li.classList.add('enter')}
+  li.hidden=!show;
+  b.setAttribute('aria-pressed',on?'true':'false');
+  b.setAttribute('aria-label',(on?'Dejar de seguir ':'Seguir ')+p.n);
+ });
+ root.querySelectorAll('.pdots li').forEach(function(d,ix){d.classList.toggle('on',ix<n)});
+ root.querySelector('.pline').textContent=n>=THRESHOLD?'Listo: tu Inicio ya tiene episodios':lineFor(n);
+ root.querySelector('.listo').hidden=n<1;
+ root.querySelector('.hint').hidden=n>=1;
+ var sEl=root.querySelector('.start');clearTimeout(sEl._t);
+ if(st.gone){sEl.classList.add('gone');if(instant)sEl.classList.add('off');else sEl._t=setTimeout(function(){sEl.classList.add('off')},360)}
+ else{sEl.classList.remove('off');void sEl.offsetWidth;sEl.classList.remove('gone');if(!instant)sEl._t=setTimeout(function(){sEl.style.transition='none';void sEl.offsetWidth;sEl.style.transition=''},380)}
+ var news=root.querySelector('.news'),was=news.hidden;
+ news.hidden=n===0;
+ if(was&&n>0&&!instant){news.classList.remove('fade');void news.offsetWidth;news.classList.add('fade')}
+ var cnt=[0,0];
+ root.querySelectorAll('.ep').forEach(function(li){
+  var vis=st.f.indexOf(EPS[li.dataset.e].p)>-1;
+  if(vis&&li.hidden&&!instant){li.classList.remove('fade');void li.offsetWidth;li.classList.add('fade')}
+  li.hidden=!vis;if(vis)cnt[li.dataset.g]++;
+ });
+ root.querySelector('.g0').hidden=!cnt[0];root.querySelector('.g1').hidden=!cnt[1];
+ root.querySelector('.snack').hidden=!st.snack;
+ root.querySelectorAll('.start button,.start a').forEach(function(x){if(st.gone)x.setAttribute('tabindex','-1');else x.removeAttribute('tabindex')});
+}
+function still(id,f,rev,gone){var r=document.getElementById(id);build(r,id);r.setAttribute('inert','');apply(r.firstChild,{f:f,rev:rev,gone:gone,snack:gone},true)}
+still('sa',[],4,false);
+still('sb',['ns'],5,false);
+still('sc',['ns','dp'],6,false);
+still('sd',['ns','dp','hz'],6,true);
+// live prototype
+var host=document.getElementById('live'),st,timer,snackTimer;
+function reset(){clearTimeout(timer);clearTimeout(snackTimer);st={f:[],rev:INITIAL,gone:false,snack:false};build(host,'L');bind();apply(host.firstChild,st,true);host.firstChild.classList.remove('still')}
+function collapse(){clearTimeout(timer);st.gone=true;st.snack=true;apply(host.firstChild,st);host.querySelector('.news h4').focus({preventScroll:true});clearTimeout(snackTimer);snackTimer=setTimeout(function(){st.snack=false;apply(host.firstChild,st)},7000)}
+function bind(){
+ var root=host.firstChild;
+ root.querySelector('.plist').addEventListener('click',function(e){
+  var b=e.target.closest('.fol');if(!b||st.gone)return;
+  var id=b.closest('.prow').dataset.p,ix=st.f.indexOf(id);
+  if(ix>-1){st.f.splice(ix,1);if(st.f.length<THRESHOLD)clearTimeout(timer)}
+  else{st.f.push(id);st.rev=Math.min(MAXROWS,Math.max(st.rev,INITIAL+st.f.length));
+   if(st.f.length>=THRESHOLD){clearTimeout(timer);timer=setTimeout(collapse,700)}}
+  apply(root,st);
+ });
+ root.querySelector('.listo').addEventListener('click',collapse);
+ root.querySelector('.undo').addEventListener('click',function(){clearTimeout(snackTimer);st.gone=false;st.snack=false;apply(root,st);root.querySelector('.listo').focus()});
+}
+document.getElementById('reset').addEventListener('click',reset);
+reset();
+</script></body></html>

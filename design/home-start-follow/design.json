@@ -1,0 +1,48 @@
+{
+  "title": "Inicio vacío: seguir varias sugerencias",
+  "brief": "Reporte de testers: en el Inicio vacío, al tocar «Seguir» en la primera sugerencia, la lista desaparece de golpe (homeStartFor pasa de 0 a 1 suscripción y el bloque se cambia por la fila «Sigue descubriendo» en el mismo frame, mientras «Nuevos episodios» aparece encima y empuja todo), así que no se puede seguir otra. 00 es el comportamiento actual; 01 (A) y 02 (B) son dos estrategias. Cada artboard tiene un teléfono interactivo. Sistema Event edition, oscuro, móvil 390×844, interfaz en español.",
+  "artboards": [
+    {
+      "file": "00-actual.html",
+      "title": "00 · Actual (referencia)",
+      "tradeoff": "Lo que hay hoy: el primer «Seguir» cambia la lista por la fila compacta sin transición y los episodios nuevos empujan la pantalla; no se puede seguir una segunda sugerencia",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "01-lista-en-la-sesion.html",
+      "title": "01 · A: la lista se queda en la sesión",
+      "tradeoff": "Se pueden seguir varias de un tirón y se ve lo elegido; pasa a la fila compacta al volver a abrir o con «Listo». Cuesta un estado de sesión (en memoria) más",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "02-umbral-o-listo.html",
+      "title": "02 · B: umbral de 3 o «Listo»",
+      "tradeoff": "Regla simple y sin fila intermedia; cada «Seguir» suma una sugerencia (siempre quedan 4) y «Deshacer» recupera el bloque. Quien solo quería un podcast ve la lista hasta seguir 3 o tocar «Listo»",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "03-reemplazo-en-el-sitio.html",
+      "title": "03 · Reemplazo en el mismo sitio",
+      "tradeoff": "Siempre 4 filas y nada se mueve: tras «Siguiendo ✓» la fila se funde en la siguiente sugerencia; lo seguido queda como portadas arriba y Deshacer en un aviso. Un cambio sutil que se puede pasar por alto",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "04-desaparece-y-sube.html",
+      "title": "04 · Desaparece y el resto sube",
+      "tradeoff": "Siempre 4 filas y el seguido se va claramente, pero las filas se mueven bajo el dedo: un segundo toque rápido puede seguir otro podcast",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "05-tira-sin-reponer.html",
+      "title": "05 · Tira de portadas, sin reponer",
+      "tradeoff": "Lo seguido queda a la vista en una tira y la lista se acaba sola; no ofrece más sugerencias, hay que ir a Buscar",
+      "width": 1720,
+      "height": 1130
+    }
+  ]
+}

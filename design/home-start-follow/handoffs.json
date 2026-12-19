@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "chosen": "03-reemplazo-en-el-sitio.html",
+  "handoffs": {
+    "01-lista-en-la-sesion.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-19T08:08:51.408Z",
+      "startedAt": "2026-12-19T08:09:21.732Z",
+      "implementedAt": "2026-12-19T08:42:41.949Z",
+      "note": "Implementado en feat/home-start-follow (sin commitear): lista en la sesión + sugerencias que se suman + deshacer en Home; analyze limpio, 7634 tests OK"
+    },
+    "03-reemplazo-en-el-sitio.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-19T09:05:37.258Z",
+      "startedAt": null,
+      "implementedAt": "2026-12-19T09:26:04.565Z",
+      "note": "Probado por el maintainer en Redmi y simulador iOS («feature ok»)"
+    }
+  }
+}
