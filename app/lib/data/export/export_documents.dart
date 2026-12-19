@@ -302,11 +302,13 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
       'updatedAt': _iso(queueMeta?.updatedAt),
       'deviceId': queueMeta?.deviceId,
       'items': [
-        for (final q in queueItems)
+        // The positions of the projected queue (My files left out): what a
+        // local-only edit does not change.
+        for (final (i, q) in queueItems.indexed)
           {
             'feedUrl': q.feedUrl,
             'guid': redact(q.feedUrl, q.guid),
-            'position': q.position,
+            'position': i,
             'addedAt': _iso(q.addedAt),
           },
       ],
