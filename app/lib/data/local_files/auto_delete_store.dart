@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show SimpleSelectStatement, Value;
 
 import '../../domain/my_files_auto_delete.dart';
 import '../../domain/my_files_auto_delete_service.dart';
@@ -60,8 +60,13 @@ String encodeAutoDeleteMarks(AutoDeleteMarks marks) => jsonEncode({
 /// of text) is [AutoDeleteMarks.corrupt]: it may hold Keeps, so the deletion
 /// fails closed instead of reading it as empty. A single `warned` entry that is
 /// not a number is dropped: a lost warning only restarts that file's window.
-AutoDeleteMarks decodeAutoDeleteMarks(String? text) {
-  if (text == null) return const AutoDeleteMarks();
+AutoDeleteMarks decodeAutoDeleteMarks(String? text, {bool settingsOn = false}) {
+  // No row while a setting is on: the Keeps may be what is missing.
+  if (text == null) {
+    return settingsOn
+        ? const AutoDeleteMarks.corrupt()
+        : const AutoDeleteMarks();
+  }
   final json = _object(text);
   if (json == null) return const AutoDeleteMarks.corrupt();
   final warned = <String, DateTime>{};
@@ -76,14 +81,12 @@ AutoDeleteMarks decodeAutoDeleteMarks(String? text) {
       }
     }
   }
+  // `kept` is always written; absent or null means the row lost its Keeps.
   final kept = json['kept'];
-  if (kept != null && (kept is! List || kept.any((k) => k is! String))) {
+  if (kept is! List || kept.any((k) => k is! String)) {
     return const AutoDeleteMarks.corrupt();
   }
-  return AutoDeleteMarks(
-    warned: warned,
-    kept: kept == null ? const {} : {...(kept as List).cast<String>()},
-  );
+  return AutoDeleteMarks(warned: warned, kept: {...kept.cast<String>()});
 }
 
 /// The `settings` rows [LocalSettings.myFilesAutoDelete] (the two settings)
@@ -118,29 +121,66 @@ class SettingsAutoDeleteStore implements AutoDeleteStore {
   Future<AutoDeleteSettings> readSettings() async =>
       decodeAutoDeleteSettings(await _read(LocalSettings.myFilesAutoDelete));
 
+  /// Turning a setting on writes a clean marks row in the same step when there
+  /// is none, so "no row while a setting is on" can only mean a lost row.
   @override
-  Future<void> writeSettings(AutoDeleteSettings settings) => _write(
-    LocalSettings.myFilesAutoDelete,
-    encodeAutoDeleteSettings(settings),
-  );
+  Future<void> writeSettings(AutoDeleteSettings settings) =>
+      _db.transaction(() async {
+        await _write(
+          LocalSettings.myFilesAutoDelete,
+          encodeAutoDeleteSettings(settings),
+        );
+        if (settings.isOn &&
+            await _read(LocalSettings.myFilesAutoDeleteMarks) == null) {
+          await _write(
+            LocalSettings.myFilesAutoDeleteMarks,
+            encodeAutoDeleteMarks(const AutoDeleteMarks()),
+          );
+        }
+      });
+
+  AutoDeleteMarks _marksOf(List<SettingRow> rows) {
+    String? valueOf(String name) {
+      for (final row in rows) {
+        if (row.key == name) return row.value;
+      }
+      return null;
+    }
+
+    return decodeAutoDeleteMarks(
+      valueOf(LocalSettings.myFilesAutoDeleteMarks),
+      settingsOn: decodeAutoDeleteSettings(
+        valueOf(LocalSettings.myFilesAutoDelete),
+      ).isOn,
+    );
+  }
+
+  SimpleSelectStatement<$SettingsTable, SettingRow> get _bothRows =>
+      _db.select(_db.settings)..where(
+        (s) => s.key.isIn([
+          LocalSettings.myFilesAutoDelete,
+          LocalSettings.myFilesAutoDeleteMarks,
+        ]),
+      );
 
   @override
   Stream<AutoDeleteMarks> watchMarks() =>
-      _watch(LocalSettings.myFilesAutoDeleteMarks)
-          .map(decodeAutoDeleteMarks)
-          .distinct();
+      _bothRows.watch().map(_marksOf).distinct();
 
   @override
-  Future<AutoDeleteMarks> readMarks() async =>
-      decodeAutoDeleteMarks(await _read(LocalSettings.myFilesAutoDeleteMarks));
+  Future<AutoDeleteMarks> readMarks() async => _marksOf(await _bothRows.get());
+
+  @override
+  Future<void> resetMarks(Set<String> kept) => _write(
+    LocalSettings.myFilesAutoDeleteMarks,
+    encodeAutoDeleteMarks(AutoDeleteMarks(kept: kept)),
+  );
 
   @override
   Future<void> updateMarks(
     AutoDeleteMarks Function(AutoDeleteMarks current) change,
   ) => _db.transaction(() async {
-    final current = decodeAutoDeleteMarks(
-      await _read(LocalSettings.myFilesAutoDeleteMarks),
-    );
+    final current = _marksOf(await _bothRows.get());
     // Never replace what cannot be read: it may hold Keeps.
     if (current.corrupt) return;
     final next = change(current);

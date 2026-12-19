@@ -508,4 +508,62 @@ void main() {
       expect((await store.readMarks()).warned, {'f': now});
     });
   });
+  group('what the screen saw leave the list', () {
+    const s30 = AutoDeleteSettings(unplayed: UnplayedFilesRule.afterThirtyDays);
+
+    test(
+      'its mark goes first, so a file that came back starts a new window',
+      () async {
+        library.add(file('f', addedAt: now.subtract(day * 100)));
+        final old = now.subtract(day * 6);
+        build(
+          settings: s30,
+          marks: AutoDeleteMarks(warned: {'f': old}),
+        );
+        // Still in the list when the pass looks (it came back), but the screen
+        // saw it leave.
+        await service.updateWarnings(left: {'f'});
+        expect((await store.readMarks()).warned, {'f': now});
+        now = now.add(day * 7).subtract(const Duration(microseconds: 1));
+        await service.run();
+        expect(library.deleted, isEmpty);
+      },
+    );
+
+    test('without it the mark of a file that is still listed stays', () async {
+      library.add(file('f', addedAt: now.subtract(day * 100)));
+      final old = now.subtract(day * 6);
+      build(
+        settings: s30,
+        marks: AutoDeleteMarks(warned: {'f': old}),
+      );
+      await service.updateWarnings();
+      expect((await store.readMarks()).warned, {'f': old});
+    });
+  });
+
+  group('reset of unreadable marks', () {
+    test(
+      'every file there is counts as kept, and a later file does not',
+      () async {
+        library
+          ..add(file('a', addedAt: now.subtract(day * 100)))
+          ..add(file('b', addedAt: now.subtract(day * 100)));
+        build(
+          settings: const AutoDeleteSettings(
+            unplayed: UnplayedFilesRule.afterThirtyDays,
+          ),
+          marks: const AutoDeleteMarks.corrupt(),
+        );
+        await service.resetMarks();
+        final marks = await store.readMarks();
+        expect(marks.corrupt, isFalse);
+        expect(marks.kept, {'a', 'b'});
+        library.add(file('c', addedAt: now.subtract(day * 100)));
+        await service.updateWarnings();
+        expect((await store.readMarks()).warned.keys, ['c']);
+        expect(library.deleted, isEmpty);
+      },
+    );
+  });
 }

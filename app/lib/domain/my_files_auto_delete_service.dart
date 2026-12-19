@@ -22,6 +22,11 @@ abstract interface class AutoDeleteStore {
   Future<void> updateMarks(
     AutoDeleteMarks Function(AutoDeleteMarks current) change,
   );
+
+  /// Replaces the marks, whatever they are (even unreadable), by a clean row
+  /// with no warnings and [kept] as the Keeps. The one way out of corrupt
+  /// marks: the caller keeps every file there is.
+  Future<void> resetMarks(Set<String> kept);
 }
 
 /// Runs the automatic deletion of My files (I42, S9): the rules are
@@ -83,8 +88,22 @@ class MyFilesAutoDelete {
   Future<void> run() => _enqueue(deleting: true);
 
   /// A pass that only records which files entered the warning list (after a
-  /// setting changed, or when the list is shown): deletes nothing.
-  Future<void> updateWarnings() => _enqueue(deleting: false);
+  /// setting changed, or when the list is shown): deletes nothing. [left] are
+  /// files the caller saw leave the list: their marks go first, whatever a
+  /// fresh look says, so one that came back starts a new window.
+  Future<void> updateWarnings({Set<String> left = const {}}) =>
+      _enqueue(deleting: false, left: left);
+
+  /// Writes a clean marks row in which every file there is now counts as kept
+  /// (the way out of unreadable marks: nothing is lost by it). Serialized with
+  /// the passes.
+  Future<void> resetMarks() {
+    if (_disposed) return Future.value();
+    return _tail = _tail.then((_) async {
+      final files = await _library.watchAll().first;
+      await _store.resetMarks({for (final f in files) f.id});
+    });
+  }
 
   /// Exempts [id] from every automatic deletion, for good, and takes it out of
   /// the warning list.
@@ -95,16 +114,27 @@ class MyFilesAutoDelete {
     ),
   );
 
-  Future<void> _enqueue({required bool deleting}) {
+  Future<void> _enqueue({required bool deleting, Set<String> left = const {}}) {
     if (_disposed) return Future.value();
     // A failed pass only means nothing was deleted this time: the next one
     // reads everything again.
     return _tail = _tail
-        .then((_) => _pass(deleting: deleting))
+        .then((_) => _pass(deleting: deleting, left: left))
         .catchError((Object _) {});
   }
 
-  Future<void> _pass({required bool deleting}) async {
+  Future<void> _pass({
+    required bool deleting,
+    Set<String> left = const {},
+  }) async {
+    if (left.isNotEmpty) {
+      await _store.updateMarks(
+        (m) => AutoDeleteMarks(
+          warned: {...m.warned}..removeWhere((id, _) => left.contains(id)),
+          kept: m.kept,
+        ),
+      );
+    }
     final settings = await _store.readSettings();
     final marks = await _store.readMarks();
     // Marks that cannot be read may hold Keeps: nothing is deleted or written
@@ -177,7 +207,7 @@ class MyFilesAutoDelete {
         now: _clock(),
         loadedId: _loadedId(),
       ).delete.contains(id);
-    });
+    }, stillAllowed: () => _loadedId() != id);
     if (!deleted) return;
     await _store.updateMarks(
       (m) => AutoDeleteMarks(

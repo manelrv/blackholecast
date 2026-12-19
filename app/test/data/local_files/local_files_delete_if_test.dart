@@ -5,12 +5,15 @@ import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
 import 'package:blackholecast/data/local_files/auto_delete_store.dart';
 import 'package:blackholecast/data/local_files/drift_local_file_library.dart';
+import 'package:blackholecast/data/local_files/local_files_episode_files.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/my_files_auto_delete.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/fake_local_episode_files.dart';
 
 /// Holds the next insert into `local_files` (an import that is running).
 class _HoldInsert extends QueryInterceptor {
@@ -195,5 +198,122 @@ void main() {
     await library.delete(file.id);
     expect(await library.get(file.id), isNull);
     expect(File(file.path).existsSync(), isFalse);
+  });
+  test(
+    'a pinned file is refused, and asks nothing, until it is released',
+    () async {
+      library.pin(file.id);
+      library.pin(file.id);
+      var asked = false;
+      expect(
+        await library.deleteIf(file.id, (_) async {
+          asked = true;
+          return true;
+        }),
+        isFalse,
+      );
+      expect(asked, isFalse);
+      library.unpin(file.id);
+      expect(library.isPinned(file.id), isTrue, reason: 'counted');
+      expect(await library.deleteIf(file.id, (_) async => true), isFalse);
+      library.unpin(file.id);
+      expect(library.isPinned(file.id), isFalse);
+      expect(await library.deleteIf(file.id, (_) async => true), isTrue);
+    },
+  );
+
+  test(
+    'the pin the player takes (by feed URL and id) is the library pin',
+    () async {
+      final files = LocalFilesEpisodeFiles(library, FakeLocalEpisodeFiles());
+      files.pin(localFilesFeedUrl, file.id);
+      expect(library.isPinned(file.id), isTrue);
+      expect(await library.deleteIf(file.id, (_) async => true), isFalse);
+      files.unpin(localFilesFeedUrl, file.id);
+      expect(library.isPinned(file.id), isFalse);
+    },
+  );
+
+  test('a pin taken after the check, while the step runs, cancels it and '
+      'everything comes back', () async {
+    await states.markPlayed(localFilesFeedUrl, file.id);
+    final deleted = await library.deleteIf(
+      file.id,
+      (_) async => true,
+      // The player's pin lands after the rows are gone, before the commit.
+      stillAllowed: () {
+        library.pin(file.id);
+        return true;
+      },
+    );
+    expect(deleted, isFalse);
+    expect(await library.get(file.id), isNotNull);
+    expect(File(file.path).existsSync(), isTrue);
+    expect((await states.get(localFilesFeedUrl, file.id)).played, isTrue);
+  });
+
+  test('an import that starts while the step runs waits for it', () async {
+    final inside = Completer<void>();
+    final finish = Completer<void>();
+    final step = library.deleteIf(file.id, (_) async {
+      inside.complete();
+      await finish.future;
+      return true;
+    });
+    await inside.future;
+    final src = File('${scratch.path}/c.mp3')..writeAsBytesSync(mp3());
+    final import = library.import(src.path);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(library.isImporting, isFalse, reason: 'not registered mid-step');
+    finish.complete();
+    expect(await step, isTrue);
+    final added = await import;
+    expect(File(added.path).existsSync(), isTrue);
+    expect(library.isImporting, isFalse);
+  });
+
+  test('the copy waits in the trash until the commit: a failed commit puts '
+      'it back, a good one removes it', () async {
+    await db.customStatement(
+      'CREATE TABLE guard (file_id TEXT REFERENCES local_files(id) '
+      'DEFERRABLE INITIALLY DEFERRED)',
+    );
+    await db.customStatement('PRAGMA foreign_keys = ON');
+    await db.customStatement('INSERT INTO guard (file_id) VALUES (?)', [
+      file.id,
+    ]);
+    await expectLater(
+      library.deleteIf(file.id, (_) async => true),
+      throwsException,
+    );
+    expect(File(file.path).existsSync(), isTrue);
+    expect(await library.get(file.id), isNotNull);
+    expect(Directory('${storage.path}/.pending_delete').listSync(), isEmpty);
+
+    await db.customStatement('DELETE FROM guard');
+    expect(await library.deleteIf(file.id, (_) async => true), isTrue);
+    expect(File(file.path).existsSync(), isFalse);
+    expect(Directory('${storage.path}/.pending_delete').listSync(), isEmpty);
+  });
+
+  group('start-up recovery of an interrupted step', () {
+    Directory trash() =>
+        Directory('${storage.path}/.pending_delete')
+          ..createSync(recursive: true);
+
+    test('a trash file whose row still exists goes back', () async {
+      final name = file.path.split('/').last;
+      File(file.path).renameSync('${trash().path}/$name');
+      await library.removeStrays();
+      expect(File(file.path).existsSync(), isTrue);
+      expect(trash().listSync(), isEmpty);
+    });
+
+    test('a trash file with no row is unlinked', () async {
+      File('${trash().path}/gone.mp3').writeAsBytesSync([1]);
+      await library.removeStrays();
+      expect(trash().listSync(), isEmpty);
+      expect(File(file.path).existsSync(), isTrue);
+    });
   });
 }

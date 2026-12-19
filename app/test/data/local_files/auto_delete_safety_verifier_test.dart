@@ -9,10 +9,12 @@ import 'package:blackholecast/data/local_files/drift_local_file_library.dart';
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/my_files_auto_delete.dart';
 import 'package:blackholecast/domain/my_files_auto_delete_service.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_episode_player.dart';
+import '../../support/select_gate.dart';
 import '../../support/local_file_rows.dart';
 
 void main() {
@@ -24,6 +26,7 @@ void main() {
 
   late DateTime now;
   late AppDatabase db;
+  late SelectGate sqlGate;
   // Adapted from the verifier's probe: the library's final check and delete are
   // one transaction now, so there is no gap inside it to hold. The gate holds
   // the pass at the last moment before that step starts (the folder lookup of
@@ -50,7 +53,8 @@ void main() {
     folderLookups = 0;
     reached = Completer<void>();
     release = Completer<void>();
-    db = AppDatabase(NativeDatabase.memory());
+    sqlGate = SelectGate();
+    db = AppDatabase(NativeDatabase.memory().interceptWith(sqlGate));
     addTearDown(db.close);
     library = DriftLocalFileLibrary(
       db,
@@ -87,7 +91,12 @@ void main() {
     expect(copy.readAsBytesSync(), expected);
   }
 
-  for (final broken in ['{broken', '{"warned":{},"kept":true}']) {
+  for (final broken in [
+    '{broken',
+    '{"warned":{},"kept":true}',
+    '{"warned":{},"kept":null}',
+    '{"warned":{}}',
+  ]) {
     test('a corrupt Keep row fails closed: $broken', () async {
       await store.writeSettings(finish);
       await states.markPlayed(localFilesFeedUrl, id);
@@ -206,4 +215,45 @@ void main() {
       },
     );
   }
+
+  test(
+    'playback published during the delete transaction keeps the copy',
+    () async {
+      final file = (await library.get(id))!;
+      await states.markPlayed(localFilesFeedUrl, id);
+      await store.writeSettings(finish);
+      final service = start();
+
+      sqlGate.beforeDelete = true;
+      final pass = service.run();
+      final reached = await Future.any<bool>([
+        sqlGate.entered.future.then((_) => true),
+        pass.then((_) => false),
+      ]);
+      expect(reached, isTrue, reason: 'reach the first DELETE after approval');
+      try {
+        await player.play(file.podcast, file.episode);
+        expect(player.state.episode?.guid, id);
+      } finally {
+        sqlGate.release.complete();
+        await pass;
+      }
+      await intact();
+      expect(player.unloadCalls, 0);
+    },
+  );
+
+  test('a failed SQL commit leaves the eligible copy playable', () async {
+    await db.customStatement('PRAGMA foreign_keys = ON');
+    await db.customStatement(
+      'CREATE TABLE deletion_guard (file_id TEXT REFERENCES local_files(id) '
+      'DEFERRABLE INITIALLY DEFERRED)',
+    );
+    await db.customStatement(
+      'INSERT INTO deletion_guard (file_id) VALUES (?)',
+      [id],
+    );
+    await expectLater(library.deleteIf(id, (_) async => true), throwsException);
+    await intact();
+  });
 }

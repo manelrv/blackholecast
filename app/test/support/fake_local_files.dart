@@ -123,6 +123,20 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
     _notify();
   }
 
+  final _pins = <String, int>{};
+
+  @override
+  void pin(String id) => _pins[id] = (_pins[id] ?? 0) + 1;
+
+  @override
+  void unpin(String id) {
+    final left = (_pins[id] ?? 0) - 1;
+    left > 0 ? _pins[id] = left : _pins.remove(id);
+  }
+
+  @override
+  bool isPinned(String id) => _pins.containsKey(id);
+
   /// What [isImporting] answers (a real import sets it while it runs).
   var importing = false;
 
@@ -135,11 +149,13 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
   @override
   Future<bool> deleteIf(
     String id,
-    Future<bool> Function(LocalFile current) allowed,
-  ) async {
+    Future<bool> Function(LocalFile current) allowed, {
+    bool Function()? stillAllowed,
+  }) async {
     final file = _files.where((f) => f.id == id).firstOrNull;
-    if (file == null || importing) return false;
+    if (file == null || importing || isPinned(id)) return false;
     if (!await allowed(file)) return false;
+    if (!(stillAllowed?.call() ?? true)) return false;
     if (failDelete.contains(id)) throw const FileSystemException('busy');
     await delete(id);
     return true;
@@ -243,6 +259,12 @@ class MemoryAutoDeleteStore implements AutoDeleteStore {
 
   @override
   Future<AutoDeleteMarks> readMarks() async => _marks;
+
+  @override
+  Future<void> resetMarks(Set<String> kept) async {
+    _marks = AutoDeleteMarks(kept: kept);
+    _marksChanges.add(_marks);
+  }
 
   @override
   Future<void> updateMarks(

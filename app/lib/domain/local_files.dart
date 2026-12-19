@@ -231,6 +231,13 @@ abstract interface class LocalFileLibrary {
   /// copy left behind is removed by [removeStrays]).
   Future<void> delete(String id);
 
+  /// A player holds the file [id] (call before [LocalEpisodeFiles.localPath]
+  /// reads it): while pinned it is never deleted automatically. Counted:
+  /// release each [pin] with one [unpin].
+  void pin(String id);
+  void unpin(String id);
+  bool isPinned(String id);
+
   /// Whether an import (from any source) is running: no automatic deletion
   /// runs meanwhile.
   bool get isImporting;
@@ -244,10 +251,19 @@ abstract interface class LocalFileLibrary {
   /// import is running or when the row is gone. If the copy cannot be removed
   /// the whole step is rolled back (row and everything else stay, the
   /// exception propagates) so a later pass tries again.
+  ///
+  /// The step is one critical section (a mutex shared with imports): refuses a
+  /// pinned id, asks [stillAllowed] (synchronous, about what lives outside the
+  /// database: the player) after the rows are deleted and the copy waits in a
+  /// private trash folder, right before the commit, and gives up if a pin, an
+  /// import or it say no; the copy is
+  /// unlinked only after the commit and put back if the commit fails (or at the
+  /// next start, from the trash folder, if the app died in between).
   Future<bool> deleteIf(
     String id,
-    Future<bool> Function(LocalFile current) allowed,
-  );
+    Future<bool> Function(LocalFile current) allowed, {
+    bool Function()? stillAllowed,
+  });
 
   /// Deletes the files of the storage folder that no row claims (an import or a
   /// delete that was interrupted). Never touches a claimed file.

@@ -108,6 +108,9 @@ void main() {
       '[]',
       '{"kept":true}',
       '{"kept":[1,"k"]}',
+      '{"warned":{}}',
+      '{"warned":{},"kept":null}',
+      '{}',
       '{"warned":[]}',
       '{"warned":"x"}',
     ]) {
@@ -134,6 +137,87 @@ void main() {
         expect(rows.single.value, broken);
       });
     }
+
+    test('no marks row is clean while both settings are Never, corrupt '
+        'while one is on (the Keeps may be what is missing)', () async {
+      expect((await store.readMarks()).corrupt, isFalse);
+      await put(
+        LocalSettings.myFilesAutoDelete,
+        encodeAutoDeleteSettings(
+          const AutoDeleteSettings(played: PlayedFilesRule.whenFinished),
+        ),
+      );
+      expect((await store.readMarks()).corrupt, isTrue);
+      await store.updateMarks((m) => AutoDeleteMarks(kept: {'x'}));
+      expect(
+        (await db.select(db.settings).get()).map((r) => r.key),
+        isNot(contains(LocalSettings.myFilesAutoDeleteMarks)),
+        reason: 'nothing is written over a row that may have held Keeps',
+      );
+    });
+
+    test('turning a setting on writes a clean marks row in the same step; '
+        'one that is already there is left alone', () async {
+      await store.writeSettings(
+        const AutoDeleteSettings(unplayed: UnplayedFilesRule.afterNinetyDays),
+      );
+      var marks = await store.readMarks();
+      expect(marks.corrupt, isFalse);
+      expect(marks.kept, isEmpty);
+      await store.updateMarks((m) => AutoDeleteMarks(kept: {'k'}));
+      await store.writeSettings(
+        const AutoDeleteSettings(played: PlayedFilesRule.afterOneDay),
+      );
+      marks = await store.readMarks();
+      expect(marks.kept, {'k'});
+    });
+
+    test('turning a setting to Never writes no marks row', () async {
+      await store.writeSettings(const AutoDeleteSettings());
+      expect(
+        (await db.select(db.settings).get()).map((r) => r.key),
+        isNot(contains(LocalSettings.myFilesAutoDeleteMarks)),
+      );
+    });
+
+    test('a corrupt row stays when a setting is turned on', () async {
+      await put(LocalSettings.myFilesAutoDeleteMarks, '{broken');
+      await store.writeSettings(
+        const AutoDeleteSettings(played: PlayedFilesRule.whenFinished),
+      );
+      expect((await store.readMarks()).corrupt, isTrue);
+    });
+
+    test('resetMarks replaces anything, even a corrupt row, by a clean one '
+        'that keeps the ids it is given', () async {
+      await store.writeSettings(
+        const AutoDeleteSettings(played: PlayedFilesRule.whenFinished),
+      );
+      await put(LocalSettings.myFilesAutoDeleteMarks, '{broken');
+      await store.resetMarks({'a', 'b'});
+      final marks = await store.readMarks();
+      expect(marks.corrupt, isFalse);
+      expect(marks.kept, {'a', 'b'});
+      expect(marks.warned, isEmpty);
+    });
+
+    test(
+      'the marks watch follows a row that turns corrupt and a reset',
+      () async {
+        await store.writeSettings(
+          const AutoDeleteSettings(played: PlayedFilesRule.whenFinished),
+        );
+        final seen = <bool>[];
+        final sub = store.watchMarks().listen((m) => seen.add(m.corrupt));
+        await pumpEventQueue();
+        await put(LocalSettings.myFilesAutoDeleteMarks, '{broken');
+        await pumpEventQueue();
+        await store.resetMarks({});
+        await pumpEventQueue();
+        await sub.cancel();
+        expect(seen, [false, true, false]);
+      },
+    );
 
     test('a stored time keeps its microseconds', () async {
       final at = DateTime.utc(2026, 12, 19, 12, 0, 0, 500, 750);
