@@ -50,7 +50,7 @@ class MyFilesEmpty extends StatelessWidget {
           ),
           const SizedBox(height: BhcSpacing.sm),
           Text(
-            l10n.myFilesFormats(localFileFormatsText()),
+            l10n.myFilesFormats(localFileCommonFormatsText()),
             key: const ValueKey('my-files-empty-formats'),
             style: theme.textTheme.bodySmall?.copyWith(color: muted),
           ),

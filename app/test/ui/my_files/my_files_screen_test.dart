@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:blackholecast/domain/local_file_picker.dart';
 import 'package:blackholecast/domain/local_files.dart';
+import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/my_files.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,16 +19,85 @@ import 'my_files_helpers.dart';
 void main() {
   group('empty', () {
     testWidgets(
-      'says what it is, the formats from the shared list and how to add',
+      'says what it is, the common formats from the shared list and how to add',
       (tester) async {
         await openMyFiles(tester);
         expect(find.text(l10n.myFilesEmptyTitle), findsOneWidget);
-        expect(find.text(l10n.myFilesFormats(formatsText())), findsOneWidget);
+        expect(
+          find.text(l10n.myFilesFormats(commonFormatsText())),
+          findsOneWidget,
+        );
         expect(find.text(l10n.myFilesWayAddBody), findsOneWidget);
         expect(find.byKey(const ValueKey('my-files-add')), findsOneWidget);
         expect(find.byKey(const ValueKey('my-files-summary')), findsNothing);
       },
     );
+  });
+
+  group('formats', () {
+    testWidgets('only the common formats and "and more" under Add audio and '
+        'in the empty state; the refusal keeps the full list', (tester) async {
+      expect(commonFormatsText(), 'MP3, M4A, OPUS, OGG, FLAC, WAV');
+      expect(
+        l10n.myFilesFormats(commonFormatsText()),
+        'Accepted formats: MP3, M4A, OPUS, OGG, FLAC, WAV and more',
+      );
+      await openMyFiles(tester);
+      expect(
+        find.byKey(const ValueKey('my-files-empty-formats')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('M4B'), findsNothing);
+      expect(find.textContaining('AIFF'), findsNothing);
+    });
+
+    testWidgets('the same line under Add audio once there are files', (
+      tester,
+    ) async {
+      await openMyFiles(
+        tester,
+        library: FakeLocalFileLibrary([localFileOf('a', title: 'Tune')]),
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('my-files-formats')))
+            .data,
+        l10n.myFilesFormats(commonFormatsText()),
+      );
+      expect(find.textContaining('AIFF'), findsNothing);
+    });
+
+    for (final locale in ['es', 'ca']) {
+      testWidgets('$locale says "and more" too', (tester) async {
+        await openMyFiles(tester, locale: locale);
+        final l = lookupAppLocalizations(Locale(locale));
+        expect(
+          find.text(l.myFilesFormats(commonFormatsText())),
+          findsOneWidget,
+        );
+        expect(
+          l.myFilesFormats(commonFormatsText()),
+          endsWith(locale == 'es' ? ' y más' : ' i més'),
+        );
+      });
+    }
+
+    test('the common subset is marked in the one format table', () {
+      expect(localFileCommonExtensions, [
+        'mp3',
+        'm4a',
+        'opus',
+        'ogg',
+        'flac',
+        'wav',
+      ]);
+      expect(
+        localFileCommonExtensions.every(localFileExtensions.contains),
+        isTrue,
+      );
+      expect(localFileExtensions.length, greaterThan(6));
+      expect(localFileMimeByExtension['opus'], 'audio/opus');
+    });
   });
 
   group('list', () {
@@ -125,7 +195,10 @@ void main() {
       expect(find.text('One'), findsOneWidget);
       expect(find.text('Two'), findsOneWidget);
       expect(find.text(l10n.myFilesImportDone(2)), findsOneWidget);
-      expect(find.text(l10n.myFilesFormats(formatsText())), findsOneWidget);
+      expect(
+        find.text(l10n.myFilesFormats(commonFormatsText())),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('my-files-import-dismiss')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.myFilesImportDone(2)), findsNothing);

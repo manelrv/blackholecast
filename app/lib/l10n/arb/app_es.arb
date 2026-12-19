@@ -1172,7 +1172,7 @@
   "myFilesTitle": "Mis archivos",
   "myFilesCountSize": "{count, plural, =1{1 archivo} other{{count} archivos}} · {size}",
   "myFilesAddAudio": "Añadir audio",
-  "myFilesFormats": "Formatos admitidos: {formats}",
+  "myFilesFormats": "Formatos admitidos: {formats} y más",
   "myFilesEmptyTitle": "Aún no tienes archivos",
   "myFilesEmptyBody": "Los audios que ya tengas (episodios bajados con otra app, MP3 del móvil) se copian dentro de la app y suenan en el reproductor de siempre, con tu progreso. Se quedan solo en este dispositivo.",
   "myFilesWaysIntro": "Cómo traerlos:",

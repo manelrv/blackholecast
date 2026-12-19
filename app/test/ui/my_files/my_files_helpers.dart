@@ -43,3 +43,7 @@ Future<void> openMyFilesOver(WidgetTester tester) async {
 /// The accepted formats as the screens print them.
 String formatsText() =>
     localFileExtensions.map((e) => e.toUpperCase()).join(', ');
+
+/// The common formats under Add audio and in the empty state, as printed.
+String commonFormatsText() =>
+    localFileCommonExtensions.map((e) => e.toUpperCase()).join(', ');

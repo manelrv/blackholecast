@@ -7,6 +7,11 @@ import '../../state/my_files.dart';
 String localFileFormatsText() =>
     localFileExtensions.map((e) => e.toUpperCase()).join(', ');
 
+/// The common formats (`MP3, M4A, ...`), the ones named under Add audio and
+/// in the empty state, which add "and more" (see `myFilesFormats`).
+String localFileCommonFormatsText() =>
+    localFileCommonExtensions.map((e) => e.toUpperCase()).join(', ');
+
 /// The message for a file that was not added: a refused extension is named,
 /// together with the accepted formats (S11).
 String myFilesErrorText(AppLocalizations l10n, MyFilesImportError error) {

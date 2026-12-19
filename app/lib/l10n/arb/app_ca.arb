@@ -1172,7 +1172,7 @@
   "myFilesTitle": "Els meus fitxers",
   "myFilesCountSize": "{count, plural, =1{1 fitxer} other{{count} fitxers}} · {size}",
   "myFilesAddAudio": "Afegeix àudio",
-  "myFilesFormats": "Formats admesos: {formats}",
+  "myFilesFormats": "Formats admesos: {formats} i més",
   "myFilesEmptyTitle": "Encara no tens fitxers",
   "myFilesEmptyBody": "Els àudios que ja tinguis (episodis baixats amb una altra app, MP3 del mòbil) es copien dins l'app i sonen al reproductor de sempre, amb el teu progrés. Es queden només en aquest dispositiu.",
   "myFilesWaysIntro": "Com afegir-los:",

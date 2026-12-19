@@ -23,29 +23,41 @@ bool isLocalFeedUrl(Object? feedUrl) {
   return text is String && text.toLowerCase() == localFilesFeedUrlText;
 }
 
-/// The audio formats My files accepts, by lower-case file extension, with the
-/// MIME type each plays as. The one definition of the accepted formats: the
-/// import checks it (name and content) and the UI lists it.
-const localFileMimeByExtension = {
-  'mp3': 'audio/mpeg',
-  'm4a': 'audio/mp4',
-  'm4b': 'audio/mp4',
-  'mp4': 'audio/mp4',
-  'flac': 'audio/flac',
-  'ogg': 'audio/ogg',
-  'oga': 'audio/ogg',
-  'opus': 'audio/opus',
-  'wav': 'audio/wav',
-  'aif': 'audio/aiff',
-  'aiff': 'audio/aiff',
-  'webm': 'audio/webm',
+/// The audio formats My files accepts, by lower-case file extension: the MIME
+/// type each plays as and whether it is one of the [common] formats the screens
+/// name (the rest is "and more"). The one table of the accepted formats: the
+/// import checks it (name and content) and the UI lists it. The common ones
+/// come first, in the order they are shown.
+const localFileFormats = <String, ({String mime, bool common})>{
+  'mp3': (mime: 'audio/mpeg', common: true),
+  'm4a': (mime: 'audio/mp4', common: true),
+  'opus': (mime: 'audio/opus', common: true),
+  'ogg': (mime: 'audio/ogg', common: true),
+  'flac': (mime: 'audio/flac', common: true),
+  'wav': (mime: 'audio/wav', common: true),
+  'm4b': (mime: 'audio/mp4', common: false),
+  'mp4': (mime: 'audio/mp4', common: false),
+  'oga': (mime: 'audio/ogg', common: false),
+  'aif': (mime: 'audio/aiff', common: false),
+  'aiff': (mime: 'audio/aiff', common: false),
+  'webm': (mime: 'audio/webm', common: false),
 };
 
+/// The MIME type each accepted extension plays as (from [localFileFormats]).
+final localFileMimeByExtension = Map<String, String>.unmodifiable({
+  for (final e in localFileFormats.entries) e.key: e.value.mime,
+});
+
 /// The accepted extensions, without the dot (for a file picker's filter and
-/// for the list of formats shown to the user).
-final localFileExtensions = List<String>.unmodifiable(
-  localFileMimeByExtension.keys,
-);
+/// for the full list of formats shown when a file is refused).
+final localFileExtensions = List<String>.unmodifiable(localFileFormats.keys);
+
+/// The common accepted extensions, the ones named under Add audio and in the
+/// empty state.
+final localFileCommonExtensions = List<String>.unmodifiable([
+  for (final e in localFileFormats.entries)
+    if (e.value.common) e.key,
+]);
 
 /// A file of My files, as the data layer reads it.
 class LocalFile {

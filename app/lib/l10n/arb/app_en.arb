@@ -4419,9 +4419,9 @@
   "@myFilesAddAudio": {
     "description": "Button of My files that opens the system file picker to add audio files."
   },
-  "myFilesFormats": "Accepted formats: {formats}",
+  "myFilesFormats": "Accepted formats: {formats} and more",
   "@myFilesFormats": {
-    "description": "Line under Add audio and in the empty state of My files; formats is the list of accepted file types, e.g. 'MP3, M4A, FLAC'.",
+    "description": "Line under Add audio and in the empty state of My files; formats is the list of the common accepted file types, e.g. 'MP3, M4A, FLAC'; the line ends with 'and more' because the full list is shown when a file is refused.",
     "placeholders": {
       "formats": {
         "type": "String"

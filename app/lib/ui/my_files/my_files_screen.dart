@@ -117,7 +117,9 @@ class MyFilesScreen extends ConsumerWidget {
                                 0,
                               ),
                               child: Text(
-                                l10n.myFilesFormats(localFileFormatsText()),
+                                l10n.myFilesFormats(
+                                  localFileCommonFormatsText(),
+                                ),
                                 key: const ValueKey('my-files-formats'),
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(color: colors.muted),
