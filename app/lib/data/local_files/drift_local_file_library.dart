@@ -21,12 +21,6 @@ Future<Directory> defaultLocalFilesDirectory() async => Directory(
   '$localFilesDirectoryName',
 );
 
-/// Whether a `cover_file_name` is a remote cover (S15), not a file in the
-/// folder of the copies: the cover of a followed podcast's episode that
-/// completed an untagged file, kept in the same column (no migration).
-bool isRemoteCoverName(String? name) =>
-    name != null && (name.startsWith('https://') || name.startsWith('http://'));
-
 /// The file of a `local_files` [row], its copy and cover under [directory]
 /// (the path of the folder of the copies).
 LocalFile localFileFromRow(LocalFileRow row, String directory) => LocalFile(
@@ -39,12 +33,11 @@ LocalFile localFileFromRow(LocalFileRow row, String directory) => LocalFile(
       ? null
       : Duration(milliseconds: row.durationMs!),
   path: '$directory${Platform.pathSeparator}${row.fileName}',
-  coverPath: row.coverFileName == null || isRemoteCoverName(row.coverFileName)
+  coverPath:
+      row.coverFileName == null || remoteCoverUri(row.coverFileName) != null
       ? null
       : '$directory${Platform.pathSeparator}${row.coverFileName}',
-  coverUrl: isRemoteCoverName(row.coverFileName)
-      ? Uri.tryParse(row.coverFileName!)
-      : null,
+  coverUrl: remoteCoverUri(row.coverFileName),
   originalName: row.originalName,
   sizeBytes: row.sizeBytes,
   mimeType: row.mimeType,
@@ -246,7 +239,7 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     } catch (_) {}
     await _unlink([
       row.fileName,
-      if (!isRemoteCoverName(row.coverFileName)) ?row.coverFileName,
+      if (remoteCoverUri(row.coverFileName) == null) ?row.coverFileName,
     ], await _directory());
   }
 

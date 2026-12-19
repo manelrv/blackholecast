@@ -118,19 +118,21 @@ void main() {
     expect(file.coverUrl, Uri.parse('https://img.example.com/podcast.jpg'));
   });
 
-  test('a guid ending in /<id> matches; a longer id does not', () async {
+  test('only the exact guid form matches: a slug path or a longer id does '
+      'not', () async {
     await follow();
     await episode(
-      guid: 'https://www.ivoox.com/es/x/9185319262',
+      guid: 'https://www.ivoox.com/es/x/185319262',
       enclosure: 'https://cdn.example.com/a.mp3',
     );
-    expect(
-      (await importFile()).title,
-      'lode17x10doctordoomcomics-orbitadeendor-ivoox185319262',
-    );
     await episode(
-      guid: 'https://www.ivoox.com/es/lode-doom/185319262',
+      guid: 'https://www.ivoox.com/9185319262',
       enclosure: 'https://cdn.example.com/b.mp3',
+    );
+    expect((await importFile()).album, isNull);
+    await episode(
+      guid: 'https://ivoox.com/185319262',
+      enclosure: 'https://cdn.example.com/c.mp3',
     );
     expect((await importFile()).album, 'La Órbita de Endor');
   });

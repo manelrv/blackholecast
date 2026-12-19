@@ -23,6 +23,20 @@ bool isLocalFeedUrl(Object? feedUrl) {
   return text is String && text.toLowerCase() == localFilesFeedUrlText;
 }
 
+/// The remote cover a `local_files.cover_file_name` holds (S15): an absolute
+/// http(s) URL with a host; null for anything else, so a stored value is
+/// either such a URL or a plain generated file name. The one predicate the
+/// writer, the reader and the cleanup share.
+Uri? remoteCoverUri(String? text) {
+  final uri = text == null ? null : Uri.tryParse(text);
+  return uri != null &&
+          uri.isAbsolute &&
+          (uri.scheme == 'http' || uri.scheme == 'https') &&
+          uri.host.isNotEmpty
+      ? uri
+      : null;
+}
+
 /// The audio formats My files accepts, by lower-case file extension: the MIME
 /// type each plays as and whether it is one of the [common] formats the screens
 /// name (the rest is "and more"). The one table of the accepted formats: the

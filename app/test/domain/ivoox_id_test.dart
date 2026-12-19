@@ -33,6 +33,9 @@ void main() {
         'episode_mf_abc_.mp3',
         'track_rf_185319262.mp3', // no closing underscore
         '185319262.mp3',
+        'show-ivoox1234567890123.mp3', // 13 digits: no id, never truncated
+        'x_mf_1234567890123_feed.mp3',
+        'x_rf_1234567890123_1.mp3',
       ]) {
         expect(ivooxAudioId(name), isNull, reason: name);
       }
