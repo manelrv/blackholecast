@@ -11,6 +11,8 @@ LocalFile localFileOf(
   int sizeBytes = 1000,
   String? renamedTitle,
   String? coverPath,
+  String? originalName,
+  bool titleFinal = true,
 }) => LocalFile(
   id: id,
   title: title ?? id,
@@ -20,7 +22,8 @@ LocalFile localFileOf(
   duration: duration,
   path: '/files/$id.mp3',
   coverPath: coverPath,
-  originalName: '$id.mp3',
+  originalName: originalName ?? '$id.mp3',
+  titleFinal: titleFinal,
   sizeBytes: sizeBytes,
   mimeType: 'audio/mpeg',
   addedAt: DateTime.utc(2026, 12, 19, 10, minute),

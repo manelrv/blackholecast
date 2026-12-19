@@ -37,6 +37,7 @@ LocalFile localFileFromRow(LocalFileRow row, String directory) => LocalFile(
       ? null
       : '$directory${Platform.pathSeparator}${row.coverFileName}',
   coverUrl: remoteCoverUri(row.coverFileName),
+  titleFinal: row.titleFinal,
   originalName: row.originalName,
   sizeBytes: row.sizeBytes,
   mimeType: row.mimeType,
@@ -293,35 +294,49 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       }
       final match = await findIvooxMatch(_db, row.originalName);
       if (match == null) continue;
-      final cover = row.coverFileName == null ? match.cover : null;
-      if (!untitled &&
-          row.artist != null &&
-          row.album != null &&
-          cover == null) {
-        continue;
-      }
-      // Absent on a row that was deleted meanwhile: nothing is written.
-      final n =
-          await (_db.update(
-            _db.localFiles,
-          )..where((f) => f.id.equals(row.id))).write(
-            LocalFilesCompanion(
-              title: untitled ? Value(match.title) : const Value.absent(),
-              titleFinal: untitled ? const Value(true) : const Value.absent(),
-              artist: row.artist == null
-                  ? Value(match.podcast)
-                  : const Value.absent(),
-              album: row.album == null
-                  ? Value(match.podcast)
-                  : const Value.absent(),
-              coverFileName: cover == null
-                  ? const Value.absent()
-                  : Value(cover.toString()),
-            ),
-          );
-      if (n > 0) changed++;
+      if (await _fill(row, match)) changed++;
     }
     return changed;
+  }
+
+  @override
+  Future<bool> completeFromLookup(String id, IvooxMatch match) async {
+    final row = await (_db.select(
+      _db.localFiles,
+    )..where((f) => f.id.equals(id))).getSingleOrNull();
+    return row != null && await _fill(row, match);
+  }
+
+  /// Gives [row] what [match] says where the row lacks it (S15, S16): the
+  /// title only while it is the file-name fallback (a tag's or an earlier
+  /// completion's is final, the user's own lives in `renamed_title`), the
+  /// artist, album and cover only when null. True when the row changed.
+  Future<bool> _fill(LocalFileRow row, IvooxMatch match) async {
+    final untitled = !row.titleFinal;
+    final cover = row.coverFileName == null ? match.cover : null;
+    if (!untitled && row.artist != null && row.album != null && cover == null) {
+      return false;
+    }
+    // Absent on a row that was deleted meanwhile: nothing is written.
+    final n =
+        await (_db.update(
+          _db.localFiles,
+        )..where((f) => f.id.equals(row.id))).write(
+          LocalFilesCompanion(
+            title: untitled ? Value(match.title) : const Value.absent(),
+            titleFinal: untitled ? const Value(true) : const Value.absent(),
+            artist: row.artist == null
+                ? Value(match.podcast)
+                : const Value.absent(),
+            album: row.album == null
+                ? Value(match.podcast)
+                : const Value.absent(),
+            coverFileName: cover == null
+                ? const Value.absent()
+                : Value(cover.toString()),
+          ),
+        );
+    return n > 0;
   }
 
   /// Unlinks the named files of [dir]; one that is already gone or cannot be

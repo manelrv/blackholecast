@@ -43,6 +43,20 @@ class FeedPageFinder {
     return [for (final feed in feeds) await resolveIvoox(feed)];
   }
 
+  /// The iVoox mirror feed of the podcast an iVoox episode [page] belongs to
+  /// (its structured data names it, never the related podcasts the page
+  /// links), or null when the page is not an episode page after its redirects
+  /// or names no podcast. The only request is the page; the feed is not read
+  /// and no other page is asked (unlike [find], the mirror is not swapped for
+  /// the show's own feed, whose items do not carry iVoox ids). Throws
+  /// [FeedFetchException] when the page cannot be downloaded.
+  Future<Uri?> ivooxEpisodeFeed(Uri page) async {
+    _requireHttp(page, redirect: false);
+    final fetched = await _get(page, _timeout);
+    if (!FeedDiscovery.isIvooxEpisode(fetched.url)) return null;
+    return FeedDiscovery.fromHtml(fetched.url, fetched.html).firstOrNull;
+  }
+
   /// The feed to follow for an iVoox podcast named by a page URL or a
   /// `feed_fg` mirror feed URL: the `webFeed` of the podcast's page when it is
   /// outside iVoox (iVoox's own feed can lag years behind). When the page

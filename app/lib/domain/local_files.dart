@@ -2,6 +2,7 @@
 /// in the normal player. Pure Dart. Local only (S4): nothing here is synced.
 library;
 
+import 'ivoox_id.dart';
 import 'podcast.dart';
 
 /// The feed URL every local file plays under. It is not a feed: its scheme is
@@ -94,6 +95,22 @@ final localFileCommonExtensions = List<String>.unmodifiable([
     if (e.value.common) e.key,
 ]);
 
+/// What an iVoox episode gives a file of My files (S15, S16).
+class IvooxMatch {
+  const IvooxMatch({required this.title, required this.podcast, this.cover});
+
+  /// The episode's title.
+  final String title;
+
+  /// The podcast's title: the file's artist and album (S10 groups by either,
+  /// so every file of a podcast lands in one group).
+  final String podcast;
+
+  /// The episode's image, else the podcast's: a remote URL of a podcast, shown
+  /// through the app's cover cache, never fetched for the file.
+  final Uri? cover;
+}
+
 /// A file of My files, as the data layer reads it.
 class LocalFile {
   const LocalFile({
@@ -110,6 +127,7 @@ class LocalFile {
     this.coverPath,
     this.coverUrl,
     this.renamedTitle,
+    this.titleFinal = true,
   });
 
   /// Random id (32 hex digits); the GUID of the file under
@@ -118,6 +136,11 @@ class LocalFile {
 
   /// What the tags said, else the file name without its extension.
   final String title;
+
+  /// Whether [title] is settled: false only for the file-name fallback that a
+  /// followed podcast's episode (S15) or a lookup on iVoox (S16) may still
+  /// replace.
+  final bool titleFinal;
 
   /// The user's own title, when they renamed the file.
   final String? renamedTitle;
@@ -137,6 +160,10 @@ class LocalFile {
   /// a remote URL the app already shows for that podcast, never downloaded for
   /// the file. Only when the tags have no cover.
   final Uri? coverUrl;
+
+  /// The iVoox audio id S16 may look up: only when the file name carries one
+  /// and the title is still the file-name fallback (no tag, no local match).
+  String? get ivooxLookupId => titleFinal ? null : ivooxAudioId(originalName);
 
   /// What shows as the cover: the embedded one, else [coverUrl].
   Uri? get imageUri => coverPath != null ? Uri.file(coverPath!) : coverUrl;
@@ -241,4 +268,11 @@ abstract interface class LocalFileLibrary {
   /// network, nothing synced. Idempotent; does nothing for a feed that is not
   /// followed. Returns how many files changed.
   Future<int> completeFromFollowed();
+
+  /// S16: gives the file [id] what [match] (read from iVoox, on the user's
+  /// request) says, by the same rules as [completeFromFollowed]: the title
+  /// only while it is the file-name fallback, the artist, album and cover only
+  /// where missing; the title becomes final. Returns whether the file changed;
+  /// false, and nothing written, for an id that is not stored.
+  Future<bool> completeFromLookup(String id, IvooxMatch match);
 }

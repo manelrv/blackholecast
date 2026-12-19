@@ -105,6 +105,7 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
       path: f.path,
       coverPath: f.coverPath,
       coverUrl: f.coverUrl,
+      titleFinal: f.titleFinal,
       originalName: f.originalName,
       sizeBytes: f.sizeBytes,
       mimeType: f.mimeType,
@@ -127,6 +128,34 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
   Future<int> completeFromFollowed() async {
     completions++;
     return 0;
+  }
+
+  @override
+  Future<bool> completeFromLookup(String id, IvooxMatch match) async {
+    final i = _files.indexWhere((f) => f.id == id);
+    if (i < 0) return false;
+    final f = _files[i];
+    final untitled = !f.titleFinal;
+    _files[i] = LocalFile(
+      id: f.id,
+      title: untitled ? match.title : f.title,
+      titleFinal: true,
+      renamedTitle: f.renamedTitle,
+      artist: f.artist ?? match.podcast,
+      album: f.album ?? match.podcast,
+      duration: f.duration,
+      path: f.path,
+      coverPath: f.coverPath,
+      coverUrl: f.coverPath == null && f.coverUrl == null
+          ? match.cover
+          : f.coverUrl,
+      originalName: f.originalName,
+      sizeBytes: f.sizeBytes,
+      mimeType: f.mimeType,
+      addedAt: f.addedAt,
+    );
+    _notify();
+    return true;
   }
 }
 
