@@ -184,21 +184,24 @@ void main() {
     expect(container.read(myFilesDropHoverProvider), isFalse);
   });
 
-  testWidgets('every dropped path is released once: added, refused and '
-      'failed, also the ones that joined a running batch', (tester) async {
-    final (drop, library, _) = await _pump(tester);
-    library.unreadable.add('Bad.mp3');
-    library.hold = Completer<void>();
-    drop.drop(['/a/One.mp3', '/a/notes.txt']);
-    await tester.pump();
-    await tester.pump();
-    expect(drop.released, isEmpty);
-    drop.drop(['/b/Bad.mp3']);
-    await tester.pump();
-    library.hold!.complete();
-    await tester.pumpAndSettle();
-    expect(drop.released, ['/a/One.mp3', '/a/notes.txt', '/b/Bad.mp3']);
-  });
+  testWidgets(
+    'every delivery is released once, by its token: added, refused and '
+    'failed, also the ones that joined a running batch',
+    (tester) async {
+      final (drop, library, _) = await _pump(tester);
+      library.unreadable.add('Bad.mp3');
+      library.hold = Completer<void>();
+      drop.drop(['/a/One.mp3', '/a/notes.txt']);
+      await tester.pump();
+      await tester.pump();
+      expect(drop.released, isEmpty);
+      drop.drop(['/b/Bad.mp3']);
+      await tester.pump();
+      library.hold!.complete();
+      await tester.pumpAndSettle();
+      expect(drop.released, [for (final f in drop.delivered) f.token]);
+    },
+  );
 
   testWidgets('a drop that waited for the app opens My files once the shell '
       'has its first frame, even if it arrived before it', (tester) async {
@@ -236,5 +239,29 @@ void main() {
     expect(find.text('Question'), findsOneWidget);
     expect(library.imported, ['One.mp3']);
     expect(find.byType(MyFilesScreen, skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('a warm delivery of a path that overtakes a pending one: each '
+      'release carries its own token', (tester) async {
+    final drop = FakeFileDropSource();
+    final library = FakeLocalFileLibrary();
+    await pumpApp(
+      tester,
+      FakePodcastRepository(),
+      localFiles: library,
+      overrides: [fileDropSourceProvider.overrideWithValue(drop)],
+      selectTab: false,
+    );
+    // A waited for Dart and is handled after a frame; B is warm and reaches
+    // the automation first.
+    drop.dropEarly(['/a/Same.mp3']);
+    drop.drop(['/a/Same.mp3']);
+    await tester.pumpAndSettle();
+    final a = drop.tokenOf('/a/Same.mp3');
+    final b = drop.tokenOf('/a/Same.mp3', 1);
+    expect(a, isNot(b));
+    expect(library.imported, ['Same.mp3', 'Same.mp3']);
+    // B settled first (it was handled first), and says so with its own token.
+    expect(drop.released, [b, a]);
   });
 }

@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/file_drop.dart';
 import '../domain/local_file_picker.dart';
 import '../state/my_files.dart';
 import '../state/providers.dart';
@@ -26,14 +27,13 @@ class FileDropAutomation extends ConsumerStatefulWidget {
 }
 
 class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
+  late final FileDropSource _source = ref.read(fileDropSourceProvider);
   bool _opening = false;
 
   @override
   void initState() {
     super.initState();
-    ref
-        .read(fileDropSourceProvider)
-        .listen(onHover: _onHover, onDrop: _onDrop, onEarly: _onEarly);
+    _source.listen(onHover: _onHover, onDrop: _onDrop, onEarly: _onEarly);
   }
 
   void _onHover(bool over) {
@@ -47,21 +47,37 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
   /// is lost). They are handled after the frame that builds the shell: its
   /// navigators exist then. One call carries all of them, so My files opens
   /// once.
-  void _onEarly(List<String> paths) {
-    SchedulerBinding.instance.addPostFrameCallback((_) => _onDrop(paths));
+  void _onEarly(List<DroppedFile> files) {
+    SchedulerBinding.instance.addPostFrameCallback((_) => _onDrop(files));
     SchedulerBinding.instance.ensureVisualUpdate();
   }
 
-  void _onDrop(List<String> paths) {
-    if (!mounted) return;
+  void _onDrop(List<DroppedFile> files) {
+    final source = _source;
+    if (!mounted) {
+      // Never imported: give the files back.
+      for (final file in files) {
+        source.release(file.token);
+      }
+      return;
+    }
     _onHover(false);
-    if (paths.isEmpty) return;
-    final source = ref.read(fileDropSourceProvider);
+    if (files.isEmpty) return;
+    // Each import item settles its own delivery, by its token.
+    final tokens = <PickedAudio, int>{};
+    final items = <PickedAudio>[];
+    for (final file in files) {
+      final item = PickedAudio(path: file.path, name: _baseName(file.path));
+      tokens[item] = file.token;
+      items.add(item);
+    }
     unawaited(
-      ref.read(myFilesImportProvider.notifier).importFiles([
-        for (final path in paths)
-          PickedAudio(path: path, name: _baseName(path)),
-      ], onSettled: (file) => source.release(file.path!)),
+      ref
+          .read(myFilesImportProvider.notifier)
+          .importFiles(
+            items,
+            onSettled: (item) => source.release(tokens[item]!),
+          ),
     );
     if (!_opening && !ref.read(myFilesPresenceProvider).visible) {
       _opening = true;

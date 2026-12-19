@@ -72,20 +72,19 @@ struct ScopedAccessLedgerTests {
     let first = ledger.acquire(url("one.mp3"))
     let second = ledger.acquire(url("one.mp3"))
     let denied = ledger.acquire(url("denied.mp3"))
-    #expect(first != second && denied != first && denied != second)
+    #expect(Set([first.token, second.token, denied.token]).count == 3)
     // The denied delivery has its slot but holds nothing.
     #expect(ledger.heldCount == 2)
-    ledger.release(token: denied)
+    ledger.release(token: denied.token)
     #expect(counter.stopped.isEmpty)
-    ledger.release(path: "/tmp/one.mp3")
+    // Settling out of order stops exactly the token's grant, once.
+    ledger.release(token: second.token)
     #expect(counter.stopped == ["/tmp/one.mp3"])
-    // The token that is gone does nothing; the other one is still held.
-    ledger.release(token: first)
+    ledger.release(token: second.token)
+    ledger.release(token: 999)
     #expect(counter.stopped.count == 1)
     #expect(ledger.heldCount == 1)
-    ledger.release(token: second)
-    ledger.release(path: "/tmp/one.mp3")
-    ledger.release(path: "/tmp/unknown.mp3")
+    ledger.release(token: first.token)
     #expect(ledger.heldCount == 0)
     #expect(counter.stopped.count == 2)
   }
@@ -94,16 +93,18 @@ struct ScopedAccessLedgerTests {
 struct FileDropBridgeTests {
   /// A bridge whose hand-overs are recorded and answered by `answer`.
   func bridge(_ counter: AccessCounter, answer: @escaping (Int) -> Bool = { _ in true })
-    -> (FileDropBridge, () -> [[String]])
+    -> (FileDropBridge, () -> [[Delivery]])
   {
     let bridge = FileDropBridge(access: counter.ledger())
-    var sent: [[String]] = []
-    bridge.send = { paths, done in
-      sent.append(paths)
+    var sent: [[Delivery]] = []
+    bridge.send = { files, done in
+      sent.append(files)
       done(answer(sent.count))
     }
     return (bridge, { sent })
   }
+
+  func paths(_ drops: [[Delivery]]) -> [[String]] { drops.map { $0.map { $0.path } } }
 
   @Test func dropsThatWaitHoldNoGrantAndTerminateDropsThem() {
     let counter = AccessCounter()
@@ -125,9 +126,10 @@ struct FileDropBridgeTests {
     let (bridge, _) = bridge(counter)
     bridge.drop(urls: [url("a.mp3"), url("b.mp3")])
     bridge.drop(urls: [url("c.mp3")])
-    #expect(bridge.takePending() == [["/tmp/a.mp3", "/tmp/b.mp3"], ["/tmp/c.mp3"]])
+    let drops = bridge.takePending()
+    #expect(paths(drops) == [["/tmp/a.mp3", "/tmp/b.mp3"], ["/tmp/c.mp3"]])
     #expect(bridge.heldGrants == 3)
-    bridge.release(path: "/tmp/a.mp3")
+    bridge.release(token: drops[0][0].token)
     #expect(bridge.heldGrants == 2)
     bridge.terminate()
     #expect(bridge.heldGrants == 0)
@@ -152,8 +154,9 @@ struct FileDropBridgeTests {
     #expect(counter.stopped.count == 1)
     #expect(bridge.heldGrants == 1)
     // Its settlement releases it, once.
-    bridge.release(path: "/tmp/a.mp3")
-    bridge.release(path: "/tmp/a.mp3")
+    let token = sent()[0][0].token
+    bridge.release(token: token)
+    bridge.release(token: token)
     #expect(bridge.heldGrants == 0)
     #expect(counter.stopped.count == 2)
   }
@@ -171,28 +174,63 @@ struct FileDropBridgeTests {
     #expect(sent().isEmpty)
   }
 
-@Test func deniedStartDoesNotConsumeNextGrantForSamePath() {
-  let file = url("same.mp3")
-  var attempts = 0
-  var stops = 0
-  let bridge = FileDropBridge(access: ScopedAccessLedger(
-    start: { _ in
-      attempts += 1
-      return attempts == 2
-    },
-    stop: { _ in stops += 1 }))
-  bridge.drop(urls: [file])
-  bridge.drop(urls: [file])
+  // The verifier's probe (denied_grant), unchanged except that each release
+  // passes the token of the delivery it settles, as Dart does now.
+  @Test func deniedStartDoesNotConsumeNextGrantForSamePath() {
+    let file = url("same.mp3")
+    var attempts = 0
+    var stops = 0
+    let bridge = FileDropBridge(access: ScopedAccessLedger(
+      start: { _ in
+        attempts += 1
+        return attempts == 2
+      },
+      stop: { _ in stops += 1 }))
+    bridge.drop(urls: [file])
+    bridge.drop(urls: [file])
 
-  #expect(bridge.takePending() == [[file.path], [file.path]])
-  #expect(bridge.heldGrants == 1)
+    let drops = bridge.takePending()
+    #expect(paths(drops) == [[file.path], [file.path]])
+    #expect(bridge.heldGrants == 1)
 
-  bridge.release(path: file.path) // First delivery had no grant.
-  #expect(bridge.heldGrants == 1)
-  #expect(stops == 0)
+    bridge.release(token: drops[0][0].token) // First delivery had no grant.
+    #expect(bridge.heldGrants == 1)
+    #expect(stops == 0)
 
-  bridge.release(path: file.path) // Second delivery is now done.
-  #expect(bridge.heldGrants == 0)
-  #expect(stops == 1)
-}
+    bridge.release(token: drops[1][0].token) // Second delivery is now done.
+    #expect(bridge.heldGrants == 0)
+    #expect(stops == 1)
+  }
+
+  // The verifier's probe (reverse_settle), adapted to tokens: release B's
+  // token first, then A's; the same expectations.
+  @Test func warmSettlementDoesNotStopPendingDeliveryGrant() {
+    let file = url("same.mp3")
+    var attempts = 0
+    var stops = 0
+    let bridge = FileDropBridge(access: ScopedAccessLedger(
+      start: { _ in
+        attempts += 1
+        return attempts == 1
+      },
+      stop: { _ in stops += 1 }))
+    var sent: [[Delivery]] = []
+    bridge.send = { files, done in
+      sent.append(files)
+      done(true)
+    }
+    bridge.drop(urls: [file])
+    let pending = bridge.takePending()
+    #expect(paths(pending) == [[file.path]]) // A has the grant.
+    bridge.drop(urls: [file])                // B has no grant.
+    #expect(bridge.heldGrants == 1)
+
+    bridge.release(token: sent[0][0].token) // B settles first.
+    #expect(bridge.heldGrants == 1)
+    #expect(stops == 0)
+
+    bridge.release(token: pending[0][0].token) // A settles last.
+    #expect(bridge.heldGrants == 0)
+    #expect(stops == 1)
+  }
 }

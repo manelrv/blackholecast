@@ -37,12 +37,18 @@ void main() {
         );
       }
 
+      // Adapted: the payload now carries the delivery token.
       send('drop', {
-        'paths': ['/a/One.mp3'],
+        'files': [
+          {'path': '/a/One.mp3', 'token': 1},
+        ],
       });
       send('hover', true);
       final drops = <List<String>>[];
-      MethodChannelFileDropSource().listen(onHover: (_) {}, onDrop: drops.add);
+      MethodChannelFileDropSource().listen(
+        onHover: (_) {},
+        onDrop: (files) => drops.add([for (final f in files) f.path]),
+      );
       await Future<void>.delayed(Duration.zero);
       expect(drops, [
         ['/a/One.mp3'],
@@ -113,20 +119,25 @@ void main() {
     const hover = MethodChannel('blackholecast/file_drop_hover');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final released = <String>[];
+    final released = <int>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'takePending') {
         return [
+          // Adapted: each delivery carries its token.
           {
-            'paths': ['/a/One.mp3'],
+            'files': [
+              {'path': '/a/One.mp3', 'token': 11},
+            ],
           },
           {
-            'paths': ['/a/Two.mp3'],
+            'files': [
+              {'path': '/a/Two.mp3', 'token': 12},
+            ],
           },
         ];
       }
       if (call.method == 'release') {
-        released.add((call.arguments as Map)['path'] as String);
+        released.add((call.arguments as Map)['token'] as int);
       }
       return null;
     });
@@ -151,7 +162,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(library.imported, ['One.mp3', 'Two.mp3']);
-    expect(released, ['/a/One.mp3', '/a/Two.mp3']);
+    expect(released, [11, 12]);
     final screen = find.byType(MyFilesScreen);
     expect(screen, findsOneWidget);
     Navigator.of(tester.element(screen)).pop();

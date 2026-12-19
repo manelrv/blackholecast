@@ -5,10 +5,10 @@ import '../../domain/file_drop.dart';
 /// [FileDropSource] over two method channels served by `AppDelegate.swift`
 /// and `MainFlutterWindow.swift` (macOS).
 ///
-/// `blackholecast/file_drop`: native calls `drop` with `{paths: [...]}` when
+/// `blackholecast/file_drop`: native calls `drop` with `{files: [{path, token}]}` when
 /// files are dropped, once [listen] has collected what was dropped before
 /// Dart was ready with `takePending` (native keeps those until then, so none
-/// is lost or evicted); Dart calls `release` with `{path}` when it is done
+/// is lost or evicted); Dart calls `release` with `{token}` when it is done
 /// with a file, and `unavailable` when it will never listen (the start-up
 /// error screen).
 ///
@@ -31,18 +31,24 @@ class MethodChannelFileDropSource implements FileDropSource {
   @override
   void listen({
     required void Function(bool over) onHover,
-    required void Function(List<String> paths) onDrop,
-    void Function(List<String> paths)? onEarly,
+    required void Function(List<DroppedFile> files) onDrop,
+    void Function(List<DroppedFile> files)? onEarly,
   }) {
-    List<String> pathsOf(Object? payload) {
-      final paths = payload is Map ? payload['paths'] : null;
-      return paths is List
-          ? paths.whereType<String>().toList(growable: false)
-          : const [];
+    List<DroppedFile> filesOf(Object? payload) {
+      final files = payload is Map ? payload['files'] : null;
+      if (files is! List) return const [];
+      return [
+        for (final file in files)
+          if (file is Map && file['path'] is String && file['token'] is int)
+            DroppedFile(
+              path: file['path'] as String,
+              token: file['token'] as int,
+            ),
+      ];
     }
 
     void deliver(Object? payload) {
-      final list = pathsOf(payload);
+      final list = filesOf(payload);
       if (list.isNotEmpty) onDrop(list);
     }
 
@@ -54,7 +60,7 @@ class MethodChannelFileDropSource implements FileDropSource {
       if (call.method == 'drop') deliver(call.arguments);
     });
     _takePending((early) {
-      final all = [for (final drop in early) ...pathsOf(drop)];
+      final all = [for (final drop in early) ...filesOf(drop)];
       if (all.isNotEmpty) (onEarly ?? onDrop)(all);
     });
   }
@@ -83,9 +89,9 @@ class MethodChannelFileDropSource implements FileDropSource {
   }
 
   @override
-  void release(String path) {
+  void release(int token) {
     _channel
-        .invokeMethod<void>('release', {'path': path})
+        .invokeMethod<void>('release', {'token': token})
         .catchError((Object _) {});
   }
 }

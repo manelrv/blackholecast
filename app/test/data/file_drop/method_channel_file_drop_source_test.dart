@@ -1,6 +1,16 @@
 import 'package:blackholecast/data/file_drop/method_channel_file_drop_source.dart';
+import 'package:blackholecast/domain/file_drop.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+Map<String, Object> _file(String path, int token) => {
+  'path': path,
+  'token': token,
+};
+
+List<(String, int)> _view(List<DroppedFile> files) => [
+  for (final f in files) (f.path, f.token),
+];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,7 +35,7 @@ void main() {
 
   test('hover and drop calls reach the listeners', () async {
     final hovers = <bool>[];
-    final drops = <List<String>>[];
+    final drops = <List<DroppedFile>>[];
     MethodChannelFileDropSource().listen(
       onHover: hovers.add,
       onDrop: drops.add,
@@ -33,11 +43,11 @@ void main() {
     await native(hoverChannel, 'hover', true);
     await native(hoverChannel, 'hover', false);
     await native(channel, 'drop', {
-      'paths': ['/a/One.mp3', '/a/Two.flac'],
+      'files': [_file('/a/One.mp3', 1), _file('/a/Two.flac', 2)],
     });
     expect(hovers, [true, false]);
-    expect(drops, [
-      ['/a/One.mp3', '/a/Two.flac'],
+    expect(drops.map(_view), [
+      [('/a/One.mp3', 1), ('/a/Two.flac', 2)],
     ]);
   });
 
@@ -48,15 +58,15 @@ void main() {
       asked++;
       return [
         {
-          'paths': ['/a/One.mp3'],
+          'files': [_file('/a/One.mp3', 1)],
         },
         {
-          'paths': ['/a/Two.mp3', '/a/Three.mp3'],
+          'files': [_file('/a/Two.mp3', 2), _file('/a/Three.mp3', 3)],
         },
       ];
     });
-    final drops = <List<String>>[];
-    final early = <List<String>>[];
+    final drops = <List<DroppedFile>>[];
+    final early = <List<DroppedFile>>[];
     MethodChannelFileDropSource().listen(
       onHover: (_) {},
       onDrop: drops.add,
@@ -65,8 +75,8 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(asked, 1);
     expect(drops, isEmpty);
-    expect(early, [
-      ['/a/One.mp3', '/a/Two.mp3', '/a/Three.mp3'],
+    expect(early.map(_view), [
+      [('/a/One.mp3', 1), ('/a/Two.mp3', 2), ('/a/Three.mp3', 3)],
     ]);
   });
 
@@ -74,28 +84,28 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       return [
         {
-          'paths': ['/a/One.mp3'],
+          'files': [_file('/a/One.mp3', 7)],
         },
       ];
     });
-    final drops = <List<String>>[];
+    final drops = <List<DroppedFile>>[];
     MethodChannelFileDropSource().listen(onHover: (_) {}, onDrop: drops.add);
     await Future<void>.delayed(Duration.zero);
-    expect(drops, [
-      ['/a/One.mp3'],
+    expect(drops.map(_view), [
+      [('/a/One.mp3', 7)],
     ]);
   });
 
-  test('release tells native which path is done', () async {
+  test('release tells native which delivery is done', () async {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       return null;
     });
-    MethodChannelFileDropSource().release('/a/One.mp3');
+    MethodChannelFileDropSource().release(5);
     await Future<void>.delayed(Duration.zero);
     expect(calls.single.method, 'release');
-    expect(calls.single.arguments, {'path': '/a/One.mp3'});
+    expect(calls.single.arguments, {'token': 5});
   });
 
   test('declineDrops tells native this side never listens', () async {
@@ -110,16 +120,20 @@ void main() {
 
   test('malformed payloads and unknown calls are ignored', () async {
     final hovers = <bool>[];
-    final drops = <List<String>>[];
+    final drops = <List<DroppedFile>>[];
     MethodChannelFileDropSource().listen(
       onHover: hovers.add,
       onDrop: drops.add,
     );
     await native(hoverChannel, 'hover', 'yes');
     await native(channel, 'drop', 'nope');
-    await native(channel, 'drop', {'paths': []});
+    await native(channel, 'drop', {'files': []});
     await native(channel, 'drop', {
-      'paths': [1, null],
+      'files': [
+        {'path': 1, 'token': 1},
+        {'path': '/a/x.mp3'},
+        null,
+      ],
     });
     await native(channel, 'other', null);
     expect(hovers, isEmpty);
