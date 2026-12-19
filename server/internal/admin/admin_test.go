@@ -215,7 +215,7 @@ func TestAdminHostServesNothingElse(t *testing.T) {
 
 func TestSettingsFromEnv(t *testing.T) {
 	full := map[string]string{
-		"BLACKHOLECAST_ADMIN_HOST":            "admin.blackholecast.com",
+		"BLACKHOLECAST_ADMIN_HOST":            "admin.example.com",
 		"BLACKHOLECAST_ADMIN_TEAM_DOMAIN":     "https://team.cloudflareaccess.com",
 		"BLACKHOLECAST_ADMIN_AUD":             "abc123",
 		"BLACKHOLECAST_ADMIN_EMAILS":          " Me@Example.com, you@example.com ,",
@@ -223,7 +223,7 @@ func TestSettingsFromEnv(t *testing.T) {
 	}
 	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	st, ok := admin.SettingsFromEnv(get(full))
-	if !ok || st.Host != "admin.blackholecast.com" || st.TeamDomain != "https://team.cloudflareaccess.com" || st.Audience != "abc123" ||
+	if !ok || st.Host != "admin.example.com" || st.TeamDomain != "https://team.cloudflareaccess.com" || st.Audience != "abc123" ||
 		strings.Join(st.Emails, "|") != "Me@Example.com|you@example.com" {
 		t.Fatalf("full = %+v, %v", st, ok)
 	}
@@ -249,8 +249,8 @@ func TestSettingsFromEnv(t *testing.T) {
 		"other domain":  {"BLACKHOLECAST_ADMIN_TEAM_DOMAIN", "https://team.example.com"},
 		"team path":     {"BLACKHOLECAST_ADMIN_TEAM_DOMAIN", "https://team.cloudflareaccess.com/x"},
 		"team userinfo": {"BLACKHOLECAST_ADMIN_TEAM_DOMAIN", "https://a@team.cloudflareaccess.com"},
-		"host scheme":   {"BLACKHOLECAST_ADMIN_HOST", "https://admin.blackholecast.com"},
-		"host path":     {"BLACKHOLECAST_ADMIN_HOST", "admin.blackholecast.com/x"},
+		"host scheme":   {"BLACKHOLECAST_ADMIN_HOST", "https://admin.example.com"},
+		"host path":     {"BLACKHOLECAST_ADMIN_HOST", "admin.example.com/x"},
 	} {
 		m := without(mod[0])
 		m[mod[0]] = mod[1]
