@@ -152,6 +152,9 @@ const (
 	busyLogWindow        = time.Minute
 	discoverFetchTimeout = 10 * time.Second
 	discoverBackoff      = 60 * time.Second
+	// blockingSlotWait is how long a blockingStale cache waits for a free fetch
+	// slot before it treats the read as not made.
+	blockingSlotWait = time.Second
 )
 
 var errDiscoverBusy = errors.New("discover: too many upstream fetches in flight")
@@ -222,6 +225,20 @@ func (g *fetchGuard) acquire(capped bool) bool {
 	}
 }
 
+// waitFree waits until a fetch slot is free (without keeping it) or ctx or
+// deadline ends; the caller then tries acquire again.
+func (g *fetchGuard) waitFree(ctx context.Context, deadline <-chan time.Time) bool {
+	select {
+	case g.slots <- struct{}{}:
+		<-g.slots
+		return true
+	case <-ctx.Done():
+		return false
+	case <-deadline:
+		return false
+	}
+}
+
 func (g *fetchGuard) release(capped bool) {
 	<-g.slots
 	if capped {
@@ -262,15 +279,22 @@ func (g *fetchGuard) fail(endpoint string, err error) {
 // entry stays until evicted and is served at once while one background fetch
 // refreshes it; if that fetch fails the key is left alone for the backoff.
 type flightCache[V any] struct {
-	mu      sync.Mutex
-	name    string // endpoint, for the failure log
-	capped  bool   // counts against the guard's capped places
-	nested  bool   // looked up from inside another cache's fetch, which already holds a slot
-	max     int
-	now     func() time.Time
-	guard   *fetchGuard
-	entries map[string]flightEntry[V]
-	calls   map[string]*call[V]
+	mu     sync.Mutex
+	name   string // endpoint, for the failure log
+	capped bool   // counts against the guard's capped places
+	nested bool   // looked up from inside another cache's fetch, which already holds a slot
+	// blockingStale, when set, makes an expired entry wait for its refresh and
+	// be served stale only if that refresh fails; an entry expired for longer
+	// than blockingStale is not served at all (a failed refresh is an error).
+	// Stale follows only a read that failed in the request's own attempt: the
+	// failure backoff does not suppress the read, and a full guard is waited
+	// out (blockingSlotWait) before the entry is served as stale.
+	blockingStale time.Duration
+	max           int
+	now           func() time.Time
+	guard         *fetchGuard
+	entries       map[string]flightEntry[V]
+	calls         map[string]*call[V]
 }
 
 type flightEntry[V any] struct {
@@ -297,31 +321,76 @@ func newFlightCache[V any](name string, max int, now func() time.Time, guard *fe
 // waiting stops with ctx.Err() when ctx ends. Fetches are not tied to any
 // caller's context but have the guard's deadline.
 func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.Context) (V, time.Duration, error)) (v V, stale bool, err error) {
-	c.mu.Lock()
-	now := c.now()
-	e, have := c.entries[key]
-	if have && now.Before(e.expires) {
-		c.mu.Unlock()
-		return e.v, false, nil
-	}
-	f, running := c.calls[key]
-	busy := false
-	if !running && !(have && now.Before(e.retryAfter)) {
+	var slotDeadline <-chan time.Time
+	var f *call[V]
+	var e flightEntry[V]
+	var have, busy bool
+	for {
+		c.mu.Lock()
+		now := c.now()
+		e, have = c.entries[key]
+		if have && now.Before(e.expires) {
+			c.mu.Unlock()
+			return e.v, false, nil
+		}
+		if have && c.blockingStale > 0 && !now.Before(e.expires.Add(c.blockingStale)) {
+			have = false
+		}
+		var running bool
+		f, running = c.calls[key]
+		busy = false
+		// A blocking cache answers stale only after a read that failed in this
+		// request's attempt, so the key's failure backoff does not suppress its
+		// probing read (requests on the key still share one read).
+		inBackoff := have && now.Before(e.retryAfter) && c.blockingStale == 0
+		if running || inBackoff {
+			c.mu.Unlock()
+			break
+		}
 		if c.nested || c.guard.acquire(c.capped) {
 			f, running = &call[V]{done: make(chan struct{})}, true
 			c.calls[key] = f
 			go c.run(context.WithoutCancel(ctx), key, f, fetch)
-		} else {
+			c.mu.Unlock()
+			break
+		}
+		c.mu.Unlock()
+		if c.blockingStale == 0 {
 			busy = true
+			break
+		}
+		// Guard full and nothing failed yet: wait for a slot, bounded by the
+		// request and a short deadline, then look at the key again.
+		if slotDeadline == nil {
+			timer := time.NewTimer(blockingSlotWait)
+			defer timer.Stop()
+			slotDeadline = timer.C
+		}
+		if !c.guard.waitFree(ctx, slotDeadline) {
+			if ctx.Err() != nil {
+				return v, false, ctx.Err()
+			}
+			busy = true
+			break
 		}
 	}
-	c.mu.Unlock()
 
 	if busy {
 		c.guard.fail(c.name, errDiscoverBusy)
 	}
-	if have {
+	if have && (c.blockingStale == 0 || f == nil) {
 		return e.v, true, nil
+	}
+	if have {
+		select {
+		case <-f.done:
+		case <-ctx.Done():
+			return v, false, ctx.Err()
+		}
+		if f.err != nil {
+			return e.v, true, nil
+		}
+		return f.v, false, nil
 	}
 	if busy {
 		return v, false, errDiscoverBusy

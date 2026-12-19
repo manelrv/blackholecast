@@ -2046,6 +2046,116 @@ paths:
                 error:
                   code: transcripts_unavailable
                   message: transcript storage is not configured on this server
+  /v1/announcements:
+    get:
+      operationId: getAnnouncements
+      summary: Current announcements for this app
+      description: >
+        The announcements the maintainer published (scheduled maintenance, an
+        outage, a new feature, "update the app") that are current now
+        (`startsAt <= now < endsAt`, by the server clock) and are meant for this
+        app: an announcement limited to some platforms, a build range or some
+        languages is left out when `platform`, `build` or `lang` is outside
+        that limit, or absent (an app that does not say who it is only gets the
+        unrestricted ones). Each is answered in one language: `lang` when the
+        announcement has a text in it (`en`, `es` or `ca`), English otherwise.
+        Critical ones first, then the newest start, then `id`. The app keeps
+        the ids of the ones the user dismissed on the device; non-critical
+        ones are dismissible, critical ones are not while they are current.
+
+
+        Open to every app that holds the app token (no account: an
+        announcement such as "this version no longer syncs, update" must reach a
+        signed-out or outdated app). The server does not know or record who
+        reads an announcement or who dismissed it: nothing about the request is
+        stored and the query values are never logged. Answers are cached in
+        memory for 1 minute per (`platform`, `build`, `lang`), so a published,
+        edited or deleted announcement shows within about a minute, and one is
+        never returned outside its `startsAt`/`endsAt`, cached or not. An
+        expired answer is served at once (`X-Cache: stale`) while it
+        refreshes; if the refresh fails it is kept for at most 3 more minutes,
+        without its critical announcements, then the answer is 503. Requests are rate limited per client IP like the other read
+        endpoints.
+      tags: [announcements]
+      security:
+        - AppToken: []
+      parameters:
+        - name: platform
+          in: query
+          required: false
+          description: The platform of the app.
+          schema:
+            type: string
+            enum: [ios, android, macos, windows, linux]
+          example: ios
+        - name: build
+          in: query
+          required: false
+          description: The build number of the app (the number after the `+` in the version).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+          example: 18
+        - name: lang
+          in: query
+          required: false
+          description: >
+            The language of the app, 2 or 3 lower-case letters (case-insensitive;
+            empty is absent). Absent or without a text in it: English.
+          schema:
+            type: string
+            pattern: "^[A-Za-z]{2,3}$"
+          example: ca
+      responses:
+        "200":
+          description: The current announcements (possibly none, then an empty array).
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached answer was served."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnnouncementsResponse"
+              example:
+                announcements:
+                  - id: maintenance-2026-12-20
+                    kind: maintenance
+                    critical: false
+                    title: Scheduled maintenance
+                    body: Sync will be paused on Saturday from 10:00 to 11:00 UTC.
+                    link: null
+                    startsAt: "2026-12-18T09:00:00Z"
+                    endsAt: "2026-12-20T11:00:00Z"
+        "400":
+          description: Invalid or repeated parameter (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_request
+                  message: build must be an integer between 1 and 2147483647
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          description: >
+            Code `announcements_unavailable`: no database is configured on this
+            server (`DATABASE_URL`) or it could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: announcements_unavailable
+                  message: announcements are not available on this server
 components:
   responses:
     DiscoverInvalidRequest:
@@ -2350,6 +2460,53 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RadioStation"
+    Announcement:
+      type: object
+      additionalProperties: true
+      required: [id, kind, critical, title, body, link, startsAt, endsAt]
+      properties:
+        id:
+          type: string
+          description: >
+            Stable slug (lower-case letters, digits and single hyphens, at most
+            64). The app stores it on the device when the user dismisses the
+            announcement.
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        kind:
+          type: string
+          description: >
+            What the announcement is about. Today one of `maintenance`,
+            `outage`, `feature`, `update` or `info` (the server only publishes
+            those), but the set is open: an app treats a value it does not know
+            as `info` instead of failing, so adding a kind never breaks an
+            older app.
+        critical:
+          type: boolean
+          description: Shown as a banner that cannot be dismissed, while it is current.
+        title:
+          type: string
+          description: In the requested language, or English. 1 to 80 characters.
+        body:
+          type: string
+          description: In the requested language, or English. 1 to 500 characters.
+        link:
+          type: [string, "null"]
+          description: An https page with more information, or null.
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+    AnnouncementsResponse:
+      type: object
+      additionalProperties: true
+      required: [announcements]
+      properties:
+        announcements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Announcement"
     PersonResponse:
       type: object
       additionalProperties: true
