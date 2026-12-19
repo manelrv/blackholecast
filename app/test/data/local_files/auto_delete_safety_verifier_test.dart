@@ -256,4 +256,57 @@ void main() {
     await expectLater(library.deleteIf(id, (_) async => true), throwsException);
     await intact();
   });
+
+  test(
+    'changing a rule cannot rearm deletion after the Keep row is lost',
+    () async {
+      await states.markPlayed(localFilesFeedUrl, id);
+      await store.writeSettings(finish);
+      final service = start();
+      await service.keep(id);
+      await db.customStatement('DELETE FROM settings WHERE key = ?', [
+        LocalSettings.myFilesAutoDeleteMarks,
+      ]);
+      expect((await store.readMarks()).corrupt, isTrue);
+
+      await store.writeSettings(
+        const AutoDeleteSettings(played: PlayedFilesRule.afterOneDay),
+      );
+      now = now.add(day * 2);
+      await service.run();
+      await intact();
+      expect((await store.readMarks()).corrupt, isTrue);
+    },
+  );
+
+  test('an observed exit fences an already-running deletion pass', () async {
+    await store.writeSettings(age);
+    await store.updateMarks(
+      (_) => AutoDeleteMarks(warned: {id: now.subtract(day * 8)}),
+    );
+    final service = start();
+    armed = true;
+    final pass = service.run();
+    final held = await Future.any<bool>([
+      reached.future.then((_) => true),
+      pass.then((_) => false),
+    ]);
+    expect(held, isTrue, reason: 'reach the pre-transaction folder lookup');
+    late Future<void> warning;
+    try {
+      await states.savePosition(
+        localFilesFeedUrl,
+        id,
+        const Duration(minutes: 2),
+      );
+      warning = service.updateWarnings(left: {id});
+      await states.markUnplayed(localFilesFeedUrl, id);
+    } finally {
+      release.complete();
+      await pass;
+    }
+    await warning;
+    await intact();
+    expect((await store.readMarks()).warned[id], now);
+  });
 }

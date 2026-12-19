@@ -76,6 +76,10 @@ class MyFilesAutoDelete {
   late final StreamSubscription<PlaybackState> _playerSub;
   String? _loaded;
   Future<void> _tail = Future.value();
+
+  /// Files the screen saw leave the warning list whose marks the queued pass
+  /// has not dropped yet: never deleted meanwhile.
+  final _left = <String>{};
   var _disposed = false;
 
   /// The id of the file of My files the player holds (playing or not).
@@ -91,8 +95,14 @@ class MyFilesAutoDelete {
   /// setting changed, or when the list is shown): deletes nothing. [left] are
   /// files the caller saw leave the list: their marks go first, whatever a
   /// fresh look says, so one that came back starts a new window.
-  Future<void> updateWarnings({Set<String> left = const {}}) =>
-      _enqueue(deleting: false, left: left);
+  ///
+  /// The exits take effect at once, in memory: a deleting pass that is already
+  /// running consults [_left] in its last check, so a file the screen saw
+  /// leave is not deleted on its old mark even if it has come back since.
+  Future<void> updateWarnings({Set<String> left = const {}}) {
+    _left.addAll(left);
+    return _enqueue(deleting: false, left: left);
+  }
 
   /// Writes a clean marks row in which every file there is now counts as kept
   /// (the way out of unreadable marks: nothing is lost by it). Serialized with
@@ -134,6 +144,7 @@ class MyFilesAutoDelete {
           kept: m.kept,
         ),
       );
+      _left.removeAll(left);
     }
     final settings = await _store.readSettings();
     final marks = await _store.readMarks();
@@ -189,6 +200,8 @@ class MyFilesAutoDelete {
   Future<void> _deleteIfStillDue(LocalFile reviewed) async {
     final id = reviewed.id;
     final deleted = await _library.deleteIf(id, (current) async {
+      // The screen saw it leave the list: its mark is about to go.
+      if (_left.contains(id)) return false;
       // Another file under the same id is not the one that was reviewed.
       if (current.id != id ||
           current.addedAt != reviewed.addedAt ||
@@ -207,7 +220,7 @@ class MyFilesAutoDelete {
         now: _clock(),
         loadedId: _loadedId(),
       ).delete.contains(id);
-    }, stillAllowed: () => _loadedId() != id);
+    }, stillAllowed: () => _loadedId() != id && !_left.contains(id));
     if (!deleted) return;
     await _store.updateMarks(
       (m) => AutoDeleteMarks(
