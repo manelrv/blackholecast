@@ -388,7 +388,7 @@ void main() {
       scratch.deleteSync(recursive: true);
     });
 
-    test('the file, its state, queue entry and copy go through '
+    test('the file, its state and its copy go through '
         'LocalFileLibrary.delete; a kept and an unplayed file stay', () async {
       final real = DriftLocalFileLibrary(
         db,

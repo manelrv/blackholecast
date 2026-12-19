@@ -19,6 +19,7 @@ import 'package:blackholecast/domain/listening_history.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/domain/local_file_picker.dart';
 import 'package:blackholecast/domain/local_files.dart';
+import 'package:blackholecast/domain/my_files_auto_delete_service.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -42,6 +43,7 @@ import 'package:blackholecast/domain/radio_favourites.dart';
 import 'package:blackholecast/state/announcements.dart';
 import 'package:blackholecast/state/discover.dart';
 import 'package:blackholecast/state/my_files.dart';
+import 'package:blackholecast/state/my_files_auto_delete.dart';
 import 'package:blackholecast/state/radio.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/shell/app_shell.dart'
@@ -137,6 +139,8 @@ Future<void> pumpApp(
   LocalFilePicker? localFilePicker,
   MyFilesViewStore? myFilesViewStore,
   ImportFolderStore? importFolderStore,
+  AutoDeleteStore? autoDeleteStore,
+  DateTime Function()? autoDeleteClock,
   String? deviceRegion = 'ES',
   // The synced transcript ledger, the "server transcript quota is full" flag,
   // the sync stamp of the podcast settings and the Mac's general setting:
@@ -276,6 +280,11 @@ Future<void> pumpApp(
         importFolderStoreProvider.overrideWithValue(
           importFolderStore ?? MemoryImportFolderStore(),
         ),
+        autoDeleteStoreProvider.overrideWithValue(
+          autoDeleteStore ?? MemoryAutoDeleteStore(),
+        ),
+        if (autoDeleteClock != null)
+          autoDeleteClockProvider.overrideWithValue(autoDeleteClock),
         lastStationStoreProvider.overrideWithValue(
           lastStationStore ?? MemoryLastStationStore(),
         ),

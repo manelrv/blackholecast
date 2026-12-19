@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../state/my_files_auto_delete.dart';
 import '../state/providers.dart';
 import '../ui/downloads/download_stall.dart' show downloadStallProvider;
 
@@ -30,6 +31,7 @@ class _DownloadAutomationState extends ConsumerState<DownloadAutomation> {
   void initState() {
     super.initState();
     ref.read(deleteAfterListeningProvider);
+    ref.read(myFilesAutoDeleteProvider);
     ref.read(chapterDownloadsProvider);
     // The stall count runs from app start, not from the first screen. A
     // listener, not a read: a provider nobody listens to is paused.
@@ -54,6 +56,9 @@ class _DownloadAutomationState extends ConsumerState<DownloadAutomation> {
       state == AppLifecycleState.inactive;
 
   void _run() {
+    // My files' automatic deletion (S9): never throws, and does nothing while
+    // both settings are Never.
+    unawaited(ref.read(myFilesAutoDeleteProvider).run());
     // A failure only means no automatic download this time.
     unawaited(
       ref
