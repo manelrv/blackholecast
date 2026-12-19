@@ -139,7 +139,11 @@ class MainFlutterWindow: NSWindow {
     // (AppDelegate.swift, lib/data/opml/incoming_opml_source.dart).
     OpmlOpenBridge.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
 
-    // Files dragged onto the window (.opml, .zip): see the extension below.
+    // `blackholecast/file_drop`: the other files dropped on the window
+    // (audio for My files), see FileDropBridge in AppDelegate.swift.
+    FileDropBridge.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
+
+    // Files dragged onto the window: see the extension below.
     registerForDraggedTypes([.fileURL])
 
     super.awakeFromNib()
@@ -219,9 +223,12 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
-/// Drag destination: an `.opml` or a data export `.zip` dropped on the window
-/// goes to `OpmlOpenBridge` (AppDelegate.swift), the same path as Open With.
-/// Anything else is refused, so the window shows no drop highlight.
+/// Drag destination: files dropped on the window. An `.opml` or a data export
+/// `.zip` goes to `OpmlOpenBridge` (AppDelegate.swift), the same path as Open
+/// With; every other file goes to `FileDropBridge` as a path, and Dart decides
+/// (My files takes audio and refuses the rest naming the extension). A drop
+/// with a folder, or with several `.opml`/`.zip`, is refused, so the window
+/// shows no drop highlight.
 extension MainFlutterWindow: NSDraggingDestination {
   private func droppedURLs(_ sender: NSDraggingInfo) -> [URL] {
     let objects = sender.draggingPasteboard.readObjects(
@@ -230,16 +237,33 @@ extension MainFlutterWindow: NSDraggingDestination {
     return (objects as? [URL]) ?? []
   }
 
+  /// Audio drops are refused once Dart said it never listens (start-up error);
+  /// a lone .opml/.zip still goes its own way.
+  private func accepts(_ plan: OpmlOpenBridge.DropPlan) -> Bool {
+    return plan.others.isEmpty || FileDropBridge.shared.accepts
+  }
+
   func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-    return OpmlOpenBridge.acceptedDrop(droppedURLs(sender)) == nil ? [] : .copy
+    guard let plan = OpmlOpenBridge.planDrop(droppedURLs(sender)), accepts(plan) else { return [] }
+    FileDropBridge.shared.hover(true)
+    return .copy
   }
 
   func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-    return draggingEntered(sender)
+    guard let plan = OpmlOpenBridge.planDrop(droppedURLs(sender)), accepts(plan) else { return [] }
+    return .copy
+  }
+
+  func draggingExited(_ sender: NSDraggingInfo?) {
+    FileDropBridge.shared.hover(false)
   }
 
   func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-    return OpmlOpenBridge.shared.drop(urls: droppedURLs(sender))
+    FileDropBridge.shared.hover(false)
+    guard let plan = OpmlOpenBridge.planDrop(droppedURLs(sender)), accepts(plan) else { return false }
+    if let archive = plan.archive { OpmlOpenBridge.shared.open(url: archive) }
+    FileDropBridge.shared.drop(urls: plan.others)
+    return true
   }
 }
 

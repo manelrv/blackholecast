@@ -94,6 +94,10 @@ Future<void> pumpApp(
   PodcastRepository repository, {
   String locale = 'en',
   ShellTab tab = ShellTab.library,
+  // false: leave the tab the app starts on alone, as a launch does. The final
+  // tap on [tab] is a user action: on the tab that is already selected it
+  // pops that tab's routes.
+  bool selectTab = true,
   void Function(Podcast, Episode)? onEpisodeTap,
   EpisodePlayer? player,
   EpisodeStateRepository? episodeStates,
@@ -334,7 +338,7 @@ Future<void> pumpApp(
     ),
   );
   await tester.pumpAndSettle();
-  if (tab != ShellTab.home) await openTab(tester, tab);
+  if (selectTab && tab != ShellTab.home) await openTab(tester, tab);
 }
 
 Podcast podcastOf(

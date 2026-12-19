@@ -28,6 +28,7 @@ class PlatformServices {
     this.clientDecorations = false,
     this.ctrlShortcuts = false,
     this.openedFiles = false,
+    this.fileDrop = false,
     this.carPlay = false,
   });
 
@@ -102,6 +103,12 @@ class PlatformServices {
   /// macOS, Android).
   final bool openedFiles;
 
+  /// Audio files dragged onto the window reach My files through the
+  /// `blackholecast/file_drop` channel, and My files shows its drop zone
+  /// (T6 of `odd/tasks/i42-local-audio.md`). macOS only: Windows and Linux
+  /// have no native drop handler yet (see docs/architecture.md).
+  final bool fileDrop;
+
   /// The CarPlay browse channel (`blackholecast/carplay`, iOS only): the
   /// native CarPlay templates read the Android Auto tree through it.
   final bool carPlay;
@@ -129,6 +136,7 @@ class PlatformServices {
       other.clientDecorations == clientDecorations &&
       other.ctrlShortcuts == ctrlShortcuts &&
       other.openedFiles == openedFiles &&
+      other.fileDrop == fileDrop &&
       other.carPlay == carPlay;
 
   @override
@@ -149,6 +157,7 @@ class PlatformServices {
     clientDecorations,
     ctrlShortcuts,
     openedFiles,
+    fileDrop,
     carPlay,
   );
 }
@@ -179,6 +188,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     clientDecorations: pcDesktop,
     ctrlShortcuts: pcDesktop,
     openedFiles: ios || android || platform == TargetPlatform.macOS,
+    fileDrop: platform == TargetPlatform.macOS,
     carPlay: ios,
   );
 }

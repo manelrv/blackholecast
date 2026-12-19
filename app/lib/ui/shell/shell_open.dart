@@ -17,12 +17,18 @@ enum ShellOpenTab {
 /// [builder], put one screen on it (what the search actions do for History,
 /// Library lists...).
 class ShellOpenRequest {
-  const ShellOpenRequest(this.tab, this.builder);
+  const ShellOpenRequest(this.tab, this.builder, {this.keepOverlays = false});
 
   final ShellOpenTab tab;
 
   /// The screen to put on [tab]; null only shows the tab.
   final WidgetBuilder? builder;
+
+  /// Leave what is open over the shell (a dialog, the full player) as it is:
+  /// the screen goes on the destination underneath. For something that
+  /// arrives on its own (a file dropped on the window) and must not dismiss a
+  /// question the user is answering.
+  final bool keepOverlays;
 }
 
 /// The latest [ShellOpenRequest]; the shell listens and runs each one. Each
@@ -36,8 +42,11 @@ class ShellOpenNotifier extends Notifier<ShellOpenRequest?> {
   @override
   ShellOpenRequest? build() => null;
 
-  void open(ShellOpenTab tab, WidgetBuilder builder) =>
-      state = ShellOpenRequest(tab, builder);
+  void open(
+    ShellOpenTab tab,
+    WidgetBuilder builder, {
+    bool keepOverlays = false,
+  }) => state = ShellOpenRequest(tab, builder, keepOverlays: keepOverlays);
 
   /// Shows [tab] at its root with nothing on it, and no keyboard (Home's
   /// "keep discovering" opens Search to its shelves).
