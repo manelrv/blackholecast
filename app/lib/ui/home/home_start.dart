@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/discover.dart';
+import '../../domain/first_run.dart' show homeStartFade;
 import '../../domain/network_status.dart';
 import '../../domain/shortcuts.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -39,16 +40,34 @@ String homeStartTitle(AppLocalizations l10n, String? language) {
 /// `design/first-run/01-orbita-pantalla-completa.html`): "Start here" with the
 /// trending podcasts of the device language and the three ways to start, and
 /// one line saying what will show up here.
+///
+/// It stays open for the session (`HomeStartSession`): a follow turns its
+/// button into "Following" in place and appends the next suggestion, and the
+/// kicker row then counts the subscriptions and offers "Done".
 class HomeStartBlock extends ConsumerWidget {
   const HomeStartBlock({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final subscriptions = ref.watch(subscriptionsProvider).value?.length ?? 0;
+    // Showing with no subscriptions latches it, also again after Done.
+    if (subscriptions == 0 && !ref.watch(homeStartSessionProvider)) {
+      Future.microtask(() {
+        if (context.mounted) {
+          ref.read(homeStartSessionProvider.notifier).keepOpen();
+        }
+      });
+    }
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
     final trending = ref.watch(homeTrendingProvider);
+    final followedHere = ref.watch(homeStartSlotsProvider).followed;
     final muted = theme.textTheme.bodySmall?.copyWith(color: colors.muted);
+    final kicker = theme.textTheme.labelSmall?.copyWith(
+      color: colors.muted,
+      letterSpacing: 0.18 * 11,
+    );
     return Column(
       key: const ValueKey('home-start'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,11 +82,48 @@ class HomeStartBlock extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                l10n.homeStartKicker.toUpperCase(),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.muted,
-                  letterSpacing: 0.18 * 11,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  children: [
+                    Text(l10n.homeStartKicker.toUpperCase(), style: kicker),
+                    if (subscriptions > 0) ...[
+                      Text('  ·  ', style: kicker),
+                      if (followedHere.isNotEmpty) ...[
+                        _FollowedCovers(followedHere),
+                        const SizedBox(width: BhcSpacing.sm),
+                      ],
+                      Flexible(
+                        child: Semantics(
+                          container: true,
+                          liveRegion: true,
+                          child: Text(
+                            l10n.homeStartFollowing(subscriptions),
+                            key: const ValueKey('home-start-count'),
+                            style: kicker,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        key: const ValueKey('home-start-done'),
+                        onPressed: ref
+                            .read(homeStartSessionProvider.notifier)
+                            .close,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Semantics(
+                          label: l10n.homeStartDoneSemantics,
+                          excludeSemantics: true,
+                          child: Text(l10n.homeStartDone),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               if (trending.available) ...[
@@ -113,33 +169,44 @@ class HomeStartBlock extends ConsumerWidget {
                     key: const ValueKey('home-start-import'),
                     icon: Icons.file_download_outlined,
                     label: l10n.opmlImportAction,
-                    onTap: () => unawaited(startOpmlImport(context, ref)),
+                    onTap: () {
+                      ref
+                          .read(homeStartSessionProvider.notifier)
+                          .closeForNewLibrary();
+                      unawaited(startOpmlImport(context, ref));
+                    },
                   ),
                   const SizedBox(width: BhcSpacing.sm),
                   _Tile(
                     key: const ValueKey('home-start-sign-in'),
                     icon: Icons.person_outline,
                     label: l10n.accountSignIn,
-                    onTap: () => unawaited(openSignIn(context)),
+                    onTap: () {
+                      ref
+                          .read(homeStartSessionProvider.notifier)
+                          .closeForNewLibrary();
+                      unawaited(openSignIn(context));
+                    },
                   ),
                 ],
               ),
             ),
           ),
         ),
-        Container(
-          margin: const EdgeInsets.fromLTRB(
-            BhcSpacing.edge,
-            BhcSpacing.lg,
-            BhcSpacing.edge,
-            0,
+        if (subscriptions == 0)
+          Container(
+            margin: const EdgeInsets.fromLTRB(
+              BhcSpacing.edge,
+              BhcSpacing.lg,
+              BhcSpacing.edge,
+              0,
+            ),
+            padding: const EdgeInsets.only(top: BhcSpacing.md),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: colors.hairline)),
+            ),
+            child: Text(l10n.homeStartHint, style: muted),
           ),
-          padding: const EdgeInsets.only(top: BhcSpacing.md),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: colors.hairline)),
-          ),
-          child: Text(l10n.homeStartHint, style: muted),
-        ),
       ],
     );
   }
@@ -230,16 +297,115 @@ class _Trending extends ConsumerWidget {
         ),
       );
     }
+    final slots = ref.watch(homeStartSlotsProvider);
+    final notifier = ref.read(homeStartSlotsProvider.notifier);
+    ref.watch(subscriptionsProvider);
+    final shown = slots.slots.isNotEmpty
+        ? slots.slots
+        : notifier.initialSlots(podcasts, homeStartRows);
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : homeStartFade;
+    void followed(DiscoverPodcast p) {
+      final entry = notifier.followed(shown, p);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(l10n.homeStartFollowedSnack(p.title)),
+            action: SnackBarAction(
+              label: l10n.homeStartUndo,
+              onPressed: () => unawaited(notifier.undo(entry)),
+            ),
+          ),
+        );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Column(
         children: [
-          for (final p in podcasts.take(homeStartRows))
-            KeyedSubtree(
-              key: ValueKey('home-start-trending-${p.feedUrl}'),
-              child: FollowableDiscoverRow(podcast: p),
+          for (final p in shown)
+            // The outgoing row ignores taps too: they would fall through.
+            IgnorePointer(
+              ignoring: slots.fading.contains(p.feedUrl),
+              child: AnimatedSwitcher(
+                duration: motion,
+                switchInCurve: BhcMotion.of(context).enterCurve,
+                child: KeyedSubtree(
+                  key: ValueKey('home-start-trending-${p.feedUrl}'),
+                  child: FollowableDiscoverRow(
+                    podcast: p,
+                    onFollowStart: () => ref
+                        .read(homeStartSessionProvider.notifier)
+                        .keepOpen(force: true),
+                    onFollowed: () => followed(p),
+                  ),
+                ),
+              ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The covers of what was followed from the block this session, overlapping:
+/// the last three and a "+N" chip for the earlier ones.
+class _FollowedCovers extends StatelessWidget {
+  const _FollowedCovers(this.followed);
+
+  final List<DiscoverPodcast> followed;
+
+  static const _size = 26.0;
+  static const _step = 18.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = BhcColors.of(context);
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    final shown = followed.length > 3
+        ? followed.sublist(followed.length - 3)
+        : followed;
+    final more = followed.length - shown.length;
+    final items = <Widget>[
+      for (final p in shown)
+        DecoratedBox(
+          key: const ValueKey('home-start-followed-cover'),
+          decoration: BhcShapes.of(context)
+              .decoration(BhcShapes.of(context).row, color: background),
+          child: Padding(
+            padding: const EdgeInsets.all(1.5),
+            child: CoverImage(
+              url: p.imageUrl,
+              size: _size - 3,
+              radius: BhcShapes.of(context).row,
+            ),
+          ),
+        ),
+      if (more > 0)
+        Container(
+          width: _size,
+          height: _size,
+          alignment: Alignment.center,
+          decoration: BhcShapes.of(context).decoration(
+            BhcShapes.of(context).row,
+            color: colors.raised,
+            side: BorderSide(color: background, width: 1.5),
+          ),
+          child: Text('+$more', style: Theme.of(context).textTheme.labelSmall),
+        ),
+    ];
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: _size + (items.length - 1) * _step,
+        height: _size,
+        child: Stack(
+          children: [
+            for (var i = 0; i < items.length; i++)
+              Positioned(left: i * _step, child: items[i]),
+          ],
+        ),
       ),
     );
   }

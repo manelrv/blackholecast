@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/first_run.dart';
 import '../../domain/listening_stats.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/first_run.dart';
 import '../../state/providers.dart';
 import '../announcements/announcement_widgets.dart';
 import '../bookmarks/bookmarks_screen.dart';
@@ -33,8 +34,9 @@ import 'new_episodes.dart';
 /// Downloads, Bookmarks and Statistics, each with a one-line summary). Pull to
 /// refresh every feed. With no subscriptions it is "Start here" instead of
 /// Lists and the activity (first run, S2 of `odd/tasks/first-run.md`): the
-/// block shrinks to one row after the first follow and is gone from the third
-/// subscription.
+/// block stays open for the session once shown (`HomeStartSession`), above the
+/// new episodes; after Done it is one row with one or two subscriptions and
+/// gone from the third.
 class HomeScreen extends ConsumerWidget {
   /// [clock] is the current time (tests set it): the date line, the new
   /// episodes window and the week of the statistics summary follow it.
@@ -51,9 +53,17 @@ class HomeScreen extends ConsumerWidget {
     // Not known yet: nothing of the empty state and nothing of the lists
     // either, so a fresh install never flashes them.
     final subscriptions = ref.watch(subscriptionsProvider).value;
+    // Once the full block has shown it stays (HomeStartSession) even with
+    // subscriptions, until Done, a return from the background or a cold start.
+    final latched = ref.watch(homeStartSessionProvider);
     final start = subscriptions == null
         ? null
+        : latched
+        ? HomeStart.full
         : homeStartFor(subscriptions.length);
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : BhcMotion.of(context).enter;
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -71,9 +81,36 @@ class HomeScreen extends ConsumerWidget {
               const RefreshProgressLine(),
               const AnnouncementCards(),
               ContinueListeningRow(clock: clock),
-              NewEpisodesBlock(clock: clock),
+              // Open, the start block goes above the new episodes, so what
+              // arrives after a follow enters below and pushes nothing.
+              AnimatedSwitcher(
+                duration: motion,
+                switchInCurve: BhcMotion.of(context).enterCurve,
+                switchOutCurve: BhcMotion.of(context).enterCurve,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SizeTransition(
+                    sizeFactor: animation,
+                    alignment: Alignment.topCenter,
+                    child: child,
+                  ),
+                ),
+                child: start == HomeStart.full
+                    ? const HomeStartBlock(key: ValueKey('home-start-slot'))
+                    : const SizedBox(key: ValueKey('home-start-none')),
+              ),
+              // A zero-length AnimatedSize trips the framework, so reduced
+              // motion goes without it.
+              if (motion == Duration.zero)
+                NewEpisodesBlock(clock: clock)
+              else
+                AnimatedSize(
+                  duration: motion,
+                  curve: BhcMotion.of(context).enterCurve,
+                  alignment: Alignment.topCenter,
+                  child: NewEpisodesBlock(clock: clock),
+                ),
               const HomeStationsRow(),
-              if (start == HomeStart.full) const HomeStartBlock(),
               if (start == HomeStart.row) const HomeStartRow(),
               if (start == HomeStart.row || start == HomeStart.none) ...[
                 const SmartListsRow(),

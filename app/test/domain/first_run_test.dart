@@ -67,6 +67,7 @@ void main() {
       expect(homeStartFor(2), HomeStart.row);
       expect(homeStartFor(3), HomeStart.none);
       expect(homeStartFor(40), HomeStart.none);
+      expect(homeStartHiddenFrom, 3);
     });
   });
 }
