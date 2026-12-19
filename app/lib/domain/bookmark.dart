@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'episode_player.dart';
+import 'local_files.dart' show isLocalFeedUrl;
 import 'smart_list.dart' show isSyncableFeedUrl, newSmartListId;
 
 /// The most characters (runes, not bytes) of a bookmark note: the server's limit.
@@ -32,6 +33,9 @@ bool isValidBookmarkNote(String note) =>
     !_noteForbidden.hasMatch(note);
 
 /// The problems of the given values (empty when the server would accept them).
+/// The reserved feed URL of My files is the one exception to the http(s) rule
+/// of [feedUrl]: such a bookmark is kept on the device and never sent (S4 of
+/// I42), so the server's check does not apply to it.
 Set<BookmarkIssue> bookmarkIssues({
   required String id,
   required String feedUrl,
@@ -42,7 +46,8 @@ Set<BookmarkIssue> bookmarkIssues({
   final guidBytes = utf8.encode(guid).length;
   return {
     if (!_uuid.hasMatch(id)) BookmarkIssue.id,
-    if (!isSyncableFeedUrl(feedUrl, plain: true)) BookmarkIssue.feedUrl,
+    if (!isLocalFeedUrl(feedUrl) && !isSyncableFeedUrl(feedUrl, plain: true))
+      BookmarkIssue.feedUrl,
     if (guidBytes < 1 ||
         guidBytes > 1024 ||
         guid.contains('\u0000') ||

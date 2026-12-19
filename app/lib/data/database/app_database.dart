@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:drift/drift.dart';
 
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import 'app_database.steps.dart';
 import 'episode_search_index.dart';
 import 'sync_keys.dart';
@@ -425,9 +426,16 @@ class AppDatabase extends _$AppDatabase {
   /// Records a local change of one synced item in `sync_outbox` (one row per
   /// item) with a fresh generation. Call it in the transaction of the change.
   ///
-  /// Items of My files (see [isLocalOnlySyncItem]) are never recorded.
+  /// Items of My files (see [isLocalOnlySyncItem]) are never recorded; nor is
+  /// a bookmark on one (its key is an id, so its row says which feed it is of).
   Future<void> enqueueSync(String kind, String itemKey) async {
     if (isLocalOnlySyncItem(kind, itemKey)) return;
+    if (kind == SyncKind.bookmark) {
+      final row = await (select(
+        bookmarks,
+      )..where((b) => b.id.equals(itemKey))).getSingleOrNull();
+      if (row != null && isLocalFeedUrl(row.feedUrl)) return;
+    }
     final generation = await allocateOutboxGenerations();
     await customInsert(
       'INSERT INTO sync_outbox (kind, item_key, enqueued_at) VALUES (?1, ?2, ?3) '

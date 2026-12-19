@@ -162,23 +162,17 @@ void main() {
   });
 
   test(
-    'the kinds with their own keys cannot be reached by a local file today',
+    'folders refuse a local file, and a local file that is not stored is not '
+    'queued (bookmarks and the queue entries of stored files are in '
+    'local_bookmark_sync_test and local_queue_sync_test)',
     () async {
       final e = episode('0123456789abcdef0123456789abcdef');
-      // Bookmarks and folders refuse a feed URL that is not http(s).
-      await expectLater(
-        d.bookmarks.add(
-          feedUrl: localFilesFeedUrlText,
-          guid: e.guid,
-          positionMs: 1,
-        ),
-        throwsA(anything),
-      );
+      // Folders refuse a feed URL that is not http(s).
       await expectLater(
         d.folders.setFolder(localFilesFeedUrl, null),
         throwsA(anything),
       );
-      // The queue only holds episodes that are stored, and a local one is not.
+      // The queue only holds stored items, and this file has no row.
       await d.queue.addLast(local, e);
       await d.queue.playNext(local, e);
       expect(await d.outbox(), isEmpty);

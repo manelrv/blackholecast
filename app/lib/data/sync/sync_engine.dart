@@ -534,7 +534,7 @@ class SyncEngine implements SyncRunner {
       for (final l in await _db.select(_db.smartLists).get())
         (SyncKind.smartList, l.id),
       for (final k in await _db.select(_db.bookmarks).get())
-        (SyncKind.bookmark, k.id),
+        if (!isLocalFeedUrl(k.feedUrl)) (SyncKind.bookmark, k.id),
       for (final f in await _db.select(_db.folders).get())
         (SyncKind.folder, f.id),
       for (final m in await _db.select(_db.podcastFolders).get())
