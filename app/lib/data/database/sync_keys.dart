@@ -257,6 +257,12 @@ abstract final class LocalSettings {
   /// so never in [SyncedSettings.keys].
   static const myFilesAutoDeleteMarks = 'my_files_auto_delete_marks';
 
+  /// Written with the first clean marks row and never removed: "the marks row
+  /// has existed". A missing marks row with this present means lost Keeps, not
+  /// "never set up" (I42, S9). Device only, never in [SyncedSettings.keys].
+  static const myFilesAutoDeleteMarksExisted =
+      'my_files_auto_delete_marks_existed';
+
   /// The Library's podcast view: `folders` or `all`; anything else reads as
   /// `folders`. A device preference, never in [SyncedSettings.keys].
   static const libraryView = 'library_view';

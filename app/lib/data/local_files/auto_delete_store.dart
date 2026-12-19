@@ -121,8 +121,19 @@ class SettingsAutoDeleteStore implements AutoDeleteStore {
   Future<AutoDeleteSettings> readSettings() async =>
       decodeAutoDeleteSettings(await _read(LocalSettings.myFilesAutoDelete));
 
-  /// Turning a setting on writes a clean marks row in the same step when there
-  /// is none, so "no row while a setting is on" can only mean a lost row.
+  /// Writes the marks row together with the sentinel that it has existed.
+  Future<void> _writeMarks(AutoDeleteMarks marks) async {
+    await _write(
+      LocalSettings.myFilesAutoDeleteMarks,
+      encodeAutoDeleteMarks(marks),
+    );
+    await _write(LocalSettings.myFilesAutoDeleteMarksExisted, '1');
+  }
+
+  /// Turning a setting on writes the first clean marks row in the same step,
+  /// and only the first: once the sentinel says a row has existed, a missing
+  /// row (or a corrupt one) is lost Keeps and stays paused until Reset, however
+  /// the settings change.
   @override
   Future<void> writeSettings(AutoDeleteSettings settings) =>
       _db.transaction(() async {
@@ -131,11 +142,9 @@ class SettingsAutoDeleteStore implements AutoDeleteStore {
           encodeAutoDeleteSettings(settings),
         );
         if (settings.isOn &&
-            await _read(LocalSettings.myFilesAutoDeleteMarks) == null) {
-          await _write(
-            LocalSettings.myFilesAutoDeleteMarks,
-            encodeAutoDeleteMarks(const AutoDeleteMarks()),
-          );
+            await _read(LocalSettings.myFilesAutoDeleteMarks) == null &&
+            await _read(LocalSettings.myFilesAutoDeleteMarksExisted) == null) {
+          await _writeMarks(const AutoDeleteMarks());
         }
       });
 
@@ -149,9 +158,11 @@ class SettingsAutoDeleteStore implements AutoDeleteStore {
 
     return decodeAutoDeleteMarks(
       valueOf(LocalSettings.myFilesAutoDeleteMarks),
-      settingsOn: decodeAutoDeleteSettings(
-        valueOf(LocalSettings.myFilesAutoDelete),
-      ).isOn,
+      // No row is only "never set up" while both are off and no row ever was.
+      settingsOn:
+          decodeAutoDeleteSettings(valueOf(LocalSettings.myFilesAutoDelete))
+              .isOn ||
+          valueOf(LocalSettings.myFilesAutoDeleteMarksExisted) != null,
     );
   }
 
@@ -160,6 +171,7 @@ class SettingsAutoDeleteStore implements AutoDeleteStore {
         (s) => s.key.isIn([
           LocalSettings.myFilesAutoDelete,
           LocalSettings.myFilesAutoDeleteMarks,
+          LocalSettings.myFilesAutoDeleteMarksExisted,
         ]),
       );
 
@@ -171,10 +183,8 @@ class SettingsAutoDeleteStore implements AutoDeleteStore {
   Future<AutoDeleteMarks> readMarks() async => _marksOf(await _bothRows.get());
 
   @override
-  Future<void> resetMarks(Set<String> kept) => _write(
-    LocalSettings.myFilesAutoDeleteMarks,
-    encodeAutoDeleteMarks(AutoDeleteMarks(kept: kept)),
-  );
+  Future<void> resetMarks(Set<String> kept) =>
+      _db.transaction(() => _writeMarks(AutoDeleteMarks(kept: kept)));
 
   @override
   Future<void> updateMarks(
@@ -185,9 +195,6 @@ class SettingsAutoDeleteStore implements AutoDeleteStore {
     if (current.corrupt) return;
     final next = change(current);
     if (next == current) return;
-    await _write(
-      LocalSettings.myFilesAutoDeleteMarks,
-      encodeAutoDeleteMarks(next),
-    );
+    await _writeMarks(next);
   });
 }

@@ -180,6 +180,52 @@ void main() {
       );
     });
 
+    test('the first clean row writes the sentinel with it', () async {
+      Future<List<String>> keys() async =>
+          (await db.select(db.settings).get()).map((r) => r.key).toList();
+      expect(
+        await keys(),
+        isNot(contains(LocalSettings.myFilesAutoDeleteMarksExisted)),
+      );
+      await store.writeSettings(
+        const AutoDeleteSettings(played: PlayedFilesRule.whenFinished),
+      );
+      expect(
+        await keys(),
+        contains(LocalSettings.myFilesAutoDeleteMarksExisted),
+      );
+      expect(
+        SyncedSettings.keys,
+        isNot(contains(LocalSettings.myFilesAutoDeleteMarksExisted)),
+      );
+    });
+
+    test('a lost marks row is not recreated by changing a setting: it stays '
+        'paused until Reset, even with both settings Never', () async {
+      await store.writeSettings(
+        const AutoDeleteSettings(played: PlayedFilesRule.whenFinished),
+      );
+      await store.updateMarks((m) => AutoDeleteMarks(kept: {'k'}));
+      await (db.delete(
+        db.settings,
+      )..where((r) => r.key.equals(LocalSettings.myFilesAutoDeleteMarks))).go();
+      expect((await store.readMarks()).corrupt, isTrue);
+
+      await store.writeSettings(
+        const AutoDeleteSettings(unplayed: UnplayedFilesRule.afterNinetyDays),
+      );
+      expect((await store.readMarks()).corrupt, isTrue);
+      await store.updateMarks((m) => AutoDeleteMarks(kept: {'x'}));
+      expect((await store.readMarks()).corrupt, isTrue);
+      await store.writeSettings(const AutoDeleteSettings());
+      expect((await store.readMarks()).corrupt, isTrue);
+
+      await store.resetMarks({'a'});
+      final marks = await store.readMarks();
+      expect(marks.corrupt, isFalse);
+      expect(marks.kept, {'a'});
+    });
+
     test('a corrupt row stays when a setting is turned on', () async {
       await put(LocalSettings.myFilesAutoDeleteMarks, '{broken');
       await store.writeSettings(
