@@ -235,7 +235,9 @@ class DiscoverRepository {
     ], entry.at);
   }
 
-  /// Asks the directory and stores the answer.
+  /// Asks the directory and stores the answer. An empty answer is not stored
+  /// as a fresh entry (so the next open asks again): the last non-empty copy,
+  /// if there is one, is returned instead, with its own time.
   Future<Cached<List<DiscoverPodcast>>> fetchTrending({
     required List<String> languages,
     int? category,
@@ -245,6 +247,15 @@ class DiscoverRepository {
       category: category,
     );
     final at = _now();
+    if (podcasts.isEmpty) {
+      final kept = await cachedTrending(
+        languages: languages,
+        category: category,
+      );
+      return kept != null && kept.value.isNotEmpty
+          ? kept
+          : Cached(podcasts, at);
+    }
     await _write(_trendingKey(languages, category), at, [
       for (final p in podcasts) p.toJson(),
     ]);

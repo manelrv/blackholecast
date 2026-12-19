@@ -1008,6 +1008,8 @@
   "discoverBecauseYouFollow": "Porque sigues {name} · {detail}",
   "discoverRecommendedBy": "Lo recomienda {name}",
   "discoverTrending": "Tendencias",
+  "discoverTrendingEmpty": "Ahora mismo no hay podcasts en tendencia aquí.",
+  "@discoverTrendingEmpty": {"description": "Muted line of the trending shelf when the directory has no trending podcasts for the chosen language and category."},
   "discoverTrendingDeviceLanguage": "idioma del dispositivo",
   "discoverAgeMinutes": "{count} min",
   "discoverAgeHours": "{count} h",

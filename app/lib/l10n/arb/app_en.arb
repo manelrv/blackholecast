@@ -4006,6 +4006,8 @@
   "@discoverRecommendedBy": {"description": "Why a podcast is suggested: the creator of the followed podcast {name} recommends it.", "placeholders": {"name": {"type": "String"}}},
   "discoverTrending": "Trending",
   "@discoverTrending": {"description": "Heading of the trending podcasts shelf."},
+  "discoverTrendingEmpty": "No trending podcasts here right now.",
+  "@discoverTrendingEmpty": {"description": "Muted line of the trending shelf when the directory has no trending podcasts for the chosen language and category."},
   "discoverTrendingDeviceLanguage": "device language",
   "@discoverTrendingDeviceLanguage": {"description": "Line of the trending shelf when it follows the device language because the user follows nothing yet."},
   "discoverAgeMinutes": "{count} min",
