@@ -555,6 +555,21 @@ void main() {
       expect(r.state.playing, isFalse);
     });
 
+    test('an unload during the replacement load wins: nothing starts, '
+        'nothing stays loaded', () async {
+      final r = await playing();
+      final gate = Completer<void>();
+      effects.loadGate = gate.future;
+      source.set(trim);
+      await settle();
+      await r.unload();
+      gate.complete();
+      await settle();
+      expect(effects.playCalls, 0);
+      expect(r.state.episode, isNull);
+      expect(standard.stopCalls + effects.stopCalls, greaterThan(0));
+    });
+
     test('chapters still loading are kept across a hand-over', () async {
       final found = [const Chapter(start: Duration.zero, title: 'Intro')];
       chapters.set(podcast.feedUrl, 'one', found);

@@ -24,6 +24,7 @@ class FakeEpisodePlayer implements EpisodePlayer {
   final playCalls = <(Podcast, Episode)>[];
   final stationCalls = <RadioStation>[];
   var pauseCalls = 0;
+  var unloadCalls = 0;
   var resumeCalls = 0;
   final seekCalls = <Duration>[];
   final speedCalls = <double>[];
@@ -91,6 +92,15 @@ class FakeEpisodePlayer implements EpisodePlayer {
   Future<void> pause() async {
     pauseCalls++;
     emit(_state.copyWith(playing: false));
+  }
+
+  @override
+  Future<void> unload() async {
+    unloadCalls++;
+    final held = _held;
+    _held = null;
+    if (held != null) files?.unpin(held.$1, held.$2);
+    emit(PlaybackState(loadId: ++_loads, speed: _speed));
   }
 
   @override

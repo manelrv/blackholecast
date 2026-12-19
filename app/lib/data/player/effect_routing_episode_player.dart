@@ -194,6 +194,14 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
   Future<void> pause() => _core.pause();
 
   @override
+  Future<void> unload() {
+    // A choice of engine in flight gives up: nothing starts after this.
+    _request++;
+    _choosing = false;
+    return _core.unload();
+  }
+
+  @override
   Future<void> resume() => _core.resume();
 
   @override

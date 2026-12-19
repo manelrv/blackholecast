@@ -323,6 +323,14 @@ abstract interface class EpisodePlayer {
 
   Future<void> pause();
 
+  /// Stops and forgets what is loaded (an episode or a station): the state
+  /// goes back to nothing loaded, with a new [PlaybackState.loadId], the
+  /// source is released and what the source still reports is ignored. Does
+  /// nothing when nothing is loaded. Unlike [pause] the item no longer shows
+  /// in the mini player, so it is what runs before the file behind it is
+  /// deleted.
+  Future<void> unload();
+
   /// Continues the loaded episode; retries it after an error. For a station it
   /// goes back to the live edge: a paused station is reconnected, not resumed.
   Future<void> resume();

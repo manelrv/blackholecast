@@ -182,10 +182,10 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
 }
 
 /// Deletes the file [id] of My files. When it is the one loaded in [player],
-/// playback is paused first, so nothing keeps playing from a copy that is about
-/// to go; a position the player still reports afterwards is dropped by the
-/// state repository (a deleted file gets no state row back). The one delete
-/// path of the UI: the menu today, auto-delete (T9) later.
+/// it is unloaded first (the mini player no longer shows it and nothing keeps
+/// playing from a copy that is about to go); a position the player still
+/// reports afterwards is dropped by the state repository (a deleted file gets
+/// no state row back). The one delete path of the UI: the menu today, auto-delete (T9) later.
 Future<void> deleteLocalFile({
   required LocalFileLibrary library,
   required EpisodePlayer player,
@@ -193,7 +193,7 @@ Future<void> deleteLocalFile({
 }) async {
   final loaded = player.state;
   if (isLocalFeedUrl(loaded.podcast?.feedUrl) && loaded.episode?.guid == id) {
-    await player.pause();
+    await player.unload();
   }
   await library.delete(id);
 }

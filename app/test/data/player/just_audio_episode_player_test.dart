@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/data/player/listening_progress_tracker.dart';
+import 'package:blackholecast/domain/episode_player.dart' show PlaybackState;
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/data/database/app_database.dart';
@@ -642,6 +643,41 @@ void main() {
           expect(files.pinCalls.where((c) => c.$1 == 'pin'), hasLength(1));
         },
       );
+
+      test('unload stops the engine, empties the state and releases the pin, '
+          'and a later report of the old source changes nothing', () async {
+        unawaited(player.play(podcast, epA));
+        await pumpEventQueue();
+        audio.setUrlCompleters.single.complete(const Duration(minutes: 1));
+        await pumpEventQueue();
+        final loadId = player.state.loadId;
+        final seen = <PlaybackState>[];
+        final sub = player.states.listen(seen.add);
+        addTearDown(sub.cancel);
+
+        await player.unload();
+        await pumpEventQueue();
+
+        expect(audio.stopCalls, 1);
+        expect(player.state.episode, isNull);
+        expect(player.state.podcast, isNull);
+        expect(player.state.playing, isFalse);
+        expect(player.state.loadId, greaterThan(loadId));
+        expect(files.events.last, 'unpin:A');
+        final emitted = seen.length;
+        audio.positionCtl.add(const Duration(seconds: 5));
+        audio.errorCtl.add(PlayerException(2, 'late', 0));
+        await pumpEventQueue();
+        expect(seen.length, emitted);
+        expect(player.state.episode, isNull);
+        expect(player.state.error, isNull);
+      });
+
+      test('unload with nothing loaded changes nothing', () async {
+        await player.unload();
+        expect(player.state, PlaybackState.idle);
+        expect(files.pinCalls, isEmpty);
+      });
 
       test('disposing releases the episode (once)', () async {
         unawaited(player.play(podcast, epA));

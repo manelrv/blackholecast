@@ -1450,6 +1450,31 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   @override
+  Future<void> unload() async {
+    if (_disposed || _state.episode == null) return;
+    _cancelReconnect();
+    _leaveLive();
+    final generation = ++_generation; // loads and reconnects in flight give up
+    _wantPlaying = false;
+    _startTimer?.cancel();
+    _stallTimer?.cancel();
+    _clearReconnectWatch();
+    _watchStart = false;
+    _streamStarted = false;
+    _sourceLoading = false; // the released source's late events are ignored
+    _sourceLoadedOnce = false;
+    _abandoned = false;
+    _outroReached = false;
+    _chaptersLoad++;
+    _sponsorHandled.clear();
+    _dropPodcastWatch();
+    _podcast = const PodcastPlaybackSettings();
+    _releasePin();
+    _set(PlaybackState(loadId: generation, speed: _appliedSpeed));
+    await _guard(_engine.stop);
+  }
+
+  @override
   Future<void> resume() {
     final station = _station;
     if (station != null) {

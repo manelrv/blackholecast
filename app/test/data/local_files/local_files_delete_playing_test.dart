@@ -72,10 +72,11 @@ void main() {
   });
 
   test(
-    'deleting the loaded file pauses it and leaves no state row behind',
+    'deleting the loaded file unloads it and leaves no state row behind',
     () async {
       await deleteLocalFile(library: library, player: player, id: file.id);
-      expect(player.pauseCalls, 1);
+      expect(player.unloadCalls, 1);
+      expect(player.state.episode, isNull);
       expect(await library.get(file.id), isNull);
       // The player still reports where it was; the tracker and a natural end
       // write after the delete.
@@ -92,12 +93,13 @@ void main() {
     },
   );
 
-  test('deleting another file does not pause what is playing', () async {
+  test('deleting another file does not unload what is playing', () async {
     final other = File('${scratch.path}/other.mp3')
       ..writeAsBytesSync(File(file.path).readAsBytesSync());
     final second = await library.import(other.path);
     await deleteLocalFile(library: library, player: player, id: second.id);
-    expect(player.pauseCalls, 0);
+    expect(player.unloadCalls, 0);
+    expect(player.state.episode, isNotNull);
     expect(await library.get(file.id), isNotNull);
   });
 }
