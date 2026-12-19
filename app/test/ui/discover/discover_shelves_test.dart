@@ -707,6 +707,107 @@ void main() {
       expect(key('discover-category-62'), findsOneWidget);
     });
 
+    group('no jumps while a category loads', () {
+      Finder rowOf(String title) => key(
+        'discover-trending-https://feeds.example.com/'
+        '${title.toLowerCase()}.xml',
+      );
+
+      testWidgets('the shelf keeps its height; the previous rows stay '
+          'dimmed and ignore taps; the answer replaces them in place', (
+        tester,
+      ) async {
+        await open(tester, subscriptions: [followed('Café')]);
+        final before = tester.getSize(key('discover-trending')).height;
+        final scrollable = find.byType(Scrollable).first;
+        await tester.ensureVisible(key('discover-category-62'));
+        await tester.pumpAndSettle();
+        final pixels = tester
+            .state<ScrollableState>(scrollable)
+            .position
+            .pixels;
+        final shelfTop = tester.getTopLeft(key('discover-trending')).dy;
+
+        final gate = Completer<void>();
+        api.trendingGate = gate.future;
+        await tester.tap(key('discover-category-62'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // Loading: same height and position, old row dimmed and inert.
+        expect(tester.getSize(key('discover-trending')).height, before);
+        expect(tester.getTopLeft(key('discover-trending')).dy, shelfTop);
+        expect(find.text('Hoy'), findsOneWidget);
+        expect(key('discover-trending-loading'), findsOneWidget);
+        final opacity = tester.widget<Opacity>(
+          find.ancestor(of: rowOf('Hoy'), matching: find.byType(Opacity)).first,
+        );
+        expect(opacity.opacity, lessThan(1));
+        expect(
+          tester
+              .widget<IgnorePointer>(
+                find
+                    .ancestor(
+                      of: rowOf('Hoy'),
+                      matching: find.byType(IgnorePointer),
+                    )
+                    .first,
+              )
+              .ignoring,
+          isTrue,
+        );
+        expect(find.text(l10n.discoverUpdatingSaved), findsNothing);
+
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Hoy'), findsNothing);
+        expect(find.text('Antiguo'), findsOneWidget);
+        expect(key('discover-trending-loading'), findsNothing);
+        expect(tester.getSize(key('discover-trending')).height, before);
+        expect(
+          tester.state<ScrollableState>(scrollable).position.pixels,
+          pixels,
+        );
+      });
+
+      testWidgets('a failure restores the previous rows and shows the error '
+          'affordance', (tester) async {
+        await open(tester, subscriptions: [followed('Café')]);
+        final gate = Completer<void>();
+        api.trendingGate = gate.future;
+        api.failure = const SearchException(SearchErrorKind.unavailable, 'x');
+        await tester.ensureVisible(key('discover-category-62'));
+        await tester.tap(key('discover-category-62'));
+        await tester.pump();
+        gate.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Hoy'), findsOneWidget);
+        expect(
+          tester
+              .widget<Opacity>(
+                find
+                    .ancestor(of: rowOf('Hoy'), matching: find.byType(Opacity))
+                    .first,
+              )
+              .opacity,
+          1,
+        );
+        expect(key('discover-trending-loading'), findsNothing);
+        expect(key('discover-retry'), findsOneWidget);
+      });
+    });
+
+    testWidgets('an empty entry left fresh by the old build is asked again '
+        'on the first open', (tester) async {
+      cache.values['trending|es|'] =
+          '{"at":"${now.toIso8601String()}","data":[]}';
+      await open(tester, subscriptions: [followed('Café')]);
+
+      expect(api.trendingCalls, contains('es|'));
+      expect(find.text('Hoy'), findsOneWidget);
+    });
+
     testWidgets('the chips stay when the trending ask of a category fails', (
       tester,
     ) async {

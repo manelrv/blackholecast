@@ -174,6 +174,15 @@ void main() {
       },
     );
 
+    test(
+      'an empty entry stored fresh by the old build reads as absent',
+      () async {
+        cache.values['trending|es|'] =
+            '{"at":"${now.toIso8601String()}","data":[]}';
+        expect(await repository.cachedTrending(languages: ['es']), isNull);
+      },
+    );
+
     test('an unreadable cached entry reads as nothing', () async {
       cache.values.updateAll((k, v) => 'not json');
       api.trendingBy['es|'] = [discoverPodcastOf('Hoy')];

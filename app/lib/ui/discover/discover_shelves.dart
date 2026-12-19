@@ -74,6 +74,7 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     List<Widget> rows, {
     int limit = discoverShelfRows,
     Widget? belowTitle,
+    bool loading = false,
   }) {
     final l10n = AppLocalizations.of(context);
     final more = rows.length > limit;
@@ -85,6 +86,22 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
         Row(
           children: [
             Expanded(child: DiscoverySectionHeader(title, subtitle: subtitle)),
+            if (loading)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  end: BhcSpacing.edge,
+                  top: BhcSpacing.xl,
+                ),
+                child: Semantics(
+                  label: l10n.discoverUpdatingSemantics,
+                  liveRegion: true,
+                  child: const SizedBox.square(
+                    key: ValueKey('discover-trending-loading'),
+                    dimension: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              ),
             if (more)
               Padding(
                 padding: const EdgeInsetsDirectional.only(
@@ -228,6 +245,9 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     final trending = state.trending;
     final String text;
     var retry = false;
+    if (state.refreshing && state.inline) {
+      return const SizedBox.shrink(); // the shelf reports it in place
+    }
     if (state.refreshing) {
       text = trending == null
           ? l10n.discoverUpdating
@@ -301,7 +321,9 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     final chips = _categoryChips(state);
     // With a category chosen the shelf stays even without a copy (a failed
     // ask), so the chips can bring the user back.
-    if (trending == null && (chips == null || state.category == null)) {
+    final loading = state.refreshing && state.inline;
+    if (trending == null &&
+        (chips == null || (state.category == null && !loading))) {
       return const SizedBox.shrink();
     }
     final selected = state.categories
@@ -342,16 +364,37 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
                 ?.copyWith(color: BhcColors.of(context).muted),
           ),
         ),
+      if (trending == null && loading)
+        const SearchSkeleton(
+          key: ValueKey('discover-trending-skeleton'),
+          rows: discoverShelfRows,
+        ),
       if (trending != null)
         for (final p in unfollowedPodcasts(trending.value, followed))
-          KeyedSubtree(
-            key: ValueKey('discover-trending-${p.feedUrl}'),
-            child: widget.rowBuilder(p, null),
+          // The rows of the previous selection stay, dimmed and inert, until
+          // the answer replaces them in place (no animation: nothing to
+          // reduce for reduced motion).
+          IgnorePointer(
+            ignoring: state.trendingCarried,
+            child: Opacity(
+              opacity: state.trendingCarried ? 0.5 : 1,
+              child: KeyedSubtree(
+                key: ValueKey('discover-trending-${p.feedUrl}'),
+                child: widget.rowBuilder(p, null),
+              ),
+            ),
           ),
     ];
     // An empty shelf is hidden, unless its chips are the way out of it.
     if (rows.isEmpty && chips == null) return const SizedBox.shrink();
-    return _shelf('trending', title, subtitle, rows, belowTitle: chips);
+    return _shelf(
+      'trending',
+      title,
+      subtitle,
+      rows,
+      belowTitle: chips,
+      loading: loading,
+    );
   }
 
   /// Podcasts just added to the directory, in the chosen (else the device's)
@@ -527,7 +570,7 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
                   l10n.discoverNoSubsTitle,
                   l10n.discoverNoSubsBody,
                 ),
-              if (noCopy && state.refreshing)
+              if (noCopy && state.refreshing && !state.inline)
                 const SearchSkeleton(
                   key: ValueKey('discover-skeleton'),
                   rows: 3,

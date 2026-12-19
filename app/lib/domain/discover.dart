@@ -229,7 +229,8 @@ class DiscoverRepository {
     final entry = await _read(_trendingKey(languages, category));
     if (entry == null || age(entry.at) > discoverTrendingTtl) return null;
     final data = entry.data;
-    if (data is! List) return null;
+    // An empty list is absent: the old build stored empty answers as fresh.
+    if (data is! List || data.isEmpty) return null;
     return Cached([
       for (final p in data) ?DiscoverPodcast.fromJson(p),
     ], entry.at);
