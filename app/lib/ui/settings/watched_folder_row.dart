@@ -23,30 +23,37 @@ class WatchedFolderRow extends ConsumerWidget {
     return ref
         .read(watchedFolderProvider.notifier)
         .choose(
-          addExisting: (folder, count) => showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(l10n.watchedFolderExistingTitle),
-              content: Text(l10n.watchedFolderExistingBody(count, folder.name)),
-              actions: [
-                TextButton(
-                  key: const ValueKey('watched-folder-cancel'),
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(l10n.dialogCancel),
+          // Settings may be gone while the system picker was open: then there
+          // is nobody to ask, and the choice is cancelled (the new permission
+          // is given back).
+          addExisting: (folder, count) async => !context.mounted
+              ? null
+              : showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: Text(l10n.watchedFolderExistingTitle),
+                    content: Text(
+                      l10n.watchedFolderExistingBody(count, folder.name),
+                    ),
+                    actions: [
+                      TextButton(
+                        key: const ValueKey('watched-folder-cancel'),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(l10n.dialogCancel),
+                      ),
+                      TextButton(
+                        key: const ValueKey('watched-folder-only-new'),
+                        onPressed: () => Navigator.of(context).pop(false),
+                        child: Text(l10n.watchedFolderOnlyNew),
+                      ),
+                      TextButton(
+                        key: const ValueKey('watched-folder-add-all'),
+                        onPressed: () => Navigator.of(context).pop(true),
+                        child: Text(l10n.watchedFolderAddAll),
+                      ),
+                    ],
+                  ),
                 ),
-                TextButton(
-                  key: const ValueKey('watched-folder-only-new'),
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: Text(l10n.watchedFolderOnlyNew),
-                ),
-                TextButton(
-                  key: const ValueKey('watched-folder-add-all'),
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: Text(l10n.watchedFolderAddAll),
-                ),
-              ],
-            ),
-          ),
         );
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/watched_folder.dart';
 import 'package:blackholecast/ui/my_files/my_files_text.dart';
@@ -110,6 +112,20 @@ void main() {
       expect(find.text(l10n.watchedFolderAdded(1)), findsOneWidget);
     });
 
+    testWidgets('an unreadable-only scan is reported on the current route', (
+      tester,
+    ) async {
+      store.folder = _tree;
+      platform.entries.add(_doc('d1', 'unreadable.mp3'));
+      library.unreadable.add('unreadable.mp3');
+
+      await pump(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.watchedFolderRefused(1)), findsOneWidget);
+      expect(store.ledger[_tree.uri] ?? {}, isEmpty);
+    });
+
     testWidgets('no folder chosen: nothing is listed', (tester) async {
       await pump(tester);
       await tester.pumpAndSettle();
@@ -201,6 +217,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(l10n.watchedFolderPickFailed), findsOneWidget);
       expect(store.folder, isNull);
+    });
+
+    testWidgets('leaving Settings while the system picker is open gives the '
+        'new grant back and keeps the old state', (tester) async {
+      platform.entries.add(_doc('d1', 'a.mp3'));
+      platform.pickGate = Completer<void>();
+      await open(tester);
+      await tester.tap(find.byKey(const ValueKey('watched-folder-choose')));
+      await tester.pump();
+      // The user leaves Settings while the picker is open.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      platform.pickGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(store.folder, isNull);
+      expect(library.imported, isEmpty);
+      expect(platform.released, [_tree.uri]);
     });
 
     testWidgets('iOS has no watched folder row', (tester) async {

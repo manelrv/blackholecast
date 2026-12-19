@@ -59,7 +59,11 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
       _files.where((f) => f.id == id).firstOrNull;
 
   @override
-  Future<LocalFile> import(String sourcePath, {String? originalName}) async {
+  Future<LocalFile> import(
+    String sourcePath, {
+    String? originalName,
+    Future<void> Function()? inTransaction,
+  }) async {
     final name = originalName ?? sourcePath.split('/').last;
     imported.add(name);
     await hold?.future;
@@ -71,6 +75,14 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
     final mime = localFileMimeByExtension[extension];
     if (mime == null || unsupportedNames.contains(name)) {
       throw const LocalFileImportException(LocalFileImportFailure.unsupported);
+    }
+    // Like the real library: the caller's write is part of the same commit, and
+    // when it fails nothing is added.
+    try {
+      await inTransaction?.call();
+    } on Object {
+      imported.remove(name);
+      rethrow;
     }
     final file = LocalFile(
       id: 'new${_next++}',

@@ -38,7 +38,7 @@ class WatchedFolderState {
 }
 
 /// What a scan or a choice did: files added, files refused for good (not
-/// audio, too large), and a problem to tell the user.
+/// audio, too large) or not read this time, and a problem to tell the user.
 class WatchedFolderScanResult {
   const WatchedFolderScanResult({
     this.added = 0,
@@ -47,6 +47,8 @@ class WatchedFolderScanResult {
   });
 
   final int added;
+
+  /// Files not added: refused for good, or that could not be read this time.
   final int refused;
   final WatchedFolderProblem? problem;
 
@@ -106,8 +108,19 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
   static const settle = Duration(seconds: 30);
 
   var _generation = 0;
+
+  /// The tail of the writes that change which folder is watched (choose's
+  /// commit, stop, turn-off): they run one at a time, and each re-checks its
+  /// ownership after waiting its turn.
+  Future<void> _lock = Future.value();
   int? _scanning;
   var _retryWhenIdle = false;
+
+  Future<T> _exclusive<T>(Future<T> Function() body) {
+    final result = _lock.then((_) => body());
+    _lock = result.then((_) {}, onError: (_) {});
+    return result;
+  }
 
   WatchedFolderPlatform get _platform =>
       ref.read(watchedFolderPlatformProvider);
@@ -172,32 +185,37 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
       }
       copyExisting = answer;
     }
-    final previous = (await future).folder;
-    _generation++;
-    if (!copyExisting) {
-      await _store.markImported(picked.uri, {
-        for (final e in existing) e.id: e.lastModified,
-      });
-    }
-    await _store.write(picked);
-    await _store.writeProblem(null);
-    state = AsyncData(WatchedFolderState(folder: picked));
-    if (previous != null && previous.uri != picked.uri) {
-      await _platform.release(previous.uri);
-    }
-    return scan();
+    // The decision is made; the rest changes the watch, one change at a time.
+    final target = picked;
+    final committed = await _exclusive(() async {
+      final previous = (await future).folder;
+      _generation++;
+      if (!copyExisting) {
+        await _store.markImported(target.uri, {
+          for (final e in existing) e.id: e.lastModified,
+        });
+      }
+      await _store.write(target);
+      await _store.writeProblem(null);
+      state = AsyncData(WatchedFolderState(folder: target));
+      if (previous != null && previous.uri != target.uri) {
+        await _platform.release(previous.uri);
+      }
+      return true;
+    });
+    return committed ? scan() : const WatchedFolderScanResult();
   }
 
   /// Gives back the permission of a folder that was picked but not kept,
   /// unless it is the one being watched.
-  Future<void> _discard(WatchedFolder picked) async {
+  Future<void> _discard(WatchedFolder picked) => _exclusive(() async {
     final current = (await future).folder;
     if (current?.uri != picked.uri) await _platform.release(picked.uri);
-  }
+  });
 
   /// Stops watching: gives back the permission and forgets the folder. What
   /// was imported stays remembered for that folder.
-  Future<void> stop() async {
+  Future<void> stop() => _exclusive(() async {
     final folder = (await future).folder;
     if (folder == null) return;
     _generation++;
@@ -205,7 +223,7 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
     await _store.write(null);
     await _store.writeProblem(null);
     state = const AsyncData(WatchedFolderState());
-  }
+  });
 
   /// Copies the audio of the folder that is new. Never throws: a scan is
   /// background work. A revoked permission or a missing folder turns the
@@ -273,12 +291,13 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
       return nothing;
     }
     WatchedFolderProblem? lostAccess;
-    var refused = 0;
+    var failed = 0;
     final guard = ref.read(incomingAudioGuardProvider);
     final outcomes = await ref
         .read(myFilesImportProvider.notifier)
         .importFiles(
           [for (final e in fresh) PickedAudio(path: null, name: e.name)],
+          isCurrent: () => !_stale(generation) && lostAccess == null,
           stage: (i) async {
             if (_stale(generation) || lostAccess != null) {
               throw const ImportSkipped();
@@ -296,12 +315,22 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
             }
             return path;
           },
+          // The ledger entry commits with the row of the file (one database
+          // transaction): an interruption cannot leave a file without it, and
+          // a ledger failure rolls the import back.
+          inTransaction: (i) => _store.markImported(folder.uri, {
+            fresh[i].id: fresh[i].lastModified,
+          }),
           onFileDone: (i, outcome) async {
-            if (outcome == LocalFileImportFailure.unreadable) return;
-            if (outcome != null) refused++;
-            await _store.markImported(folder.uri, {
-              fresh[i].id: fresh[i].lastModified,
-            });
+            if (outcome == null) return;
+            // Not added: reported. Refused for good (not audio, too large) it
+            // is also remembered; one that could not be read is tried again.
+            failed++;
+            if (outcome != LocalFileImportFailure.unreadable) {
+              await _store.markImported(folder.uri, {
+                fresh[i].id: fresh[i].lastModified,
+              });
+            }
           },
         );
     // Another import was running: nothing was copied or remembered.
@@ -316,18 +345,19 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
       final off = await _turnOff(generation, folder, problem);
       return WatchedFolderScanResult(
         added: added,
-        refused: refused,
+        refused: failed,
         problem: off.problem,
       );
     }
-    return WatchedFolderScanResult(added: added, refused: refused);
+    return WatchedFolderScanResult(added: added, refused: failed);
   }
 
   Future<WatchedFolderScanResult> _turnOff(
     int generation,
     WatchedFolder folder,
     WatchedFolderProblem problem,
-  ) async {
+  ) => _exclusive(() async {
+    // Waited for its turn: a stop or a new choice may have come first.
     if (_stale(generation)) return const WatchedFolderScanResult();
     _generation++;
     await _platform.release(folder.uri);
@@ -335,7 +365,7 @@ class WatchedFolderController extends AsyncNotifier<WatchedFolderState> {
     await _store.writeProblem(problem);
     state = AsyncData(WatchedFolderState(problem: problem));
     return WatchedFolderScanResult(problem: problem);
-  }
+  });
 
   static bool _isAudioName(String name) {
     final dot = name.lastIndexOf('.');

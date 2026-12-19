@@ -266,4 +266,103 @@ void main() {
     expect(out, [LocalFileImportFailure.unreadable]);
     expect(c.read(myFilesImportProvider).errors, isEmpty);
   });
+
+  test(
+    'a caller that gave up is not imported and leaves nothing behind',
+    () async {
+      final c = build();
+      var current = true;
+      final out = await c
+          .read(myFilesImportProvider.notifier)
+          .importFiles(
+            const [PickedAudio(path: null, name: 'one.mp3')],
+            stage: (i) async {
+              final file = scratchFile('s');
+              current =
+                  false; // the watch is stopped while the file is verified
+              return file.path;
+            },
+            isCurrent: () => current,
+          );
+      expect(out, [LocalFileImportFailure.unreadable]);
+      expect(library.imported, isEmpty);
+      expect(area.dir.listSync(), isEmpty);
+      expect(c.read(myFilesImportProvider).errors, isEmpty);
+    },
+  );
+
+  test('inTransaction runs with the commit of each added file only', () async {
+    final c = build();
+    final seen = <int>[];
+    await c
+        .read(myFilesImportProvider.notifier)
+        .importFiles(
+          const [
+            PickedAudio(path: null, name: 'one.mp3'),
+            PickedAudio(path: null, name: 'bad.jpg'),
+          ],
+          stage: (i) async => scratchFile('s$i').path,
+          inTransaction: (i) async => seen.add(i),
+        );
+    expect(seen, [0]);
+  });
+
+  test('a failing inTransaction refuses that file as unreadable, nothing is '
+      'added', () async {
+    final c = build();
+    final out = await c
+        .read(myFilesImportProvider.notifier)
+        .importFiles(
+          const [PickedAudio(path: null, name: 'one.mp3')],
+          stage: (i) async => scratchFile('s$i').path,
+          inTransaction: (i) async => throw StateError('db'),
+        );
+    expect(out, [LocalFileImportFailure.unreadable]);
+    expect(library.imported, isEmpty);
+    expect(area.dir.listSync(), isEmpty);
+  });
+
+  test(
+    'the "added" timer of an older batch never dismisses a newer refusal',
+    () async {
+      final gate = Completer<void>();
+      final folders = _SlowFolderStore(gate);
+      final c = ProviderContainer(
+        overrides: [
+          localFileLibraryProvider.overrideWithValue(
+            library = FakeLocalFileLibrary(),
+          ),
+          importFolderStoreProvider.overrideWithValue(folders),
+          incomingAudioGuardProvider.overrideWithValue(area.guard),
+        ],
+      );
+      addTearDown(c.dispose);
+      final notifier = c.read(myFilesImportProvider.notifier);
+      // Batch 1 (a picked file) succeeds, then waits to store its folder.
+      final first = notifier.importFiles([
+        PickedAudio(path: scratchFile('1').path, name: 'one.mp3'),
+      ]);
+      await pumpEventQueue();
+      // Batch 2 starts and ends with a refusal while that write is pending.
+      await notifier.importFiles([
+        PickedAudio(path: scratchFile('2').path, name: 'photo.jpg'),
+      ], temporary: true);
+      expect(c.read(myFilesImportProvider).errors, hasLength(1));
+      gate.complete();
+      await first;
+      await Future<void>.delayed(const Duration(seconds: 5));
+      expect(c.read(myFilesImportProvider).errors, hasLength(1));
+    },
+  );
+}
+
+class _SlowFolderStore extends MemoryImportFolderStore {
+  _SlowFolderStore(this._gate);
+  final Completer<void> _gate;
+
+  @override
+  Future<void> write(String folder) async {
+    await _gate.future;
+    await super.write(folder);
+  }
 }

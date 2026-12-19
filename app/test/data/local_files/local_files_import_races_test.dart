@@ -151,11 +151,16 @@ void main() {
     final importing = library.import(source('a.mp3', _mp3()).path);
     await gates.insertReached!.future;
 
-    await library.removeStrays();
+    // The row is stored in a transaction (with the caller's write): cleanup's
+    // read of `local_files` waits for that commit instead of racing it.
+    final cleanup = library.removeStrays();
+    await pumpEventQueue();
     expect(stored(), hasLength(1), reason: 'the in-flight copy is kept');
 
     release.complete();
     final file = await importing;
+    await cleanup;
+    expect(stored(), hasLength(1), reason: 'and kept after the commit');
     expect(File(file.path).existsSync(), isTrue);
     expect(await library.get(file.id), isNotNull);
   });

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blackholecast/data/local_files/incoming_audio_guard.dart';
 import 'package:blackholecast/domain/local_file_picker.dart';
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/watched_folder.dart';
@@ -27,7 +28,7 @@ void main() {
   late MemoryWatchedFolderStore store;
   late FakeLocalFileLibrary library;
 
-  ProviderContainer build({bool available = true}) {
+  ProviderContainer build({bool available = true, IncomingAudioGuard? guard}) {
     area = StagingArea.create();
     platform = FakeWatchedFolderPlatform(available: available, area: area)
       ..picked = _tree;
@@ -40,7 +41,7 @@ void main() {
         watchedFolderClockProvider.overrideWithValue(() => _now),
         localFileLibraryProvider.overrideWithValue(library),
         importFolderStoreProvider.overrideWithValue(MemoryImportFolderStore()),
-        incomingAudioGuardProvider.overrideWithValue(area.guard),
+        incomingAudioGuardProvider.overrideWithValue(guard ?? area.guard),
       ],
     );
     addTearDown(c.dispose);
@@ -284,7 +285,8 @@ void main() {
       final controller0 = await controller(c);
       final first = await controller0.choose();
       expect(first.added, 0);
-      expect(first.refused, 0);
+      // Reported, but not remembered: the next scan tries again.
+      expect(first.refused, 1);
       expect(store.ledger[_tree.uri] ?? {}, isEmpty);
       platform.stageErrors.clear();
       final second = await controller0.scan();
@@ -412,6 +414,77 @@ void main() {
       await choosing;
       expect(store.ledger[_tree.uri]!.keys, unorderedEquals(['d1', 'd2']));
     });
+  });
+
+  group('what a scan does at the import boundary', () {
+    test('Stop during scratch verification prevents the old import', () async {
+      final verifying = Completer<void>();
+      final resume = Completer<void>();
+      final c = build(
+        guard: IncomingAudioGuard(() async {
+          if (!verifying.isCompleted) verifying.complete();
+          await resume.future;
+          return area.dir.path;
+        }),
+      );
+      store.folder = _tree;
+      platform.entries.add(_doc('d1', 'one.mp3'));
+
+      final watcher = await controller(c);
+      final scan = watcher.scan();
+      await verifying.future;
+      await watcher.stop();
+      resume.complete();
+      await scan;
+
+      expect(library.imported, isEmpty);
+      expect(store.ledger[_tree.uri] ?? {}, isEmpty);
+      expect(area.dir.listSync(), isEmpty);
+    });
+
+    test('the ledger entry is written with the commit of the file: a ledger '
+        'failure rolls the import back and the file is tried again', () async {
+      final c = build();
+      store.folder = _tree;
+      platform.entries.add(_doc('d1', 'one.mp3'));
+      final watcher = await controller(c);
+      store.failMark = true;
+      final failed = await watcher.scan();
+      expect(failed.added, 0);
+      expect(library.imported, isEmpty);
+      expect(area.dir.listSync(), isEmpty);
+      store.failMark = false;
+      final again = await watcher.scan();
+      expect(again.added, 1);
+      expect(store.ledger[_tree.uri]!.keys, ['d1']);
+    });
+
+    test(
+      'a turn-off cannot clear a folder chosen while it was releasing',
+      () async {
+        final c = build();
+        store.folder = _tree;
+        final watcher = await controller(c);
+        platform.listError = const WatchedFolderException(
+          WatchedFolderProblem.revoked,
+        );
+        platform.releaseGate = Completer<void>();
+        final scanning = watcher.scan();
+        await pumpEventQueue();
+        expect(platform.listed, [_tree.uri]);
+        const next = WatchedFolder(uri: 'content://tree/Next', name: 'Next');
+        platform.listError = null;
+        platform.picked = next;
+        final choosing = watcher.choose();
+        await pumpEventQueue();
+        platform.releaseGate!.complete();
+        await scanning;
+        await choosing;
+        expect(store.folder, next);
+        expect(store.problem, isNull);
+        expect(c.read(watchedFolderProvider).value!.folder, next);
+      },
+    );
   });
 
   group('a stale scan', () {

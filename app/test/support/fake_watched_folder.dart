@@ -19,8 +19,12 @@ class MemoryWatchedFolderStore implements WatchedFolderStore {
   @override
   Future<Map<String, int>> imported(String uri) async => {...?ledger[uri]};
 
+  /// Makes `markImported` fail (a database error).
+  bool failMark = false;
+
   @override
   Future<void> markImported(String uri, Map<String, int> ids) async {
+    if (failMark) throw StateError('ledger write failed');
     ledger[uri] = {...?ledger[uri], ...ids};
   }
 
@@ -45,10 +49,16 @@ class FakeWatchedFolderPlatform implements WatchedFolderPlatform {
   final bool available;
 
   WatchedFolder? picked;
+
+  /// When set, `pick` waits for it (the user is in the system picker).
+  Completer<void>? pickGate;
   WatchedFolderException? pickError;
   WatchedFolderException? listError;
   final entries = <WatchedEntry>[];
   final released = <String>[];
+
+  /// When set, `release` waits for it.
+  Completer<void>? releaseGate;
   final listed = <String>[];
 
   /// `(uri, document id)` of every stage call.
@@ -56,6 +66,7 @@ class FakeWatchedFolderPlatform implements WatchedFolderPlatform {
 
   @override
   Future<WatchedFolder?> pick() async {
+    await pickGate?.future;
     if (pickError != null) throw pickError!;
     return picked;
   }
@@ -84,5 +95,8 @@ class FakeWatchedFolderPlatform implements WatchedFolderPlatform {
   }
 
   @override
-  Future<void> release(String uri) async => released.add(uri);
+  Future<void> release(String uri) async {
+    await releaseGate?.future;
+    released.add(uri);
+  }
 }

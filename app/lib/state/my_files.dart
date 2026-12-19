@@ -145,6 +145,9 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
 
   Timer? _hideDone;
 
+  /// Counts the batches; a done-notice timer only dismisses its own.
+  var _batchSeq = 0;
+
   @override
   MyFilesImportState build() {
     ref.onDispose(() => _hideDone?.cancel());
@@ -178,7 +181,11 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
   /// document at a time): it gives the path of the scratch copy of
   /// `files[index]`, handled as [temporary]; it may throw [ImportSkipped] to
   /// drop the file without a refusal, or a [LocalFileImportException] for the
-  /// refusal to show. [onFileDone] runs after each file, once its row is
+  /// refusal to show. [isCurrent] is asked after every wait and just before the
+  /// import: when it says false the caller gave up (its watch was stopped or
+  /// replaced) and the file is dropped without a refusal, its scratch copy
+  /// deleted. [inTransaction] runs in the transaction that stores the row of
+  /// each file that is added (see `LocalFileLibrary.import`). [onFileDone] runs after each file, once its row is
   /// stored (or it was refused), before the next one starts.
   ///
   /// The refusals of earlier batches stay in the state until dismissed: a later
@@ -194,6 +201,8 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     Future<String> Function(int index)? stage,
     Future<void> Function(int index, LocalFileImportFailure? outcome)?
     onFileDone,
+    bool Function()? isCurrent,
+    Future<void> Function(int index)? inTransaction,
   }) async {
     if (files.isEmpty) return const [];
     final items = [
@@ -205,6 +214,7 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
           onDone: onFileDone == null
               ? null
               : (outcome) => onFileDone(i, outcome),
+          inTransaction: inTransaction == null ? null : () => inTransaction(i),
         ),
     ];
     final running = _batch;
@@ -215,6 +225,7 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
       return const [];
     }
     _hideDone?.cancel();
+    final seq = ++_batchSeq;
     final batch = _batch = [...items];
     final library = ref.read(localFileLibraryProvider);
     final guard = ref.read(incomingAudioGuardProvider);
@@ -239,6 +250,7 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
         if (file.refusal != null) {
           throw LocalFileImportException(file.refusal!);
         }
+        if (isCurrent != null && !isCurrent()) throw const ImportSkipped();
         if (item.stage != null) path = await item.stage!();
         if (path == null) {
           throw const LocalFileImportException(
@@ -255,7 +267,12 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
             );
           }
         }
-        await library.import(path, originalName: file.name);
+        if (isCurrent != null && !isCurrent()) throw const ImportSkipped();
+        await library.import(
+          path,
+          originalName: file.name,
+          inTransaction: item.inTransaction,
+        );
         added++;
         if (!item.temporary) lastFolder = File(path).parent.path;
       } on ImportSkipped {
@@ -285,10 +302,16 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
       added: added,
       errors: List.unmodifiable(errors),
     );
+    // Armed before the awaited write and only for this batch: a newer batch
+    // (or its refusal) is never dismissed by an older batch's timer.
+    if (errors.isEmpty) {
+      _hideDone = Timer(doneVisible, () {
+        if (_batchSeq == seq) dismiss();
+      });
+    }
     if (lastFolder != null) {
       await ref.read(importFolderStoreProvider).write(lastFolder);
     }
-    if (errors.isEmpty) _hideDone = Timer(doneVisible, dismiss);
     return outcomes;
   }
 
@@ -317,12 +340,19 @@ Future<void> deleteLocalFile({
 }
 
 class _ImportItem {
-  _ImportItem(this.file, {required this.temporary, this.stage, this.onDone});
+  _ImportItem(
+    this.file, {
+    required this.temporary,
+    this.stage,
+    this.onDone,
+    this.inTransaction,
+  });
 
   final PickedAudio file;
   final bool temporary;
   final Future<String> Function()? stage;
   final Future<void> Function(LocalFileImportFailure? outcome)? onDone;
+  final Future<void> Function()? inTransaction;
 }
 
 /// Thrown by a `stage` function to drop a file without showing a refusal (the

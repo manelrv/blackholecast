@@ -152,6 +152,8 @@ void main() {
       ('tooLarge', LocalFileImportFailure.tooLarge),
       ('unreadable', LocalFileImportFailure.unreadable),
       ('missing', LocalFileImportFailure.unreadable),
+      // Only the shared staging limit was full: tried again later.
+      ('busy', LocalFileImportFailure.unreadable),
     ]) {
       answer = (_) => throw PlatformException(code: code);
       await expectLater(
