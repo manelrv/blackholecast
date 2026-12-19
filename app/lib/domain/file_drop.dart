@@ -13,10 +13,18 @@ abstract interface class FileDropSource {
   /// [onHover] is called with true when files are dragged over the window and
   /// false when they leave or are dropped; [onDrop] with the paths of the
   /// files dropped (never empty).
+  ///
+  /// Drops that happened before this call are delivered by it, once each.
   void listen({
     required void Function(bool over) onHover,
     required void Function(List<String> paths) onDrop,
   });
+
+  /// Tells the native side that [path] was handed over and is no longer
+  /// needed (imported, refused or failed), so it can give back the access it
+  /// holds to the file. Called once for each path delivered to [listen]'s
+  /// `onDrop`.
+  void release(String path);
 }
 
 /// No native side (tests, phones, Windows, Linux).
@@ -28,4 +36,7 @@ class NoFileDropSource implements FileDropSource {
     required void Function(bool over) onHover,
     required void Function(List<String> paths) onDrop,
   }) {}
+
+  @override
+  void release(String path) {}
 }

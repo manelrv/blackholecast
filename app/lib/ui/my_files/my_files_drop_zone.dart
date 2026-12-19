@@ -55,7 +55,7 @@ class MyFilesDropZone extends ConsumerWidget {
                   child: Text(
                     over
                         ? l10n.myFilesDropZoneOver
-                        : l10n.myFilesDropZone(localFileFormatsText()),
+                        : l10n.myFilesDropZone(localFileCommonFormatsText()),
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: color),
                   ),

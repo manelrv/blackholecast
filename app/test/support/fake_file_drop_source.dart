@@ -4,6 +4,9 @@ import 'package:blackholecast/domain/file_drop.dart';
 /// would.
 class FakeFileDropSource implements FileDropSource {
   int listenCalls = 0;
+
+  /// The paths [release] was called with, in order.
+  final released = <String>[];
   void Function(bool over)? _onHover;
   void Function(List<String> paths)? _onDrop;
 
@@ -16,6 +19,9 @@ class FakeFileDropSource implements FileDropSource {
     _onHover = onHover;
     _onDrop = onDrop;
   }
+
+  @override
+  void release(String path) => released.add(path);
 
   void hover(bool over) => _onHover!(over);
 

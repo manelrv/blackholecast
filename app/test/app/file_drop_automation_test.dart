@@ -183,4 +183,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(myFilesDropHoverProvider), isFalse);
   });
+
+  testWidgets('every dropped path is released once: added, refused and '
+      'failed, also the ones that joined a running batch', (tester) async {
+    final (drop, library, _) = await _pump(tester);
+    library.unreadable.add('Bad.mp3');
+    library.hold = Completer<void>();
+    drop.drop(['/a/One.mp3', '/a/notes.txt']);
+    await tester.pump();
+    await tester.pump();
+    expect(drop.released, isEmpty);
+    drop.drop(['/b/Bad.mp3']);
+    await tester.pump();
+    library.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(drop.released, ['/a/One.mp3', '/a/notes.txt', '/b/Bad.mp3']);
+  });
 }

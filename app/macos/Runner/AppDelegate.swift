@@ -125,28 +125,89 @@ final class OpmlOpenBridge {
   }
 }
 
+/// The security-scoped accesses a drop's files were given, started when the
+/// files are handed to Dart and stopped when Dart says it is done with each
+/// one, so every start has exactly one stop. A path dropped twice counts
+/// twice. A release of a path nothing holds does nothing.
+struct ScopedAccessLedger {
+  private var held: [String: (url: URL, count: Int)] = [:]
+  private let start: (URL) -> Bool
+  private let stop: (URL) -> Void
+
+  init(
+    start: @escaping (URL) -> Bool = { $0.startAccessingSecurityScopedResource() },
+    stop: @escaping (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
+  ) {
+    self.start = start
+    self.stop = stop
+  }
+
+  /// Starts the access to [url] and remembers it, when the system grants it.
+  mutating func acquire(_ url: URL) {
+    guard start(url) else { return }
+    held[url.path, default: (url, 0)].count += 1
+  }
+
+  /// Stops one access to [path].
+  mutating func release(_ path: String) {
+    guard var entry = held[path] else { return }
+    stop(entry.url)
+    entry.count -= 1
+    held[path] = entry.count > 0 ? entry : nil
+  }
+
+  var heldPaths: [String] { held.keys.sorted() }
+}
+
 /// Files dropped on the window that are not an `.opml` or `.zip` (those go
 /// through `OpmlOpenBridge`): audio for My files, any other file for Dart to
-/// refuse. Channel `blackholecast/file_drop`
-/// (lib/data/file_drop/method_channel_file_drop_source.dart), native -> Dart:
-/// - `hover(Bool)`: files are (true) or are no longer (false) over the window.
-/// - `drop({paths: [String]})`: the files dropped, as local paths. Dart copies
-///   them (My files), so read access to them is kept for the life of the app:
-///   a drop grants it, and a scoped access is started here and never stopped.
-/// Nothing is queued: a drop before Dart listens is lost (no window yet to
-/// drop on).
+/// refuse. Native <-> Dart, lib/data/file_drop/method_channel_file_drop_source.dart:
+/// - `blackholecast/file_drop`: `drop({paths: [String]})` to Dart; from Dart
+///   `takePending` (the drops that came before Dart listened, once; it also
+///   marks Dart as listening, so no drop is lost) and `release({path})` (Dart
+///   no longer needs that file).
+/// - `blackholecast/file_drop_hover`: `hover(Bool)` to Dart, files are (true)
+///   or are no longer (false) over the window. A channel of its own and never
+///   kept: a hover must not push a drop out of the engine's channel buffer.
+/// Read access: a drop grants it, but only while a scoped access is held, so
+/// one is started for each file handed to Dart and stopped when Dart releases
+/// it (imported, refused or failed), or at once if the hand-over fails.
 final class FileDropBridge {
   static let shared = FileDropBridge()
 
   private var channel: FlutterMethodChannel?
+  private var hoverChannel: FlutterMethodChannel?
   private var hovering = false
+  private var dartReady = false
+  private var pending: [[String]] = []
+  private var access = ScopedAccessLedger()
 
   private init() {}
 
-  /// Registers the channel on the main window's engine (MainFlutterWindow).
+  /// Registers the channels on the main window's engine (MainFlutterWindow).
   func attach(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(
+    let channel = FlutterMethodChannel(
       name: "blackholecast/file_drop", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { return result(FlutterMethodNotImplemented) }
+      switch call.method {
+      case "takePending":
+        self.dartReady = true
+        let drops = self.pending.map { ["paths": $0] }
+        self.pending = []
+        result(drops)
+      case "release":
+        if let args = call.arguments as? [String: Any], let path = args["path"] as? String {
+          self.access.release(path)
+        }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+    hoverChannel = FlutterMethodChannel(
+      name: "blackholecast/file_drop_hover", binaryMessenger: messenger)
   }
 
   /// Tells Dart when the drag enters or leaves; repeated calls with the same
@@ -154,12 +215,24 @@ final class FileDropBridge {
   func hover(_ over: Bool) {
     guard over != hovering else { return }
     hovering = over
-    channel?.invokeMethod("hover", arguments: over)
+    hoverChannel?.invokeMethod("hover", arguments: over)
   }
 
+  /// Hands the files to Dart (or keeps them until it listens), holding the
+  /// read access to each until Dart releases it.
   func drop(urls: [URL]) {
     guard !urls.isEmpty else { return }
-    for url in urls { _ = url.startAccessingSecurityScopedResource() }
-    channel?.invokeMethod("drop", arguments: ["paths": urls.map { $0.path }])
+    for url in urls { access.acquire(url) }
+    let paths = urls.map { $0.path }
+    guard dartReady, let channel else {
+      pending.append(paths)
+      return
+    }
+    channel.invokeMethod("drop", arguments: ["paths": paths]) { [weak self] reply in
+      // Dart did not take them: give the access back now.
+      if reply is FlutterError || (reply as AnyObject?) === FlutterMethodNotImplemented {
+        for path in paths { self?.access.release(path) }
+      }
+    }
   }
 }

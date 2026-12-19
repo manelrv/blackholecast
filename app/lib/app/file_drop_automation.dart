@@ -13,7 +13,7 @@ import '../ui/shell/shell_open.dart';
 /// in the window they are dropped, through the same controller as "Add
 /// audio": progress, the result notice, and the refusal of a file that is not
 /// an accepted format, naming its extension. My files is shown so the user
-/// sees it (unless it already is). `.opml` and `.zip` files do not come here:
+/// sees it (unless it is already on screen). `.opml` and `.zip` files do not come here:
 /// `OpmlOpenAutomation` has them. Sits beside it, around the shell.
 class FileDropAutomation extends ConsumerStatefulWidget {
   const FileDropAutomation({super.key, required this.child});
@@ -40,13 +40,14 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
     if (!mounted) return;
     _onHover(false);
     if (paths.isEmpty) return;
+    final source = ref.read(fileDropSourceProvider);
     unawaited(
       ref.read(myFilesImportProvider.notifier).importFiles([
         for (final path in paths)
           PickedAudio(path: path, name: _baseName(path)),
-      ]),
+      ], onSettled: (file) => source.release(file.path!)),
     );
-    if (ref.read(myFilesPresenceProvider).onScreen == 0) {
+    if (!ref.read(myFilesPresenceProvider).visible) {
       ref
           .read(shellOpenProvider.notifier)
           .open(ShellOpenTab.library, (_) => const MyFilesScreen());

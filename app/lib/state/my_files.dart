@@ -86,14 +86,24 @@ class MyFilesDropHover extends Notifier<bool> {
   void set(bool over) => state = over;
 }
 
-/// How many My files screens are on screen: a drop opens one only when none
-/// is. A plain counter (nothing listens), kept by the screen itself.
+/// Whether a My files screen is on screen now (the Library tab is the
+/// selected one and it is that tab's top route), not merely built: a tab that
+/// is not selected keeps its screens built. A plain object (nothing listens),
+/// kept by the screens themselves.
 final myFilesPresenceProvider = Provider<MyFilesPresence>(
   (ref) => MyFilesPresence(),
 );
 
 class MyFilesPresence {
-  int onScreen = 0;
+  final _visible = <Object>{};
+
+  bool get visible => _visible.isNotEmpty;
+
+  /// Records whether the screen [who] is on screen.
+  void set(Object who, {required bool visible}) =>
+      visible ? _visible.add(who) : _visible.remove(who);
+
+  void remove(Object who) => _visible.remove(who);
 }
 
 /// The system picker for audio files.
@@ -180,15 +190,23 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     await importFiles(picked);
   }
 
-  /// The files of the batch that is being copied: files that arrive meanwhile
-  /// (a second drop) join it instead of being lost.
-  List<PickedAudio>? _batch;
+  /// The files of the batch that is being copied, each with what to call when
+  /// it is finished: files that arrive meanwhile (a second drop) join it
+  /// instead of being lost.
+  List<(PickedAudio, void Function(PickedAudio)?)>? _batch;
 
-  Future<void> importFiles(List<PickedAudio> files) async {
+  /// Copies [files]. [onSettled] is called once for each file when nothing
+  /// more will read it: added, refused or failed (also for files that joined
+  /// a batch already running).
+  Future<void> importFiles(
+    List<PickedAudio> files, {
+    void Function(PickedAudio file)? onSettled,
+  }) async {
     if (files.isEmpty) return;
     final running = _batch;
+    final items = [for (final f in files) (f, onSettled)];
     if (running != null) {
-      running.addAll(files);
+      running.addAll(items);
       state = MyFilesImportState(
         total: running.length,
         done: state.done,
@@ -198,14 +216,14 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
       );
       return;
     }
-    final batch = _batch = [...files];
+    final batch = _batch = items;
     _hideDone?.cancel();
     final library = ref.read(localFileLibraryProvider);
     final errors = <MyFilesImportError>[];
     var added = 0;
     String? lastFolder;
     for (var i = 0; i < batch.length; i++) {
-      final file = batch[i];
+      final (file, settled) = batch[i];
       state = MyFilesImportState(
         total: batch.length,
         done: i,
@@ -233,6 +251,8 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
             failure: LocalFileImportFailure.unreadable,
           ),
         );
+      } finally {
+        settled?.call(file);
       }
     }
     _batch = null;

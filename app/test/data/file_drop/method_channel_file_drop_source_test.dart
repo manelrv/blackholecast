@@ -6,14 +6,22 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const channel = MethodChannel('blackholecast/file_drop');
+  const hoverChannel = MethodChannel('blackholecast/file_drop_hover');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
-  Future<void> native(String method, Object? arguments) =>
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage(
-            channel.name,
-            channel.codec.encodeMethodCall(MethodCall(method, arguments)),
-            (_) {},
-          );
+  Future<void> native(MethodChannel on, String method, Object? arguments) =>
+      messenger.handlePlatformMessage(
+        on.name,
+        on.codec.encodeMethodCall(MethodCall(method, arguments)),
+        (_) {},
+      );
+
+  tearDown(() {
+    messenger.setMockMethodCallHandler(channel, null);
+    channel.setMethodCallHandler(null);
+    hoverChannel.setMethodCallHandler(null);
+  });
 
   test('hover and drop calls reach the listeners', () async {
     final hovers = <bool>[];
@@ -22,15 +30,51 @@ void main() {
       onHover: hovers.add,
       onDrop: drops.add,
     );
-    await native('hover', true);
-    await native('hover', false);
-    await native('drop', {
+    await native(hoverChannel, 'hover', true);
+    await native(hoverChannel, 'hover', false);
+    await native(channel, 'drop', {
       'paths': ['/a/One.mp3', '/a/Two.flac'],
     });
     expect(hovers, [true, false]);
     expect(drops, [
       ['/a/One.mp3', '/a/Two.flac'],
     ]);
+  });
+
+  test('listening collects the drops that came before, once each', () async {
+    var asked = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'takePending') return null;
+      asked++;
+      return [
+        {
+          'paths': ['/a/One.mp3'],
+        },
+        {
+          'paths': ['/a/Two.mp3', '/a/Three.mp3'],
+        },
+      ];
+    });
+    final drops = <List<String>>[];
+    MethodChannelFileDropSource().listen(onHover: (_) {}, onDrop: drops.add);
+    await Future<void>.delayed(Duration.zero);
+    expect(asked, 1);
+    expect(drops, [
+      ['/a/One.mp3'],
+      ['/a/Two.mp3', '/a/Three.mp3'],
+    ]);
+  });
+
+  test('release tells native which path is done', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    MethodChannelFileDropSource().release('/a/One.mp3');
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.single.method, 'release');
+    expect(calls.single.arguments, {'path': '/a/One.mp3'});
   });
 
   test('malformed payloads and unknown calls are ignored', () async {
@@ -40,13 +84,13 @@ void main() {
       onHover: hovers.add,
       onDrop: drops.add,
     );
-    await native('hover', 'yes');
-    await native('drop', 'nope');
-    await native('drop', {'paths': []});
-    await native('drop', {
+    await native(hoverChannel, 'hover', 'yes');
+    await native(channel, 'drop', 'nope');
+    await native(channel, 'drop', {'paths': []});
+    await native(channel, 'drop', {
       'paths': [1, null],
     });
-    await native('other', null);
+    await native(channel, 'other', null);
     expect(hovers, isEmpty);
     expect(drops, isEmpty);
   });

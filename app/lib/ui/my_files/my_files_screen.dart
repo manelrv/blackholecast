@@ -205,8 +205,8 @@ class MyFilesScreen extends ConsumerWidget {
   }
 }
 
-/// Counts this screen as on screen while it is, so a drop does not open a
-/// second one ([myFilesPresenceProvider]).
+/// Tells [myFilesPresenceProvider] whether this screen is on screen: its tab
+/// is the selected one and it is the top route of that tab.
 class _OnScreen extends ConsumerStatefulWidget {
   const _OnScreen({required this.child});
 
@@ -220,17 +220,21 @@ class _OnScreenState extends ConsumerState<_OnScreen> {
   late final MyFilesPresence _presence = ref.read(myFilesPresenceProvider);
 
   @override
-  void initState() {
-    super.initState();
-    _presence.onScreen++;
-  }
-
-  @override
   void dispose() {
-    _presence.onScreen--;
+    _presence.remove(this);
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    // Both lookups subscribe: a tab switch or a route pushed over this screen
+    // rebuilds it.
+    _presence.set(
+      this,
+      visible:
+          TickerMode.valuesOf(context).enabled &&
+          (ModalRoute.of(context)?.isCurrent ?? true),
+    );
+    return widget.child;
+  }
 }

@@ -4456,9 +4456,9 @@
   "@myFilesWayDropBody": {
     "description": "Explains the desktop drag and drop way in the empty My files screen."
   },
-  "myFilesDropZone": "Drop audio files here to add them. Accepted formats: {formats}.",
+  "myFilesDropZone": "Drop audio files here to add them. Accepted formats: {formats} and more.",
   "@myFilesDropZone": {
-    "description": "The drop zone at the top of My files on desktop; formats is the full list of accepted file types, e.g. 'MP3, M4A, FLAC'.",
+    "description": "The drop zone at the top of My files on desktop; formats is the list of the common accepted file types, e.g. 'MP3, M4A, FLAC'; the line ends with 'and more' because the full list is shown when a file is refused.",
     "placeholders": {
       "formats": {
         "type": "String"
@@ -4473,9 +4473,9 @@
   "@myFilesColumnTitle": {
     "description": "Heading of the title column of the My files table on desktop."
   },
-  "myFilesColumnArtistAlbum": "Artist · Album",
-  "@myFilesColumnArtistAlbum": {
-    "description": "Heading of the artist and album column of the My files table on desktop."
+  "myFilesColumnStatus": "Status",
+  "@myFilesColumnStatus": {
+    "description": "Heading of the column with Unplayed, the time left or Played, in the My files table on desktop."
   },
   "myFilesColumnDuration": "Duration",
   "@myFilesColumnDuration": {

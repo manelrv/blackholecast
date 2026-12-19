@@ -1,6 +1,8 @@
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/my_files_view.dart';
+import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/my_files/my_files_table.dart';
 import 'package:blackholecast/state/my_files.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -124,7 +126,7 @@ void main() {
       expect(_table, findsOneWidget);
       for (final heading in [
         l10n.myFilesColumnTitle,
-        l10n.myFilesColumnArtistAlbum,
+        l10n.myFilesColumnStatus,
         l10n.myFilesColumnDuration,
         l10n.myFilesColumnAdded,
       ]) {
@@ -139,8 +141,8 @@ void main() {
       }
     });
 
-    testWidgets('a row has title, artist and album, duration and the date '
-        'added', (tester) async {
+    testWidgets('a row has title with artist and album, duration, status and '
+        'the date added', (tester) async {
       await open(tester);
       final row = _file('a');
       expect(
@@ -164,6 +166,52 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('the status column says Unplayed, the time left or Played', (
+      tester,
+    ) async {
+      await open(tester);
+      await states.markPlayed(localFilesFeedUrl, 'a');
+      await states.savePosition(
+        localFilesFeedUrl,
+        'b',
+        const Duration(minutes: 20),
+      );
+      await tester.pumpAndSettle();
+      Finder inRow(String id, String text) =>
+          find.descendant(of: _file(id), matching: find.text(text));
+      expect(inRow('a', l10n.myFilesRowPlayed), findsOneWidget);
+      expect(inRow('b', l10n.episodeRemaining(10)), findsOneWidget);
+      expect(inRow('c', l10n.myFilesStatusUnplayed), findsOneWidget);
+    });
+
+    testWidgets('the Added column gives way when the content is narrow', (
+      tester,
+    ) async {
+      final date = DateFormat.yMMMd('en')
+          .format(_files.first.addedAt.toLocal());
+      Future<void> pumpRow(double width) => tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: width,
+                  child: MyFileTableRow(file: _files.first, state: null),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpRow(640);
+      expect(find.text('Zulu'), findsOneWidget);
+      expect(find.text(date), findsNothing);
+      await pumpRow(900);
+      expect(find.text(date), findsOneWidget);
     });
 
     testWidgets('a phone width keeps the list', (tester) async {
@@ -320,7 +368,7 @@ void main() {
       expect(
         find.descendant(
           of: _zone,
-          matching: find.text(l10n.myFilesDropZone(formatsText())),
+          matching: find.text(l10n.myFilesDropZone(commonFormatsText())),
         ),
         findsOneWidget,
       );
