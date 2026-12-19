@@ -875,10 +875,19 @@ final localEpisodeFilesProvider = Provider<LocalEpisodeFiles>(
   ),
 );
 
-/// The files of My files, newest first.
-final localFilesProvider = StreamProvider<List<LocalFile>>(
-  (ref) => ref.watch(localFileLibraryProvider).watchAll(),
-);
+/// The files of My files, newest first. The first read of a session also asks
+/// the library to complete the untagged iVoox files from the followed podcasts
+/// (S15; local data only, a no-op when nothing matches, and the list updates
+/// itself when it changes a row).
+final localFilesProvider = StreamProvider<List<LocalFile>>((ref) {
+  final library = ref.watch(localFileLibraryProvider);
+  unawaited(
+    library.completeFromFollowed().then<void>((_) {}).catchError((Object e) {
+      debugPrint('My files completion failed (${e.runtimeType}).');
+    }),
+  );
+  return library.watchAll();
+});
 
 /// Bytes the copies of My files use.
 final localFilesBytesProvider = StreamProvider<int>(

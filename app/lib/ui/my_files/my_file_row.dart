@@ -59,7 +59,11 @@ class MyFileRow extends ConsumerWidget {
           ),
           child: Row(
             children: [
-              LocalFileCover(path: file.coverPath, size: 56),
+              LocalFileCover(
+                path: file.coverPath,
+                url: file.coverUrl,
+                size: 56,
+              ),
               const SizedBox(width: BhcSpacing.md),
               Expanded(
                 child: Column(
