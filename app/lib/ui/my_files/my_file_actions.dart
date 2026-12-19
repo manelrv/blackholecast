@@ -1,0 +1,125 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/local_files.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../state/providers.dart';
+
+/// What the ⋮ menu of a file of My files can do.
+enum MyFileAction { markPlayed, markUnplayed, rename, delete }
+
+/// Runs [action] on [file]; says so in a snackbar when it fails. The state
+/// changes (played or not) are the local listening state of the file: nothing
+/// is synced.
+Future<void> runMyFileAction(
+  BuildContext context,
+  WidgetRef ref,
+  LocalFile file,
+  MyFileAction action,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final l10n = AppLocalizations.of(context);
+  try {
+    switch (action) {
+      case MyFileAction.markPlayed:
+        await ref
+            .read(episodeStateRepositoryProvider)
+            .markPlayed(localFilesFeedUrl, file.id);
+      case MyFileAction.markUnplayed:
+        await ref
+            .read(episodeStateRepositoryProvider)
+            .markUnplayed(localFilesFeedUrl, file.id);
+      case MyFileAction.rename:
+        final title = await showDialog<String>(
+          context: context,
+          builder: (_) => _RenameDialog(initial: file.displayTitle),
+        );
+        if (title != null) {
+          await ref.read(localFileLibraryProvider).rename(file.id, title);
+        }
+      case MyFileAction.delete:
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(l10n.myFilesDeleteTitle(file.displayTitle)),
+            content: Text(l10n.myFilesDeleteBody),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(l10n.dialogCancel),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text(l10n.myFilesDelete),
+              ),
+            ],
+          ),
+        );
+        if (confirmed ?? false) {
+          await ref.read(localFileLibraryProvider).delete(file.id);
+        }
+    }
+  } on Object {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(l10n.myFilesActionFailed)));
+  }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final _title = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  bool get _valid => _title.text.trim().isNotEmpty;
+
+  void _submit() {
+    if (_valid) Navigator.of(context).pop(_title.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.myFilesRename),
+      content: TextField(
+        key: const ValueKey('my-files-rename'),
+        controller: _title,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(
+          labelText: l10n.myFilesTitleLabel,
+          helperText: l10n.myFilesRenameHelper,
+          helperMaxLines: 3,
+        ),
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.dialogCancel),
+        ),
+        TextButton(
+          onPressed: _valid ? _submit : null,
+          child: Text(l10n.myFilesSave),
+        ),
+      ],
+    );
+  }
+}

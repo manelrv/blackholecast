@@ -1184,5 +1184,14 @@
   "myFilesRefusedContent": "No s'ha afegit «{name}»: no és un fitxer d'àudio que l'app pugui reproduir. Formats admesos: {formats}.",
   "myFilesUnreadable": "No s'ha afegit «{name}»: no s'ha pogut llegir ni copiar. No s'ha copiat res.",
   "myFilesDismiss": "Descarta",
-  "myFilesRowPlayed": "Acabat"
+  "myFilesRowPlayed": "Acabat",
+  "myFilesOptions": "Opcions del fitxer",
+  "myFilesRename": "Canvia el nom",
+  "myFilesRenameHelper": "Només canvia el títol a l'app, no el nom del fitxer.",
+  "myFilesTitleLabel": "Títol",
+  "myFilesSave": "Desa",
+  "myFilesDelete": "Elimina",
+  "myFilesDeleteTitle": "Vols eliminar «{title}»?",
+  "myFilesDeleteBody": "S'elimina la còpia de l'app i el teu progrés. El fitxer original no es toca.",
+  "myFilesActionFailed": "No ha funcionat. Torna-ho a provar."
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +14,7 @@ import '../theme/bhc_tokens.dart';
 import '../theme/bhc_typography.dart';
 import '../widgets/format_duration.dart';
 import 'local_file_cover.dart';
+import 'my_file_actions.dart';
 
 /// One file of My files: cover, title, artist and album, duration, a progress
 /// bar while in progress or "Played". Tap plays it in the normal player, from
@@ -118,6 +121,31 @@ class MyFileRow extends ConsumerWidget {
                     ],
                   ],
                 ),
+              ),
+              PopupMenuButton<MyFileAction>(
+                tooltip: l10n.myFilesOptions,
+                onSelected: (action) =>
+                    unawaited(runMyFileAction(context, ref, file, action)),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: status == LocalFileStatus.played
+                        ? MyFileAction.markUnplayed
+                        : MyFileAction.markPlayed,
+                    child: Text(
+                      status == LocalFileStatus.played
+                          ? l10n.episodeMenuMarkUnplayed
+                          : l10n.episodeMenuMarkPlayed,
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: MyFileAction.rename,
+                    child: Text(l10n.myFilesRename),
+                  ),
+                  PopupMenuItem(
+                    value: MyFileAction.delete,
+                    child: Text(l10n.myFilesDelete),
+                  ),
+                ],
               ),
             ],
           ),

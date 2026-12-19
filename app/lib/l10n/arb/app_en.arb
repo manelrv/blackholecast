@@ -4516,5 +4516,46 @@
   "myFilesRowPlayed": "Played",
   "@myFilesRowPlayed": {
     "description": "Shown on a file of My files that was listened to the end."
+  },
+  "myFilesOptions": "File options",
+  "@myFilesOptions": {
+    "description": "Tooltip of the ⋮ button on a file of My files (opens its menu)."
+  },
+  "myFilesRename": "Rename",
+  "@myFilesRename": {
+    "description": "Menu entry of a file of My files that changes the title shown in the app."
+  },
+  "myFilesRenameHelper": "Only changes the title in the app, not the name of the file.",
+  "@myFilesRenameHelper": {
+    "description": "Helper text of the rename dialog of a file of My files."
+  },
+  "myFilesTitleLabel": "Title",
+  "@myFilesTitleLabel": {
+    "description": "Label of the title field in the rename dialog of a file of My files."
+  },
+  "myFilesSave": "Save",
+  "@myFilesSave": {
+    "description": "Button that saves the new title of a file of My files."
+  },
+  "myFilesDelete": "Delete",
+  "@myFilesDelete": {
+    "description": "Menu entry and confirm button that delete a file of My files."
+  },
+  "myFilesDeleteTitle": "Delete “{title}”?",
+  "@myFilesDeleteTitle": {
+    "description": "Title of the dialog that confirms deleting a file of My files.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesDeleteBody": "The copy in the app and your progress are removed. The original file is not touched.",
+  "@myFilesDeleteBody": {
+    "description": "Body of the dialog that confirms deleting a file of My files: only the app's copy goes."
+  },
+  "myFilesActionFailed": "That did not work. Try again.",
+  "@myFilesActionFailed": {
+    "description": "Snackbar when renaming, deleting or marking a file of My files failed."
   }
 }
