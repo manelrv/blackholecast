@@ -169,8 +169,8 @@ abstract interface class LocalFileLibrary {
   /// for an id that is not stored.
   Future<void> rename(String id, String? title);
 
-  /// Removes the file: its row, its listening state and history, its copy and
-  /// its cover. The row goes first, in one transaction with the state, so a
+  /// Removes the file: its row, its listening state, history, queue entry and
+  /// bookmarks, its copy and its cover. The row goes first, in one transaction with the state, so a
   /// failure while unlinking never leaves a row pointing at a missing file (a
   /// copy left behind is removed by [removeStrays]).
   Future<void> delete(String id);

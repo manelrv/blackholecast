@@ -8,8 +8,16 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/my_files.dart';
 import '../../state/providers.dart';
 
-/// What the ⋮ menu of a file of My files can do.
-enum MyFileAction { markPlayed, markUnplayed, rename, delete }
+/// What the ⋮ menu of a file of My files can do. [playNext] and [addLast]
+/// queue it in Up Next, next to episodes.
+enum MyFileAction {
+  markPlayed,
+  markUnplayed,
+  playNext,
+  addLast,
+  rename,
+  delete,
+}
 
 /// Runs [action] on [file]; says so in a snackbar when it fails. The state
 /// changes (played or not) are the local listening state of the file: nothing
@@ -32,6 +40,20 @@ Future<void> runMyFileAction(
         await ref
             .read(episodeStateRepositoryProvider)
             .markUnplayed(localFilesFeedUrl, file.id);
+      case MyFileAction.playNext || MyFileAction.addLast:
+        // The queue of this device only: it never leaves it (S4).
+        final queue = ref.read(queueRepositoryProvider);
+        final next = action == MyFileAction.playNext;
+        await (next
+            ? queue.playNext(file.podcast, file.episode)
+            : queue.addLast(file.podcast, file.episode));
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(next ? l10n.queueAddedNext : l10n.queueAddedLast),
+            ),
+          );
       case MyFileAction.rename:
         final title = await showDialog<String>(
           context: context,

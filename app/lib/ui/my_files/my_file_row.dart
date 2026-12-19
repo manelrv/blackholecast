@@ -8,6 +8,7 @@ import '../../domain/local_files.dart';
 import '../../domain/my_files_view.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_notes_parts.dart' show isLoadedEpisode;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_shapes.dart';
 import '../theme/bhc_tokens.dart';
@@ -127,6 +128,21 @@ class MyFileRow extends ConsumerWidget {
                 onSelected: (action) =>
                     unawaited(runMyFileAction(context, ref, file, action)),
                 itemBuilder: (_) => [
+                  // The file that plays now is not queued (S3).
+                  if (!isLoadedEpisode(
+                    ref.read(playbackStateProvider).value,
+                    file.podcast,
+                    file.episode,
+                  )) ...[
+                    PopupMenuItem(
+                      value: MyFileAction.playNext,
+                      child: Text(l10n.episodeMenuPlayNext),
+                    ),
+                    PopupMenuItem(
+                      value: MyFileAction.addLast,
+                      child: Text(l10n.episodeMenuAddLast),
+                    ),
+                  ],
                   PopupMenuItem(
                     value: status == LocalFileStatus.played
                         ? MyFileAction.markUnplayed

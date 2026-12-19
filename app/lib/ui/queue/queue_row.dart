@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_list.dart';
 import '../../domain/episode_state_repository.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/queue_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -128,8 +129,14 @@ class QueueRow extends ConsumerWidget {
               ),
             ),
           ),
-          onTap: () =>
-              unawaited(openEpisodeDetail(context, entry.podcast, episode)),
+          // A file of My files has no detail screen: a tap plays it.
+          onTap: () => unawaited(
+            isLocalFeedUrl(entry.podcast.feedUrl)
+                ? ref
+                      .read(queueAdvancerProvider)
+                      .playNow(entry.podcast, episode)
+                : openEpisodeDetail(context, entry.podcast, episode),
+          ),
           onLongPress: () => unawaited(_showMenu(context, ref)),
         ),
       ),

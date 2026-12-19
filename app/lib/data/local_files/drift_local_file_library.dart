@@ -13,6 +13,33 @@ import '../transcripts/generated_transcript_store.dart';
 /// Name of the folder of the copies inside the app data directory.
 const localFilesDirectoryName = 'my_files';
 
+/// The folder of the copies: `<app data>/my_files`.
+Future<Directory> defaultLocalFilesDirectory() async => Directory(
+  '${(await appDataDirectory()).path}${Platform.pathSeparator}'
+  '$localFilesDirectoryName',
+);
+
+/// The file of a `local_files` [row], its copy and cover under [directory]
+/// (the path of the folder of the copies).
+LocalFile localFileFromRow(LocalFileRow row, String directory) => LocalFile(
+  id: row.id,
+  title: row.title,
+  renamedTitle: row.renamedTitle,
+  artist: row.artist,
+  album: row.album,
+  duration: row.durationMs == null
+      ? null
+      : Duration(milliseconds: row.durationMs!),
+  path: '$directory${Platform.pathSeparator}${row.fileName}',
+  coverPath: row.coverFileName == null
+      ? null
+      : '$directory${Platform.pathSeparator}${row.coverFileName}',
+  originalName: row.originalName,
+  sizeBytes: row.sizeBytes,
+  mimeType: row.mimeType,
+  addedAt: row.addedAt,
+);
+
 /// [LocalFileLibrary] over the `local_files` table, with the copies in
 /// `<app data>/my_files/`, named `<id>.<extension>` and `<id>.cover.<ext>`
 /// (only these bare names are stored: the container path can change between
@@ -43,34 +70,11 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
   /// Names of the files an import is writing: [removeStrays] leaves them.
   final _inFlight = <String>{};
 
-  static Future<Directory> _defaultDirectory() async => Directory(
-    '${(await appDataDirectory()).path}${Platform.pathSeparator}'
-    '$localFilesDirectoryName',
-  );
+  static Future<Directory> _defaultDirectory() => defaultLocalFilesDirectory();
 
   Future<List<LocalFile>> _files(List<LocalFileRow> rows) async {
     final dir = (await _directory()).path;
-    return [
-      for (final row in rows)
-        LocalFile(
-          id: row.id,
-          title: row.title,
-          renamedTitle: row.renamedTitle,
-          artist: row.artist,
-          album: row.album,
-          duration: row.durationMs == null
-              ? null
-              : Duration(milliseconds: row.durationMs!),
-          path: '$dir${Platform.pathSeparator}${row.fileName}',
-          coverPath: row.coverFileName == null
-              ? null
-              : '$dir${Platform.pathSeparator}${row.coverFileName}',
-          originalName: row.originalName,
-          sizeBytes: row.sizeBytes,
-          mimeType: row.mimeType,
-          addedAt: row.addedAt,
-        ),
-    ];
+    return [for (final row in rows) localFileFromRow(row, dir)];
   }
 
   @override
@@ -205,6 +209,15 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       await (_db.delete(
         _db.episodeArchive,
       )..where((a) => a.feedUrl.equals(key) & a.guid.equals(id))).go();
+      // Its place in the Up Next queue (the rest keeps its order) and its
+      // bookmarks: for real, never a tombstone, they were never synced.
+      final queued = await (_db.delete(
+        _db.queueItems,
+      )..where((q) => q.feedUrl.equals(key) & q.guid.equals(id))).go();
+      if (queued > 0) await _db.renumberQueue();
+      await (_db.delete(
+        _db.bookmarks,
+      )..where((b) => b.feedUrl.equals(key) & b.guid.equals(id))).go();
       // Its transcript's search rows (the lines trigger keeps the FTS table).
       for (final table in ['transcript_lines', 'transcript_indexed']) {
         await _db.customStatement(
