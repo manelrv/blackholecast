@@ -35,6 +35,11 @@ WelcomeDecision decideWelcome({
 /// Subscriptions from which Home no longer suggests podcasts.
 const homeStartHiddenFrom = 3;
 
+/// How long a followed suggestion shows "Following" before its slot is
+/// replaced, and how long the replacement fades in (and ignores taps).
+const homeStartConfirm = Duration(milliseconds: 800);
+const homeStartFade = Duration(milliseconds: 300);
+
 /// How much of Home's "Start here" block shows.
 enum HomeStart {
   /// No subscriptions: trending podcasts and the three ways to start.

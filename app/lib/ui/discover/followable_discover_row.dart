@@ -18,9 +18,20 @@ import 'discover_labels.dart';
 /// (a person page): a tap opens its preview (or the podcast, when followed)
 /// and Follow subscribes in place, turning into "Following".
 class FollowableDiscoverRow extends ConsumerStatefulWidget {
-  const FollowableDiscoverRow({super.key, required this.podcast});
+  const FollowableDiscoverRow({
+    super.key,
+    required this.podcast,
+    this.onFollowStart,
+    this.onFollowed,
+  });
 
   final DiscoverPodcast podcast;
+
+  /// Called when Follow is tapped, before subscribing (Home's start block).
+  final VoidCallback? onFollowStart;
+
+  /// Called once the subscription succeeded (Home's start block).
+  final VoidCallback? onFollowed;
 
   @override
   ConsumerState<FollowableDiscoverRow> createState() => _State();
@@ -32,11 +43,13 @@ class _State extends ConsumerState<FollowableDiscoverRow> {
   Future<void> _follow() async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context);
+    widget.onFollowStart?.call();
     setState(() => _busy = true);
     try {
       await ref
           .read(podcastRepositoryProvider)
           .subscribe(widget.podcast.feedUrl);
+      widget.onFollowed?.call();
     } on FeedFetchException catch (e) {
       messenger
         ..hideCurrentSnackBar()
