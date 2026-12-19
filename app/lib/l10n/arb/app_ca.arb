@@ -1168,5 +1168,21 @@
   "@announcementCriticalSemantics": {
     "description": "Accessibility label of the banner of a critical announcement, shown across the app; the title comes from the server.",
     "placeholders": {"title": {"type": "String"}}
-  }
+  },
+  "myFilesTitle": "Els meus fitxers",
+  "myFilesCountSize": "{count, plural, =1{1 fitxer} other{{count} fitxers}} · {size}",
+  "myFilesAddAudio": "Afegeix àudio",
+  "myFilesFormats": "Formats admesos: {formats}",
+  "myFilesEmptyTitle": "Encara no tens fitxers",
+  "myFilesEmptyBody": "Els àudios que ja tinguis (episodis baixats amb una altra app, MP3 del mòbil) es copien dins l'app i sonen al reproductor de sempre, amb el teu progrés. Es queden només en aquest dispositiu.",
+  "myFilesWaysIntro": "Com afegir-los:",
+  "myFilesWayAddTitle": "Afegeix àudio",
+  "myFilesWayAddBody": "Tria un o diversos fitxers d'aquest dispositiu amb el botó Afegeix àudio.",
+  "myFilesImportProgress": "Copiant {position} de {total}: {name}",
+  "myFilesImportDone": "{count, plural, =1{1 fitxer afegit} other{{count} fitxers afegits}}",
+  "myFilesRefusedExtension": "No s'ha afegit «{name}»: els fitxers .{extension} no s'admeten. Formats admesos: {formats}.",
+  "myFilesRefusedContent": "No s'ha afegit «{name}»: no és un fitxer d'àudio que l'app pugui reproduir. Formats admesos: {formats}.",
+  "myFilesUnreadable": "No s'ha afegit «{name}»: no s'ha pogut llegir ni copiar. No s'ha copiat res.",
+  "myFilesDismiss": "Descarta",
+  "myFilesRowPlayed": "Acabat"
 }

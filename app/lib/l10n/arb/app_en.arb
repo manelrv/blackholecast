@@ -4397,5 +4397,124 @@
   "@announcementCriticalSemantics": {
     "description": "Accessibility label of the banner of a critical announcement, shown across the app; the title comes from the server.",
     "placeholders": {"title": {"type": "String"}}
+  },
+  "myFilesTitle": "My files",
+  "@myFilesTitle": {
+    "description": "Title of the screen with the user's own audio files, and the name of its entry in the Library and the sidebar."
+  },
+  "myFilesCountSize": "{count, plural, =1{1 file} other{{count} files}} · {size}",
+  "@myFilesCountSize": {
+    "description": "Under the My files title and in its Library row: how many files and the space their copies use, e.g. '3 files · 12.5 MB'.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesAddAudio": "Add audio",
+  "@myFilesAddAudio": {
+    "description": "Button of My files that opens the system file picker to add audio files."
+  },
+  "myFilesFormats": "Accepted formats: {formats}",
+  "@myFilesFormats": {
+    "description": "Line under Add audio and in the empty state of My files; formats is the list of accepted file types, e.g. 'MP3, M4A, FLAC'.",
+    "placeholders": {
+      "formats": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesEmptyTitle": "No files yet",
+  "@myFilesEmptyTitle": {
+    "description": "Title of the empty My files screen."
+  },
+  "myFilesEmptyBody": "Audio you already have (episodes downloaded with another app, MP3s from your phone) is copied into the app and plays in the usual player, with your progress. It stays on this device only.",
+  "@myFilesEmptyBody": {
+    "description": "Explains My files in its empty state."
+  },
+  "myFilesWaysIntro": "How to add files:",
+  "@myFilesWaysIntro": {
+    "description": "Heading of the list of ways to add files in the empty My files screen."
+  },
+  "myFilesWayAddTitle": "Add audio",
+  "@myFilesWayAddTitle": {
+    "description": "Title of the file picker way in the empty My files screen."
+  },
+  "myFilesWayAddBody": "Choose one or more files from this device with the Add audio button.",
+  "@myFilesWayAddBody": {
+    "description": "Explains the file picker way in the empty My files screen."
+  },
+  "myFilesImportProgress": "Copying {position} of {total}: {name}",
+  "@myFilesImportProgress": {
+    "description": "Shown while files are added to My files: which one is being copied.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesImportDone": "{count, plural, =1{1 file added} other{{count} files added}}",
+  "@myFilesImportDone": {
+    "description": "Shown when files were added to My files.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "myFilesRefusedExtension": "“{name}” was not added: .{extension} files are not supported. Accepted formats: {formats}.",
+  "@myFilesRefusedExtension": {
+    "description": "A file was refused because of its extension; names the extension and lists the accepted formats.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "extension": {
+        "type": "String"
+      },
+      "formats": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesRefusedContent": "“{name}” was not added: it is not an audio file this app can play. Accepted formats: {formats}.",
+  "@myFilesRefusedContent": {
+    "description": "A file was refused because its content is not audio (or it has no extension); lists the accepted formats.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "formats": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesUnreadable": "“{name}” was not added: it could not be read or copied. Nothing was copied.",
+  "@myFilesUnreadable": {
+    "description": "A file could not be read or copied (missing, no permission, full storage).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesDismiss": "Dismiss",
+  "@myFilesDismiss": {
+    "description": "Button that closes the result of adding files to My files."
+  },
+  "myFilesRowPlayed": "Played",
+  "@myFilesRowPlayed": {
+    "description": "Shown on a file of My files that was listened to the end."
   }
 }

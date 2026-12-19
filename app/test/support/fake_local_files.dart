@@ -1,0 +1,144 @@
+import 'dart:async';
+
+import 'package:blackholecast/data/local_files/my_files_view_store.dart';
+import 'package:blackholecast/domain/local_file_picker.dart';
+import 'package:blackholecast/domain/local_files.dart';
+import 'package:blackholecast/domain/my_files_view.dart';
+
+/// In-memory [LocalFileLibrary] for widget tests. [import] refuses what the
+/// real one refuses by name (an extension outside [localFileExtensions]) and
+/// otherwise adds a file titled by the name without its extension.
+class FakeLocalFileLibrary implements LocalFileLibrary {
+  FakeLocalFileLibrary([Iterable<LocalFile> files = const []])
+    : _files = [...files];
+
+  final List<LocalFile> _files;
+  final _changes = StreamController<void>.broadcast();
+  final imported = <String>[];
+  final deleted = <String>[];
+
+  /// Fails every import of a name in here as unreadable.
+  final unreadable = <String>{};
+
+  /// When set, imports wait for it (to look at the progress).
+  Completer<void>? hold;
+
+  var _next = 0;
+
+  List<LocalFile> get _sorted =>
+      [..._files]..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+
+  void _notify() => _changes.add(null);
+
+  @override
+  Stream<List<LocalFile>> watchAll() async* {
+    yield _sorted;
+    await for (final _ in _changes.stream) {
+      yield _sorted;
+    }
+  }
+
+  @override
+  Stream<int> watchTotalBytes() async* {
+    int total() => _files.fold(0, (sum, f) => sum + f.sizeBytes);
+    yield total();
+    await for (final _ in _changes.stream) {
+      yield total();
+    }
+  }
+
+  @override
+  Future<LocalFile?> get(String id) async =>
+      _files.where((f) => f.id == id).firstOrNull;
+
+  @override
+  Future<LocalFile> import(String sourcePath, {String? originalName}) async {
+    final name = originalName ?? sourcePath.split('/').last;
+    imported.add(name);
+    await hold?.future;
+    final dot = name.lastIndexOf('.');
+    final extension = dot < 0 ? null : name.substring(dot + 1).toLowerCase();
+    if (unreadable.contains(name)) {
+      throw const LocalFileImportException(LocalFileImportFailure.unreadable);
+    }
+    final mime = localFileMimeByExtension[extension];
+    if (mime == null) {
+      throw const LocalFileImportException(LocalFileImportFailure.unsupported);
+    }
+    final file = LocalFile(
+      id: 'new${_next++}',
+      title: name.substring(0, dot),
+      path: '/files/$name',
+      originalName: name,
+      sizeBytes: 1000,
+      mimeType: mime,
+      addedAt: DateTime.utc(2026, 12, 20, 10, _next),
+    );
+    _files.add(file);
+    _notify();
+    return file;
+  }
+
+  @override
+  Future<void> rename(String id, String? title) async {
+    final text = title?.trim();
+    final i = _files.indexWhere((f) => f.id == id);
+    if (i < 0) return;
+    final f = _files[i];
+    _files[i] = LocalFile(
+      id: f.id,
+      title: f.title,
+      renamedTitle: text == null || text.isEmpty ? null : text,
+      artist: f.artist,
+      album: f.album,
+      duration: f.duration,
+      path: f.path,
+      coverPath: f.coverPath,
+      originalName: f.originalName,
+      sizeBytes: f.sizeBytes,
+      mimeType: f.mimeType,
+      addedAt: f.addedAt,
+    );
+    _notify();
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    deleted.add(id);
+    _files.removeWhere((f) => f.id == id);
+    _notify();
+  }
+
+  @override
+  Future<void> removeStrays() async {}
+}
+
+/// A picker that answers with [next] (empty: the user cancelled) and records
+/// the extensions it was asked to filter by.
+class FakeLocalFilePicker implements LocalFilePicker {
+  List<PickedAudio> next = const [];
+  final asked = <List<String>>[];
+
+  @override
+  Future<List<PickedAudio>> pick(List<String> extensions) async {
+    asked.add(extensions);
+    return next;
+  }
+}
+
+/// In-memory [MyFilesViewStore].
+class MemoryMyFilesViewStore implements MyFilesViewStore {
+  MemoryMyFilesViewStore([this.view = const MyFilesView()]);
+
+  MyFilesView view;
+  var writes = 0;
+
+  @override
+  Future<MyFilesView> read() async => view;
+
+  @override
+  Future<void> write(MyFilesView view) async {
+    writes++;
+    this.view = view;
+  }
+}

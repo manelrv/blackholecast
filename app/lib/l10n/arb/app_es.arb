@@ -1168,5 +1168,21 @@
   "@announcementCriticalSemantics": {
     "description": "Accessibility label of the banner of a critical announcement, shown across the app; the title comes from the server.",
     "placeholders": {"title": {"type": "String"}}
-  }
+  },
+  "myFilesTitle": "Mis archivos",
+  "myFilesCountSize": "{count, plural, =1{1 archivo} other{{count} archivos}} · {size}",
+  "myFilesAddAudio": "Añadir audio",
+  "myFilesFormats": "Formatos admitidos: {formats}",
+  "myFilesEmptyTitle": "Aún no tienes archivos",
+  "myFilesEmptyBody": "Los audios que ya tengas (episodios bajados con otra app, MP3 del móvil) se copian dentro de la app y suenan en el reproductor de siempre, con tu progreso. Se quedan solo en este dispositivo.",
+  "myFilesWaysIntro": "Cómo traerlos:",
+  "myFilesWayAddTitle": "Añadir audio",
+  "myFilesWayAddBody": "Elige uno o varios archivos de este dispositivo con el botón Añadir audio.",
+  "myFilesImportProgress": "Copiando {position} de {total}: {name}",
+  "myFilesImportDone": "{count, plural, =1{1 archivo añadido} other{{count} archivos añadidos}}",
+  "myFilesRefusedExtension": "No se añadió «{name}»: los archivos .{extension} no se admiten. Formatos admitidos: {formats}.",
+  "myFilesRefusedContent": "No se añadió «{name}»: no es un archivo de audio que la app pueda reproducir. Formatos admitidos: {formats}.",
+  "myFilesUnreadable": "No se añadió «{name}»: no se pudo leer ni copiar. No se ha copiado nada.",
+  "myFilesDismiss": "Descartar",
+  "myFilesRowPlayed": "Terminado"
 }

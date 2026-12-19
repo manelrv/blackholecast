@@ -1,0 +1,45 @@
+import 'package:blackholecast/domain/local_files.dart';
+import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/my_files/my_files_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/fake_episode_player.dart';
+import '../../support/fake_local_files.dart';
+import '../../support/fake_podcast_repository.dart';
+import '../../support/pump_app.dart';
+
+final l10n = lookupAppLocalizations(const Locale('en'));
+
+/// Opens the My files screen over the Library tab, the way its entry does.
+Future<void> openMyFiles(
+  WidgetTester tester, {
+  FakeLocalFileLibrary? library,
+  FakeLocalFilePicker? picker,
+  MemoryMyFilesViewStore? viewStore,
+  FakeEpisodePlayer? player,
+  String locale = 'en',
+}) async {
+  await pumpApp(
+    tester,
+    FakePodcastRepository(),
+    localFiles: library,
+    localFilePicker: picker,
+    myFilesViewStore: viewStore,
+    player: player,
+    locale: locale,
+  );
+  await openMyFilesOver(tester);
+}
+
+/// Opens the screen over an app that is already pumped.
+Future<void> openMyFilesOver(WidgetTester tester) async {
+  final context = tester.element(find.byType(Scaffold).first);
+  Navigator.of(context)
+      .push<void>(MaterialPageRoute(builder: (_) => const MyFilesScreen()));
+  await tester.pumpAndSettle();
+}
+
+/// The accepted formats as the screens print them.
+String formatsText() =>
+    localFileExtensions.map((e) => e.toUpperCase()).join(', ');
