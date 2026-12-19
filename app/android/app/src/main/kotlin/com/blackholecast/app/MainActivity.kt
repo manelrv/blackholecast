@@ -13,11 +13,22 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : AudioServiceActivity() {
+    private val watchedFolder = WatchedFolderBridge(this)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A restored activity gets its old intent again: the file was
         // already handled.
         if (savedInstanceState == null) handleOpenedFile(intent)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        // The folder picker of the watched folder (T7); anything else goes on
+        // to the plugins.
+        if (watchedFolder.onActivityResult(requestCode, resultCode, data)) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -56,6 +67,7 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         OpmlOpenBridge.attach(flutterEngine)
         AudioIntake.purgeStale(this)
+        watchedFolder.attach(flutterEngine)
         // Free space for the on-device transcription models
         // (lib/data/transcription/device_storage.dart). Backup exclusion on
         // Android is in the backup rules XML, not here.

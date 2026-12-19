@@ -170,9 +170,9 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
   /// copy of `files[index]`, which is then handled as [temporary].
   ///
   /// Returns what happened to each of [files], in order: null when it was
-  /// added, otherwise why it was not. Returns an empty list, and does nothing
-  /// else than queue [files] behind the running batch, when a batch is already
-  /// running; also when [files] is empty.
+  /// added, otherwise why it was not. Returns an empty list when [files] is
+  /// empty, and when a batch is already running: then [files] join that batch,
+  /// except with [stage], which does nothing (the caller tries again later).
   Future<List<LocalFileImportFailure?>> importFiles(
     List<PickedAudio> files, {
     bool temporary = false,
@@ -189,7 +189,9 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     ];
     final running = _batch;
     if (running != null) {
-      running.addAll(items);
+      // A caller that wants the outcome of its files (the watched folder,
+      // with [stage]) is not queued: it would remember files it never saw.
+      if (stage == null) running.addAll(items);
       return const [];
     }
     _hideDone?.cancel();

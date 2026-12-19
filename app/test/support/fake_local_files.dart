@@ -24,6 +24,9 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
   /// Fails every import of a name in here as unreadable.
   final unreadable = <String>{};
 
+  /// Refuses every import of a name in here as not audio.
+  final unsupportedNames = <String>{};
+
   /// When set, imports wait for it (to look at the progress).
   Completer<void>? hold;
 
@@ -66,7 +69,7 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
       throw const LocalFileImportException(LocalFileImportFailure.unreadable);
     }
     final mime = localFileMimeByExtension[extension];
-    if (mime == null) {
+    if (mime == null || unsupportedNames.contains(name)) {
       throw const LocalFileImportException(LocalFileImportFailure.unsupported);
     }
     final file = LocalFile(

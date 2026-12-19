@@ -4464,6 +4464,53 @@
   "@myFilesWayFolderBody": {
     "description": "Explains the watched folder way in the empty My files screen."
   },
+  "settingsWatchedFolder": "Watched folder",
+  "@settingsWatchedFolder": {
+    "description": "Settings > Storage row (Android): a folder whose new audio files are added to My files."
+  },
+  "settingsWatchedFolderNone": "None. Choose a folder and its new audio files are added to My files when you open the app.",
+  "@settingsWatchedFolderNone": {
+    "description": "Subtitle of the watched folder row when no folder is chosen."
+  },
+  "settingsWatchedFolderSet": "{name} · new audio is added when you open the app",
+  "@settingsWatchedFolderSet": {
+    "description": "Subtitle of the watched folder row when one is chosen.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsWatchedFolderChoose": "Choose folder",
+  "@settingsWatchedFolderChoose": {
+    "description": "Button that opens the system folder picker for the watched folder."
+  },
+  "settingsWatchedFolderStop": "Stop watching",
+  "@settingsWatchedFolderStop": {
+    "description": "Button that stops watching the folder and releases the permission."
+  },
+  "watchedFolderAdded": "{count, plural, =1{1 audio file added from the watched folder} other{{count} audio files added from the watched folder}}",
+  "@watchedFolderAdded": {
+    "description": "Notice after the watched folder added audio files to My files.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "watchedFolderRevoked": "The watched folder can no longer be read (its permission was removed), so watching was turned off. Choose it again to resume.",
+  "@watchedFolderRevoked": {
+    "description": "Shown when the permission to read the watched folder was taken away; watching was turned off."
+  },
+  "watchedFolderMissing": "The watched folder no longer exists, so watching was turned off. Choose another folder to resume.",
+  "@watchedFolderMissing": {
+    "description": "Shown when the watched folder no longer exists; watching was turned off."
+  },
+  "watchedFolderPickFailed": "That folder cannot be watched. Choose another one.",
+  "@watchedFolderPickFailed": {
+    "description": "Shown when the chosen folder cannot be watched."
+  },
   "myFilesImportProgress": "Copying {position} of {total}: {name}",
   "@myFilesImportProgress": {
     "description": "Shown while files are added to My files: which one is being copied.",

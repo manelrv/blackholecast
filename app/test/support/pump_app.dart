@@ -34,6 +34,8 @@ import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/domain/transcription_jobs.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/domain/transcription_speed.dart';
+import 'package:blackholecast/domain/watched_folder.dart';
+import 'package:blackholecast/state/watched_folder.dart';
 import 'package:blackholecast/state/auto_transcription.dart';
 import 'package:blackholecast/data/radio/radio_api.dart';
 import 'package:blackholecast/data/radio/library_section_store.dart';
@@ -68,6 +70,7 @@ import 'fake_folder_repository.dart';
 import 'fake_history_repository.dart';
 import 'fake_listening_stats_repository.dart';
 import 'fake_local_files.dart';
+import 'fake_watched_folder.dart';
 import 'fake_episode_chapters.dart';
 import 'fake_episode_player.dart';
 import 'fake_episode_transcripts.dart';
@@ -137,6 +140,10 @@ Future<void> pumpApp(
   LocalFilePicker? localFilePicker,
   MyFilesViewStore? myFilesViewStore,
   ImportFolderStore? importFolderStore,
+  // The Android watched folder (T7): no folder access (unavailable) and an
+  // empty store, unless a test brings its own.
+  WatchedFolderPlatform? watchedFolderPlatform,
+  WatchedFolderStore? watchedFolderStore,
   String? deviceRegion = 'ES',
   // The synced transcript ledger, the "server transcript quota is full" flag,
   // the sync stamp of the podcast settings and the Mac's general setting:
@@ -275,6 +282,12 @@ Future<void> pumpApp(
         ),
         importFolderStoreProvider.overrideWithValue(
           importFolderStore ?? MemoryImportFolderStore(),
+        ),
+        watchedFolderPlatformProvider.overrideWithValue(
+          watchedFolderPlatform ?? FakeWatchedFolderPlatform(available: false),
+        ),
+        watchedFolderStoreProvider.overrideWithValue(
+          watchedFolderStore ?? MemoryWatchedFolderStore(),
         ),
         lastStationStoreProvider.overrideWithValue(
           lastStationStore ?? MemoryLastStationStore(),

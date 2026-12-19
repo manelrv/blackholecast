@@ -148,4 +148,23 @@ void main() {
         );
     expect(out, [LocalFileImportFailure.unreadable, null]);
   });
+
+  test('a staged batch that finds another one running does nothing', () async {
+    final c = build();
+    library.hold = Completer<void>();
+    final notifier = c.read(myFilesImportProvider.notifier);
+    final first = notifier.importFiles([
+      PickedAudio(path: scratchFile('1.tmp').path, name: 'one.mp3'),
+    ], temporary: true);
+    await Future<void>.delayed(Duration.zero);
+    var staged = 0;
+    final out = await notifier.importFiles(const [
+      PickedAudio(path: null, name: 'two.mp3'),
+    ], stage: (i) async => '${scratch.path}/${++staged}');
+    expect(out, isEmpty);
+    library.hold!.complete();
+    await first;
+    expect(staged, 0);
+    expect(library.imported, ['one.mp3']);
+  });
 }
