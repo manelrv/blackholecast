@@ -56,17 +56,12 @@ Future<void> lookUpOnIvoox(
   var followed = false;
   try {
     found = await ref.read(ivooxLookupProvider).lookup(id);
+    // Before anything is written: what is read here can fail, and a failure
+    // after the write would report an error for a file that did change.
+    followed = await _isFollowed(ref, found);
     await ref
         .read(localFileLibraryProvider)
         .completeFromLookup(file.id, found.match);
-    final subscriptions = await ref.read(subscriptionsProvider.future);
-    final feeds = {
-      normalizeFeedUrl(found.feed),
-      normalizeFeedUrl(found.followFeed),
-    };
-    followed = subscriptions.any(
-      (p) => feeds.contains(normalizeFeedUrl(p.feedUrl)),
-    );
   } on IvooxLookupException catch (e) {
     navigator.pop();
     say(switch (e.failure) {
@@ -120,5 +115,27 @@ Future<void> lookUpOnIvoox(
     say(feedErrorMessage(l10n, e.kind));
   } on Object {
     say(l10n.myFilesActionFailed);
+  }
+}
+
+/// Whether the podcast of [found] is already followed. When that cannot be
+/// told (the subscriptions cannot be read, or the show's own feed is unknown
+/// because its iVoox page could not be read and a followed podcast has the same
+/// title) the answer is yes: no Follow is offered rather than a duplicate.
+Future<bool> _isFollowed(WidgetRef ref, IvooxLookupFound found) async {
+  try {
+    final subscriptions = await ref.read(subscriptionsProvider.future);
+    final feeds = {
+      normalizeFeedUrl(found.feed),
+      normalizeFeedUrl(found.followFeed),
+    };
+    if (subscriptions.any((p) => feeds.contains(normalizeFeedUrl(p.feedUrl)))) {
+      return true;
+    }
+    if (found.followFeedConfirmed) return false;
+    final title = found.match.podcast.trim().toLowerCase();
+    return subscriptions.any((p) => p.title.trim().toLowerCase() == title);
+  } on Object {
+    return true;
   }
 }

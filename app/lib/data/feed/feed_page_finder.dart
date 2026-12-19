@@ -50,9 +50,12 @@ class FeedPageFinder {
   /// and no other page is asked (unlike [find], the mirror is not swapped for
   /// the show's own feed, whose items do not carry iVoox ids). Throws
   /// [FeedFetchException] when the page cannot be downloaded.
-  Future<Uri?> ivooxEpisodeFeed(Uri page) async {
+  ///
+  /// The page and every redirect must be `https` on [hosts]; one outside them
+  /// is refused before a request is sent to it.
+  Future<Uri?> ivooxEpisodeFeed(Uri page, {required Set<String> hosts}) async {
     _requireHttp(page, redirect: false);
-    final fetched = await _get(page, _timeout);
+    final fetched = await _get(page, _timeout, hosts);
     if (!FeedDiscovery.isIvooxEpisode(fetched.url)) return null;
     return FeedDiscovery.fromHtml(fetched.url, fetched.html).firstOrNull;
   }
@@ -63,21 +66,43 @@ class FeedPageFinder {
   /// cannot be read, names no such feed or the wait exceeds the short resolve
   /// timeout, the iVoox feed is kept. Any other URL is returned as is, with no
   /// request. Never throws.
-  Future<Uri> resolveIvoox(Uri url) async {
+  Future<Uri> resolveIvoox(Uri url) async =>
+      (await resolveIvooxChecked(url)).feed;
+
+  /// Like [resolveIvoox], and says whether the answer is known: [confirmed] is
+  /// false when the podcast's page could not be read (or, with [hosts], sent
+  /// the request off iVoox), so [feed] is only the fallback and the show may
+  /// well have another feed. With [hosts] the page and its redirects must be
+  /// `https` on them. Never throws.
+  Future<({Uri feed, bool confirmed})> resolveIvooxChecked(
+    Uri url, {
+    Set<String>? hosts,
+  }) async {
     final id = FeedDiscovery.ivooxPodcastId(url);
-    if (id == null) return url;
+    if (id == null) return (feed: url, confirmed: true);
     final fallback = FeedDiscovery.knownFeed(url) ?? url;
     try {
-      final page = await _get(FeedDiscovery.ivooxPage(id), _resolveTimeout);
-      return FeedDiscovery.webFeed(page.html) ?? fallback;
+      final page = await _get(
+        FeedDiscovery.ivooxPage(id),
+        _resolveTimeout,
+        hosts,
+      );
+      return (
+        feed: FeedDiscovery.webFeed(page.html) ?? fallback,
+        confirmed: true,
+      );
     } on Exception {
-      return fallback;
+      return (feed: fallback, confirmed: false);
     }
   }
 
-  Future<({Uri url, String html})> _get(Uri page, Duration timeout) {
+  Future<({Uri url, String html})> _get(
+    Uri page,
+    Duration timeout, [
+    Set<String>? hosts,
+  ]) {
     final cancelled = _Stop();
-    return _download(page, cancelled).timeout(
+    return _download(page, cancelled, hosts).timeout(
       timeout,
       onTimeout: () {
         cancelled.stop();
@@ -89,7 +114,12 @@ class FeedPageFinder {
     );
   }
 
-  Future<({Uri url, String html})> _download(Uri page, _Stop stop) async {
+  Future<({Uri url, String html})> _download(
+    Uri page,
+    _Stop stop,
+    Set<String>? hosts,
+  ) async {
+    if (hosts != null) requireHttpsHost(page, hosts);
     var url = Uri(
       scheme: page.scheme,
       host: page.host,
@@ -109,6 +139,12 @@ class FeedPageFinder {
       } on http.ClientException {
         throw _network();
       } on IOException {
+        throw _network();
+      }
+      // The wait ran out while the request was in flight: nothing more is
+      // sent (no redirect is followed after the timeout).
+      if (stop.stopped) {
+        _release(response);
         throw _network();
       }
       final status = response.statusCode;
@@ -137,6 +173,7 @@ class FeedPageFinder {
           );
         }
         _requireHttp(url, redirect: true);
+        if (hosts != null) requireHttpsHost(url, hosts);
         continue;
       }
       if (status < 200 || status > 299) {
@@ -224,5 +261,9 @@ class FeedPageFinder {
 
 class _Stop {
   StreamSubscription<List<int>>? body;
-  void stop() => body?.cancel();
+  bool stopped = false;
+  void stop() {
+    stopped = true;
+    body?.cancel();
+  }
 }

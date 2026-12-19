@@ -4,6 +4,8 @@ import 'dart:io' show File;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app/app_info.dart' show userAgent;
+import '../data/feed/feed_fetcher.dart' show FeedFetcher;
 import '../data/local_files/import_folder_store.dart';
 import '../data/local_files/ivoox_lookup.dart';
 import '../data/local_files/my_files_view_store.dart';
@@ -31,7 +33,13 @@ final importFolderStoreProvider = Provider<ImportFolderStore>(
 final ivooxLookupProvider = Provider<IvooxLookup>(
   (ref) => IvooxLookup(
     pages: ref.watch(feedPageFinderProvider),
-    feeds: ref.watch(feedFetcherProvider),
+    // Its own fetcher, limited to iVoox's feed host (https, redirects too):
+    // the app's shared one keeps its usual policy.
+    feeds: FeedFetcher(
+      client: ref.watch(httpClientProvider),
+      userAgent: userAgent,
+      httpsHosts: IvooxLookup.feedHosts,
+    ),
   ),
 );
 

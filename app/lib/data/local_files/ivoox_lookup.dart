@@ -31,6 +31,7 @@ class IvooxLookupFound {
     required this.match,
     required this.feed,
     required this.followFeed,
+    required this.followFeedConfirmed,
   });
 
   /// The episode's title, its podcast's title and a cover.
@@ -42,6 +43,10 @@ class IvooxLookupFound {
   /// The feed to follow the podcast by (the show's own feed when its iVoox
   /// page names one, else [feed]).
   final Uri followFeed;
+
+  /// False when the podcast's page could not be read, so [followFeed] is only
+  /// the mirror and the show may be followed under its own feed.
+  final bool followFeedConfirmed;
 }
 
 /// S16 of `odd/tasks/i42-local-audio.md`: the data of an iVoox episode, from
@@ -61,6 +66,12 @@ class IvooxLookup {
 
   static final _id = RegExp(r'^\d{5,12}$');
 
+  /// The only hosts a page request or redirect of the lookup may reach, over
+  /// https. [FeedFetcher] for the mirror feed must be built with
+  /// [feedHosts].
+  static const _pageHosts = {'www.ivoox.com', 'ivoox.com'};
+  static const feedHosts = {'feeds.ivoox.com'};
+
   /// Looks up the iVoox audio [id] (as `ivooxAudioId` reads it from a file
   /// name). Throws [IvooxLookupException].
   Future<IvooxLookupFound> lookup(String id) async {
@@ -71,6 +82,7 @@ class IvooxLookup {
     try {
       final feed = await _pages.ivooxEpisodeFeed(
         Uri.https('www.ivoox.com', '/x_rf_${id}_1.html'),
+        hosts: _pageHosts,
       );
       if (feed == null) {
         throw const IvooxLookupException(IvooxLookupFailure.notFound);
@@ -86,6 +98,8 @@ class IvooxLookup {
       if (episode == null) {
         throw const IvooxLookupException(IvooxLookupFailure.notFound);
       }
+      // Never throws; asks the podcast's page (its id only).
+      final own = await _pages.resolveIvooxChecked(feed, hosts: _pageHosts);
       return IvooxLookupFound(
         match: IvooxMatch(
           title: episode.title,
@@ -95,8 +109,8 @@ class IvooxLookup {
               remoteCoverUri(podcast.imageUrl?.toString()),
         ),
         feed: feed,
-        // Never throws; asks the podcast's page (its id only).
-        followFeed: await _pages.resolveIvoox(feed),
+        followFeed: own.feed,
+        followFeedConfirmed: own.confirmed,
       );
     } on FeedFetchException catch (e) {
       throw IvooxLookupException(switch (e.kind) {

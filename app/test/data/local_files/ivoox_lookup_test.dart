@@ -19,7 +19,11 @@ const _agent = 'BlackholeCast/test';
 
 IvooxLookup _lookup(http.Client client) => IvooxLookup(
   pages: FeedPageFinder(client: client, userAgent: _agent),
-  feeds: FeedFetcher(client: client, userAgent: _agent),
+  feeds: FeedFetcher(
+    client: client,
+    userAgent: _agent,
+    httpsHosts: IvooxLookup.feedHosts,
+  ),
 );
 
 Future<IvooxLookupFailure> _failure(IvooxLookup lookup) async {
