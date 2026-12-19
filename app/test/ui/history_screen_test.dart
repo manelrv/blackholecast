@@ -3,6 +3,7 @@ import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/domain/listening_history.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
+import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -86,9 +87,37 @@ Future<({FakeHistoryRepository history, FakeEpisodePlayer player})> open(
   return (history: history, player: player);
 }
 
+HistoryEntry fileEntry(String guid, DateTime listenedAt, {String album = ''}) =>
+    HistoryEntry(
+      feedUrl: localFilesFeedUrl,
+      guid: guid,
+      listenedAt: listenedAt.toUtc(),
+      episodeTitle: 'Lecture $guid',
+      podcastTitle: album,
+      enclosureUrl: localFilesFeedUrl.replace(path: '/$guid'),
+    );
+
 double top(WidgetTester tester, Finder f) => tester.getTopLeft(f).dy;
 
 void main() {
+  testWidgets('a play of a file of My files is listed next to episodes, '
+      'named by its album or "My files", and a tap plays it', (tester) async {
+    final o = await open(tester, [
+      fileEntry('f1', DateTime(2026, 5, 10, 11), album: 'Course'),
+      fileEntry('f2', DateTime(2026, 5, 10, 10)),
+      entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
+    ]);
+    expect(find.text('Lecture f1'), findsOneWidget);
+    expect(find.textContaining('Course ·'), findsOneWidget);
+    expect(find.textContaining('${l10n.myFilesTitle} ·'), findsOneWidget);
+    expect(find.text('Episode a1'), findsOneWidget);
+    await tester.tap(find.text('Lecture f1'));
+    await settle(tester);
+    expect(o.player.playCalls.single.$1.feedUrl, localFilesFeedUrl);
+    expect(o.player.playCalls.single.$2.guid, 'f1');
+    expect(find.byType(EpisodeDetailScreen), findsNothing);
+  });
+
   testWidgets('the You tab opens the history', (tester) async {
     await pumpApp(
       tester,

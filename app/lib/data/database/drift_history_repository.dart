@@ -99,6 +99,17 @@ class DriftHistoryRepository implements HistoryRepository {
     final deviceId = await _db.deviceId();
     final length = episode.duration ?? duration;
     await _db.transaction(() async {
+      // A file of My files that was deleted since the listen was counted (the
+      // recorder writes a moment later): no row for a file that is gone. The
+      // check shares the transaction of `LocalFileLibrary.delete`, so the
+      // delete either comes after this write and removes its row, or comes
+      // first and this writes nothing.
+      if (isLocalFeedUrl(key)) {
+        final file = await (_db.select(
+          _db.localFiles,
+        )..where((f) => f.id.equals(episode.guid))).getSingleOrNull();
+        if (file == null) return;
+      }
       final stored =
           await (_db.select(_db.listeningHistory)..where(
                 (r) => r.feedUrl.equals(key) & r.guid.equals(episode.guid),
