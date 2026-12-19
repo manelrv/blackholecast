@@ -134,13 +134,18 @@ class DriftQueueRepository implements QueueRepository {
       if (dropped > 0) await _db.renumberQueue();
       final (result, changed) = await body();
       if (changed || dropped > 0) {
-        // A change that touched only files of My files alters nothing that
-        // syncs: no stamp, no outbox entry (S4).
+        // What syncs is the order and membership of the entries that are not
+        // files of My files. While the queue holds files, a change that leaves
+        // that projection as it was (adding a file, moving it, adding it again
+        // where it already is) is not stamped and queues no outbox entry (S4).
+        // A queue with no file anywhere is stamped on every change, as before.
         final all = await _keys(synced: false);
         final synced = await _keys(synced: true);
-        final onlyLocal =
-            _sameKeys(synced, before.$2) && !_sameKeys(all, before.$1);
-        if (!onlyLocal) await _db.stampQueue(now, deviceId);
+        final hasLocal =
+            all.length != synced.length || before.$1.length != before.$2.length;
+        if (!(hasLocal && _sameKeys(synced, before.$2))) {
+          await _db.stampQueue(now, deviceId);
+        }
       }
       return result;
     });

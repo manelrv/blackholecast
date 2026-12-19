@@ -67,26 +67,67 @@ class QueueProjection {
 
   /// The queue after a remote one replaced it: [merged] is the new order of
   /// the entries that sync (the remote ones, then the retained ones) and
-  /// [before] the whole local queue in its old order. Each entry of My files in
-  /// [before] goes back, never dropped: right after the entry before it when
-  /// that one is still there (so a run of local entries stays together), else
-  /// at the place it had (its old index, or the end when the queue is now
-  /// shorter).
+  /// [before] the whole local queue in its old order. Every entry of My files
+  /// in [before] goes back, never dropped. A *run* is the files that were
+  /// consecutive in [before]; its *anchor* is the entry that synced just
+  /// before it (none when the run led the queue).
+  ///
+  /// 1. A run whose anchor is still in [merged] goes right after it, in its
+  ///    old order, so `anchor → run` survives whole.
+  /// 2. A run with no surviving anchor goes at its old index (clamped to the
+  ///    end), after step 1 and in the old order of the runs. That position is
+  ///    moved forward past any file already there, so a fallback never lands
+  ///    inside or in front of another run.
   static List<(String feedUrl, String guid)> placeLocalEntries(
     List<QueueItemRow> before,
     List<(String, String)> merged,
   ) {
-    final result = [...merged];
+    final runs = <_LocalRun>[];
     for (final (i, row) in before.indexed) {
       if (!isLocalFeedUrl(row.feedUrl)) continue;
-      var at = min(i, result.length);
-      if (i > 0) {
-        final previous = before[i - 1];
-        final after = result.indexOf((previous.feedUrl, previous.guid));
-        if (after >= 0) at = after + 1;
+      final key = (row.feedUrl, row.guid);
+      if (i > 0 && isLocalFeedUrl(before[i - 1].feedUrl)) {
+        runs.last.keys.add(key);
+        continue;
       }
-      result.insert(at, (row.feedUrl, row.guid));
+      final previous = i == 0 ? null : before[i - 1];
+      runs.add(
+        _LocalRun(
+          i,
+          previous == null ? null : (previous.feedUrl, previous.guid),
+          [key],
+        ),
+      );
+    }
+    final result = [...merged];
+    final fallbacks = <_LocalRun>[];
+    for (final run in runs) {
+      final anchor = run.anchor;
+      final at = anchor == null ? -1 : result.indexOf(anchor);
+      if (at < 0) {
+        fallbacks.add(run);
+      } else {
+        result.insertAll(at + 1, run.keys);
+      }
+    }
+    for (final run in fallbacks) {
+      var at = min(run.start, result.length);
+      while (at < result.length && isLocalFeedUrl(result[at].$1)) {
+        at++;
+      }
+      result.insertAll(at, run.keys);
     }
     return result;
   }
+}
+
+/// Files of My files that were consecutive in the old queue ([start] is the
+/// index of the first), the entry that synced before them ([anchor]) and their
+/// keys.
+class _LocalRun {
+  _LocalRun(this.start, this.anchor, this.keys);
+
+  final int start;
+  final (String, String)? anchor;
+  final List<(String, String)> keys;
 }
