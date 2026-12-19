@@ -51,7 +51,9 @@ class MyFilesScreen extends ConsumerWidget {
     // enter the list now get their warning recorded, so what is shown is what
     // the deletion later honours.
     final review = ref.watch(autoDeleteReviewProvider);
-    if (review.newWarned.isNotEmpty) {
+    // A file that left the list loses its mark at once (a new window starts
+    // if it comes back); one that entered gets its mark.
+    if (review.newWarned.isNotEmpty || review.dropWarned.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => unawaited(ref.read(myFilesAutoDeleteProvider).updateWarnings()),
       );

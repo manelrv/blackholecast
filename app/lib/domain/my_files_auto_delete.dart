@@ -17,6 +17,11 @@
 ///   long overdue (for example an old file when the setting is turned on).
 /// * Keep exempts a file from every automatic deletion, for good.
 /// * The file loaded in the player is never deleted.
+/// * Fail closed: marks that cannot be read ([AutoDeleteMarks.corrupt]) delete
+///   nothing, write nothing and list nothing until a clean row exists (a Keep
+///   could be inside the unreadable row); a mark from before the file was added
+///   or from the future is no mark; a played file with a saved position is being
+///   played again and is not due.
 library;
 
 import 'episode_state_repository.dart' show EpisodeState;
@@ -88,21 +93,33 @@ class AutoDeleteSettings {
 /// What the device remembers per file: when it first entered the warning list
 /// (UTC) and which files the user chose to keep.
 class AutoDeleteMarks {
-  const AutoDeleteMarks({this.warned = const {}, this.kept = const {}});
+  const AutoDeleteMarks({this.warned = const {}, this.kept = const {}})
+    : corrupt = false;
+
+  /// What a stored row that cannot be read stands for: it may hold Keeps, so
+  /// nothing is deleted, listed or written while it is there.
+  const AutoDeleteMarks.corrupt()
+    : warned = const {},
+      kept = const {},
+      corrupt = true;
 
   final Map<String, DateTime> warned;
   final Set<String> kept;
 
+  /// The stored row is unreadable (see the constructor).
+  final bool corrupt;
+
   @override
   bool operator ==(Object other) =>
       other is AutoDeleteMarks &&
+      other.corrupt == corrupt &&
       other.warned.length == warned.length &&
       other.warned.entries.every((e) => warned[e.key] == e.value) &&
       other.kept.length == kept.length &&
       other.kept.containsAll(kept);
 
   @override
-  int get hashCode => Object.hash(warned.length, kept.length);
+  int get hashCode => Object.hash(warned.length, kept.length, corrupt);
 }
 
 /// A file in "Will be deleted soon".
@@ -111,9 +128,14 @@ class SoonDeleted {
     required this.file,
     required this.deleteAt,
     required this.daysLeft,
+    this.due = false,
   });
 
   final LocalFile file;
+
+  /// Its time has come (it was marked a week ago and is old enough): only the
+  /// next pass, or the player letting go of it, is missing.
+  final bool due;
 
   /// The earliest time it can be deleted.
   final DateTime deleteAt;
@@ -147,6 +169,15 @@ class AutoDeleteReview {
 
   /// Keeps of files that no longer exist.
   final Set<String> dropKept;
+
+  /// Nothing to show, record or delete.
+  static const none = AutoDeleteReview(
+    soon: [],
+    delete: [],
+    newWarned: {},
+    dropWarned: {},
+    dropKept: {},
+  );
 }
 
 /// The one evaluation of the rules at the instant [now] (see the library
@@ -160,6 +191,7 @@ AutoDeleteReview reviewAutoDelete({
   required DateTime now,
   String? loadedId,
 }) {
+  if (marks.corrupt) return AutoDeleteReview.none;
   final soon = <SoonDeleted>[];
   final delete = <String>[];
   final newWarned = <String>{};
@@ -178,6 +210,9 @@ AutoDeleteReview reviewAutoDelete({
 
     if (!kept &&
         status == LocalFileStatus.played &&
+        // A saved position on a played file is a second listening, not a
+        // finished file.
+        state?.position == Duration.zero &&
         playedDelay != null &&
         id != loadedId) {
       final playedAt = state?.playedAt;
@@ -191,22 +226,30 @@ AutoDeleteReview reviewAutoDelete({
       final age = file.addedAt.toUtc().add(unplayedAge);
       if (!instant.isBefore(age.subtract(autoDeleteWarning))) {
         listed = true;
-        final warnedAt = marks.warned[id];
+        // A mark from before the file existed or from the future proves
+        // nothing: the window starts again.
+        final stored = marks.warned[id];
+        final warnedAt =
+            stored != null &&
+                !stored.isBefore(file.addedAt.toUtc()) &&
+                !stored.isAfter(instant)
+            ? stored
+            : null;
         final from = (warnedAt ?? instant).add(autoDeleteWarning);
         final deleteAt = from.isAfter(age) ? from : age;
         if (warnedAt == null) newWarned.add(id);
         final left = deleteAt.difference(instant).inMicroseconds;
         const dayMicros = 24 * 3600 * 1000000;
+        final due = warnedAt != null && !instant.isBefore(deleteAt);
         soon.add(
           SoonDeleted(
             file: file,
             deleteAt: deleteAt,
             daysLeft: left <= 0 ? 1 : (left + dayMicros - 1) ~/ dayMicros,
+            due: due,
           ),
         );
-        if (warnedAt != null && !instant.isBefore(deleteAt) && id != loadedId) {
-          delete.add(id);
-        }
+        if (due && id != loadedId) delete.add(id);
       }
     }
 

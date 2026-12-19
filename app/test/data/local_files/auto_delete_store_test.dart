@@ -14,6 +14,11 @@ void main() {
   group('the settings rows', () {
     late AppDatabase db;
     late SettingsAutoDeleteStore store;
+    Future<void> put(String row, String value) => db
+        .into(db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion(key: Value(row), value: Value(value)),
+        );
     setUp(() {
       db = AppDatabase(NativeDatabase.memory());
       store = SettingsAutoDeleteStore(db);
@@ -86,31 +91,55 @@ void main() {
       expect(read.kept, {'b'});
     });
 
-    test(
-      'unreadable marks read as none, so every window starts again',
-      () async {
-        await db
-            .into(db.settings)
-            .insertOnConflictUpdate(
-              SettingsCompanion(
-                key: const Value(LocalSettings.myFilesAutoDeleteMarks),
-                value: const Value('{"warned":{"a":"x","b":5},"kept":[1,"k"]}'),
-              ),
-            );
+    test('a warning entry that is not a number is dropped: its window just '
+        'restarts', () async {
+      await put(
+        LocalSettings.myFilesAutoDeleteMarks,
+        '{"warned":{"a":"x","b":5},"kept":["k"]}',
+      );
+      final read = await store.readMarks();
+      expect(read.corrupt, isFalse);
+      expect(read.warned.keys, ['b']);
+      expect(read.kept, {'k'});
+    });
+
+    for (final broken in [
+      '][ ',
+      '[]',
+      '{"kept":true}',
+      '{"kept":[1,"k"]}',
+      '{"warned":[]}',
+      '{"warned":"x"}',
+    ]) {
+      test('a marks row that cannot be read as a whole is corrupt, not empty: '
+          '$broken', () async {
+        await put(LocalSettings.myFilesAutoDeleteMarks, broken);
         final read = await store.readMarks();
-        expect(read.warned.keys, ['b']);
-        expect(read.kept, {'k'});
-        await db
-            .into(db.settings)
-            .insertOnConflictUpdate(
-              SettingsCompanion(
-                key: const Value(LocalSettings.myFilesAutoDeleteMarks),
-                value: const Value('][ '),
-              ),
-            );
-        expect(await store.readMarks(), const AutoDeleteMarks());
-      },
-    );
+        expect(read.corrupt, isTrue);
+        expect(read.kept, isEmpty);
+        expect(read.warned, isEmpty);
+      });
+
+      test('and is never overwritten, whatever is asked: $broken', () async {
+        await put(LocalSettings.myFilesAutoDeleteMarks, broken);
+        await store.updateMarks(
+          (m) =>
+              AutoDeleteMarks(kept: {'x'}, warned: {'y': DateTime.utc(2026)}),
+        );
+        final rows =
+            await (db.select(db.settings)..where(
+                  (r) => r.key.equals(LocalSettings.myFilesAutoDeleteMarks),
+                ))
+                .get();
+        expect(rows.single.value, broken);
+      });
+    }
+
+    test('a stored time keeps its microseconds', () async {
+      final at = DateTime.utc(2026, 12, 19, 12, 0, 0, 500, 750);
+      await store.updateMarks((m) => AutoDeleteMarks(warned: {'a': at}));
+      expect((await store.readMarks()).warned['a'], at);
+    });
 
     test('updateMarks changes the stored marks in one step, and writes '
         'nothing when they do not change', () async {

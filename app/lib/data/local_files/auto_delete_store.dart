@@ -45,35 +45,44 @@ AutoDeleteSettings decodeAutoDeleteSettings(String? text) {
   );
 }
 
-/// The marks as the text stored in their row: UTC milliseconds per file id.
+/// The marks as the text stored in their row: UTC microseconds per file id
+/// (full precision, so a stored time never falls before the one it records).
 String encodeAutoDeleteMarks(AutoDeleteMarks marks) => jsonEncode({
   'warned': {
     for (final e in marks.warned.entries)
-      e.key: e.value.toUtc().millisecondsSinceEpoch,
+      e.key: e.value.toUtc().microsecondsSinceEpoch,
   },
   'kept': marks.kept.toList()..sort(),
 });
 
-/// The marks stored as [text]; what is unreadable is dropped. A lost warning
-/// mark only restarts that file's window (safe).
+/// The marks stored as [text]. Nothing stored is no marks. A row that cannot
+/// be read as a whole (not an object, `warned` not an object, `kept` not a list
+/// of text) is [AutoDeleteMarks.corrupt]: it may hold Keeps, so the deletion
+/// fails closed instead of reading it as empty. A single `warned` entry that is
+/// not a number is dropped: a lost warning only restarts that file's window.
 AutoDeleteMarks decodeAutoDeleteMarks(String? text) {
+  if (text == null) return const AutoDeleteMarks();
   final json = _object(text);
-  if (json == null) return const AutoDeleteMarks();
+  if (json == null) return const AutoDeleteMarks.corrupt();
   final warned = <String, DateTime>{};
   final stored = json['warned'];
-  if (stored is Map) {
-    for (final e in stored.entries) {
-      final id = e.key;
-      final millis = e.value;
-      if (id is String && millis is int) {
-        warned[id] = DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true);
+  if (stored != null) {
+    if (stored is! Map) return const AutoDeleteMarks.corrupt();
+    for (final entry in stored.entries) {
+      final id = entry.key;
+      final micros = entry.value;
+      if (id is String && micros is int) {
+        warned[id] = DateTime.fromMicrosecondsSinceEpoch(micros, isUtc: true);
       }
     }
   }
   final kept = json['kept'];
+  if (kept != null && (kept is! List || kept.any((k) => k is! String))) {
+    return const AutoDeleteMarks.corrupt();
+  }
   return AutoDeleteMarks(
     warned: warned,
-    kept: kept is List ? {...kept.whereType<String>()} : const {},
+    kept: kept == null ? const {} : {...(kept as List).cast<String>()},
   );
 }
 
@@ -132,6 +141,8 @@ class SettingsAutoDeleteStore implements AutoDeleteStore {
     final current = decodeAutoDeleteMarks(
       await _read(LocalSettings.myFilesAutoDeleteMarks),
     );
+    // Never replace what cannot be read: it may hold Keeps.
+    if (current.corrupt) return;
     final next = change(current);
     if (next == current) return;
     await _write(

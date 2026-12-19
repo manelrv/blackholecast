@@ -6,6 +6,7 @@ import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_episode_player.dart';
 import '../../support/fake_episode_state_repository.dart';
 import '../../support/fake_local_files.dart';
 import 'my_files_helpers.dart';
@@ -35,6 +36,7 @@ void main() {
     MemoryAutoDeleteStore? store,
     MyFilesView view = const MyFilesView(),
     FakeEpisodeStateRepository? states,
+    FakeEpisodePlayer? player,
     String locale = 'en',
   }) => openMyFiles(
     tester,
@@ -45,6 +47,7 @@ void main() {
     viewStore: MemoryMyFilesViewStore(view),
     locale: locale,
     states: states,
+    player: player,
   );
 
   const soon = ValueKey('my-files-soon');
@@ -158,6 +161,25 @@ void main() {
     });
   });
 
+  group('a file that is due', () {
+    testWidgets('and loaded in the player says it goes when released, not '
+        '"tomorrow"; unloaded it shows its days', (tester) async {
+      final file = aged('old', 100);
+      final player = FakeEpisodePlayer();
+      await player.play(file.podcast, file.episode);
+      await open(
+        tester,
+        [file],
+        marks: AutoDeleteMarks(warned: {'old': now.subtract(day * 9)}),
+        player: player,
+      );
+      expect(find.text(l10n.myFilesSoonDueWhenReleased), findsOneWidget);
+      expect(find.text(l10n.myFilesSoonDue(1)), findsNothing);
+      expect(l10n.myFilesSoonDueWhenReleased, 'Goes when you stop playing it');
+      expect(find.byKey(soon), findsOneWidget, reason: 'still listed');
+    });
+  });
+
   group('above the groups', () {
     for (final group in [
       LocalFileGroupBy.none,
@@ -247,4 +269,30 @@ void main() {
       expect(l.myFilesSoonTitle, isNot(l10n.myFilesSoonTitle));
     });
   }
+
+  testWidgets('a file leaving the rendered warning starts a new window', (
+    tester,
+  ) async {
+    final states = FakeEpisodeStateRepository();
+    final store = MemoryAutoDeleteStore(
+      settings: s30,
+      marks: AutoDeleteMarks(warned: {'old': now.subtract(day * 6)}),
+    );
+    await open(tester, [aged('old', 40)], store: store, states: states);
+    expect(find.byKey(soon), findsOneWidget);
+
+    await states.savePosition(
+      localFilesFeedUrl,
+      'old',
+      const Duration(minutes: 2),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(soon), findsNothing);
+
+    await states.markUnplayed(localFilesFeedUrl, 'old');
+    await tester.pumpAndSettle();
+    expect(find.byKey(soon), findsOneWidget);
+    expect((await store.readMarks()).warned['old'], now);
+    expect(find.text(l10n.myFilesSoonDue(7)), findsOneWidget);
+  });
 }

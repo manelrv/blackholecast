@@ -1225,5 +1225,6 @@
   "myFilesAutoDeleteNever": "Mai",
   "myFilesAutoDeleteWhenFinished": "En acabar",
   "myFilesAutoDeleteAfterFinishing": "{days, plural, =1{1 dia després d'acabar} other{{days} dies després d'acabar}}",
-  "myFilesAutoDeleteAfterAdding": "{days, plural, =1{1 dia després d'afegir-lo} other{{days} dies després d'afegir-lo}}"
+  "myFilesAutoDeleteAfterAdding": "{days, plural, =1{1 dia després d'afegir-lo} other{{days} dies després d'afegir-lo}}",
+  "myFilesSoonDueWhenReleased": "S'esborra en deixar de reproduir-lo"
 }

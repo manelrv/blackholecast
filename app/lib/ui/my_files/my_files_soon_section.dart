@@ -7,6 +7,8 @@ import '../../domain/episode_state_repository.dart' show EpisodeState;
 import '../../domain/my_files_auto_delete.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/my_files_auto_delete.dart';
+import '../../state/providers.dart';
+import '../episode/episode_notes_parts.dart' show isLoadedEpisode;
 import '../settings/settings_screen.dart' show openSettingsAtMyFilesDeletion;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_shapes.dart';
@@ -40,6 +42,13 @@ class MyFilesSoonSection extends ConsumerWidget {
       SnackBar(content: Text(l10n.myFilesSoonKept(entry.file.displayTitle))),
     );
   }
+
+  /// The player holds this file now: it is never deleted while it does.
+  bool _isLoaded(WidgetRef ref, SoonDeleted entry) => isLoadedEpisode(
+    ref.watch(playbackStateProvider).value,
+    entry.file.podcast,
+    entry.file.episode,
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -139,7 +148,9 @@ class MyFilesSoonSection extends ConsumerWidget {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        l10n.myFilesSoonDue(entry.daysLeft),
+                        entry.due && _isLoaded(ref, entry)
+                            ? l10n.myFilesSoonDueWhenReleased
+                            : l10n.myFilesSoonDue(entry.daysLeft),
                         key: ValueKey('my-files-soon-due-${entry.file.id}'),
                         style: small?.copyWith(
                           color: colors.text,

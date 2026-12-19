@@ -440,4 +440,129 @@ void main() {
       expect(r.delete, ['f']);
     });
   });
+  group('fail closed', () {
+    test('corrupt marks: nothing deleted, listed or recorded', () {
+      final old = file('old', addedAt: now.subtract(day * 400));
+      final done = file('done', addedAt: now.subtract(day * 400));
+      final r = review(
+        [old, done],
+        states: {'done': played(now.subtract(day * 300))},
+        settings: const AutoDeleteSettings(
+          played: PlayedFilesRule.whenFinished,
+          unplayed: UnplayedFilesRule.afterThirtyDays,
+        ),
+        marks: const AutoDeleteMarks.corrupt(),
+      );
+      expect(r.delete, isEmpty);
+      expect(r.soon, isEmpty);
+      expect(r.newWarned, isEmpty);
+      expect(r.dropWarned, isEmpty);
+      expect(r.dropKept, isEmpty);
+    });
+
+    const s30 = AutoDeleteSettings(unplayed: UnplayedFilesRule.afterThirtyDays);
+
+    test('a mark from before the file was added is no mark: it is warned '
+        'again and not deleted', () {
+      final f = file('f', addedAt: now.subtract(day * 100));
+      for (final bad in [
+        DateTime.fromMicrosecondsSinceEpoch(0, isUtc: true),
+        f.addedAt.subtract(const Duration(microseconds: 1)),
+      ]) {
+        final r = review(
+          [f],
+          settings: s30,
+          marks: AutoDeleteMarks(warned: {'f': bad}),
+        );
+        expect(r.delete, isEmpty);
+        expect(r.newWarned, {'f'});
+        expect(r.soon.single.daysLeft, 7);
+        expect(r.soon.single.due, isFalse);
+      }
+    });
+
+    test('a mark exactly at the added time is valid', () {
+      final f = file('f', addedAt: now.subtract(day * 100));
+      final r = review(
+        [f],
+        settings: s30,
+        marks: AutoDeleteMarks(warned: {'f': now.subtract(day * 8)}),
+        at: now,
+      );
+      expect(r.delete, ['f']);
+      final edge = file('e', addedAt: now.subtract(day * 31));
+      expect(
+        review(
+          [edge],
+          settings: s30,
+          marks: AutoDeleteMarks(warned: {'e': edge.addedAt}),
+        ).delete,
+        ['e'],
+      );
+    });
+
+    test('a mark from the future is no mark', () {
+      final f = file('f', addedAt: now.subtract(day * 100));
+      final r = review(
+        [f],
+        settings: s30,
+        marks: AutoDeleteMarks(
+          warned: {'f': now.add(const Duration(microseconds: 1))},
+        ),
+      );
+      expect(r.delete, isEmpty);
+      expect(r.newWarned, {'f'});
+    });
+
+    test('a played file with a saved position is being played again: not '
+        'due, by either played rule', () {
+      final f = file('f', addedAt: now.subtract(day * 100));
+      final replay = EpisodeState(
+        played: true,
+        playedAt: now.subtract(day * 90),
+        position: const Duration(minutes: 2),
+      );
+      for (final rule in [
+        PlayedFilesRule.whenFinished,
+        PlayedFilesRule.afterOneDay,
+        PlayedFilesRule.afterThirtyDays,
+      ]) {
+        expect(
+          review(
+            [f],
+            states: {'f': replay},
+            settings: AutoDeleteSettings(played: rule),
+          ).delete,
+          isEmpty,
+          reason: rule.name,
+        );
+      }
+    });
+
+    test('the second finish of a file puts it back in the played rule', () {
+      final f = file('f', addedAt: now.subtract(day * 100));
+      const s = AutoDeleteSettings(played: PlayedFilesRule.afterSevenDays);
+      // Finished 8 days ago, replayed, finished again a day ago: not due.
+      expect(
+        review(
+          [f],
+          states: {'f': played(now.subtract(day))},
+          settings: s,
+        ).delete,
+        isEmpty,
+      );
+    });
+
+    test('a due file that is loaded says it is due, and is not deleted', () {
+      final f = file('f', addedAt: now.subtract(day * 100));
+      final r = review(
+        [f],
+        settings: s30,
+        marks: AutoDeleteMarks(warned: {'f': now.subtract(day * 9)}),
+        loadedId: 'f',
+      );
+      expect(r.delete, isEmpty);
+      expect(r.soon.single.due, isTrue);
+    });
+  });
 }

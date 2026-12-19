@@ -4716,5 +4716,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "myFilesSoonDueWhenReleased": "Goes when you stop playing it",
+  "@myFilesSoonDueWhenReleased": {"description": "On a file in the Will be deleted soon section that is due but is loaded in the player: it is deleted once the player lets go of it."}
 }
