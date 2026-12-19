@@ -19,6 +19,7 @@ void main() {
         unifiedTitleBar: false,
         onDeviceTranscription: true,
         openedFiles: true,
+        shareIntake: true,
         carPlay: true,
       );
       expect(platformServicesFor(TargetPlatform.iOS), s);
@@ -41,6 +42,8 @@ void main() {
           unifiedTitleBar: false,
           onDeviceTranscription: true,
           openedFiles: true,
+          shareIntake: true,
+          watchedFolder: true,
         );
         expect(platformServicesFor(TargetPlatform.android), s);
       },
@@ -184,5 +187,18 @@ void main() {
         ),
       );
     });
+  });
+
+  test('audio shared or opened into My files: iOS and Android only; a watched '
+      'folder: Android only', () {
+    for (final p in TargetPlatform.values) {
+      final s = platformServicesFor(p);
+      expect(
+        s.shareIntake,
+        p == TargetPlatform.iOS || p == TargetPlatform.android,
+        reason: '$p',
+      );
+      expect(s.watchedFolder, p == TargetPlatform.android, reason: '$p');
+    }
   });
 }

@@ -157,23 +157,62 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
     await importFiles(picked);
   }
 
-  Future<void> importFiles(List<PickedAudio> files) async {
-    if (files.isEmpty || state.running) return;
+  /// The batch being copied, while one runs; files that arrive meanwhile (a
+  /// share of several files reaches the app one by one) join it.
+  List<_ImportItem>? _batch;
+
+  /// Copies [files], one after the other, with progress and refusals in the
+  /// state. With [temporary] the paths are scratch copies the caller made (an
+  /// incoming file, see `blackholecast/opml_open`): each one is deleted once
+  /// it has been imported or refused, and its folder is not remembered. With
+  /// [stage] a file is made available only when its turn comes (the watched
+  /// folder copies one document at a time): it gives the path of the scratch
+  /// copy of `files[index]`, which is then handled as [temporary].
+  ///
+  /// Returns what happened to each of [files], in order: null when it was
+  /// added, otherwise why it was not. Returns an empty list, and does nothing
+  /// else than queue [files] behind the running batch, when a batch is already
+  /// running; also when [files] is empty.
+  Future<List<LocalFileImportFailure?>> importFiles(
+    List<PickedAudio> files, {
+    bool temporary = false,
+    Future<String> Function(int index)? stage,
+  }) async {
+    if (files.isEmpty) return const [];
+    final items = [
+      for (final (i, file) in files.indexed)
+        _ImportItem(
+          file,
+          temporary: temporary || stage != null,
+          stage: stage == null ? null : () => stage(i),
+        ),
+    ];
+    final running = _batch;
+    if (running != null) {
+      running.addAll(items);
+      return const [];
+    }
     _hideDone?.cancel();
+    final batch = _batch = [...items];
     final library = ref.read(localFileLibraryProvider);
     final errors = <MyFilesImportError>[];
+    final outcomes = <LocalFileImportFailure?>[];
     var added = 0;
     String? lastFolder;
-    for (final (i, file) in files.indexed) {
+    for (var i = 0; i < batch.length; i++) {
+      final item = batch[i];
+      final file = item.file;
       state = MyFilesImportState(
-        total: files.length,
+        total: batch.length,
         done: i,
         current: file.name,
         added: added,
-        errors: errors,
+        errors: List.unmodifiable(errors),
       );
-      final path = file.path;
+      String? path = file.path;
+      LocalFileImportFailure? outcome;
       try {
+        if (item.stage != null) path = await item.stage!();
         if (path == null) {
           throw const LocalFileImportException(
             LocalFileImportFailure.unreadable,
@@ -182,21 +221,23 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
         }
         await library.import(path, originalName: file.name);
         added++;
-        lastFolder = File(path).parent.path;
+        if (!item.temporary) lastFolder = File(path).parent.path;
       } on LocalFileImportException catch (e) {
-        errors.add(MyFilesImportError(name: file.name, failure: e.failure));
+        outcome = e.failure;
       } on Object {
-        errors.add(
-          MyFilesImportError(
-            name: file.name,
-            failure: LocalFileImportFailure.unreadable,
-          ),
-        );
+        outcome = LocalFileImportFailure.unreadable;
+      } finally {
+        if (item.temporary && path != null) _deleteQuietly(path);
       }
+      if (outcome != null) {
+        errors.add(MyFilesImportError(name: file.name, failure: outcome));
+      }
+      if (i < files.length) outcomes.add(outcome);
     }
+    _batch = null;
     state = MyFilesImportState(
-      total: files.length,
-      done: files.length,
+      total: batch.length,
+      done: batch.length,
       added: added,
       errors: List.unmodifiable(errors),
     );
@@ -204,6 +245,15 @@ class MyFilesImportController extends Notifier<MyFilesImportState> {
       await ref.read(importFolderStoreProvider).write(lastFolder);
     }
     if (errors.isEmpty) _hideDone = Timer(doneVisible, dismiss);
+    return outcomes;
+  }
+
+  void _deleteQuietly(String path) {
+    try {
+      File(path).deleteSync();
+    } on Object {
+      // Already gone, or the system clears the cache itself.
+    }
   }
 
   /// Clears the result of the last batch.
@@ -228,4 +278,12 @@ Future<void> deleteLocalFile({
     await player.unload();
   }
   await library.delete(id);
+}
+
+class _ImportItem {
+  _ImportItem(this.file, {required this.temporary, this.stage});
+
+  final PickedAudio file;
+  final bool temporary;
+  final Future<String> Function()? stage;
 }

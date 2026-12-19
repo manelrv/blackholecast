@@ -1,0 +1,151 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:blackholecast/domain/local_file_picker.dart';
+import 'package:blackholecast/domain/local_files.dart';
+import 'package:blackholecast/state/my_files.dart';
+import 'package:blackholecast/state/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_local_files.dart';
+
+void main() {
+  late FakeLocalFileLibrary library;
+  late MemoryImportFolderStore store;
+  late Directory scratch;
+
+  setUp(() {
+    scratch = Directory.systemTemp.createTempSync('bhc_incoming_test');
+    addTearDown(() => scratch.deleteSync(recursive: true));
+  });
+
+  ProviderContainer build() {
+    library = FakeLocalFileLibrary();
+    store = MemoryImportFolderStore('/old');
+    final c = ProviderContainer(
+      overrides: [
+        localFileLibraryProvider.overrideWithValue(library),
+        importFolderStoreProvider.overrideWithValue(store),
+      ],
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  File scratchFile(String name) =>
+      File('${scratch.path}/$name')..writeAsBytesSync([1]);
+
+  test('a temporary file is deleted after it was imported, and its folder is '
+      'not remembered', () async {
+    final c = build();
+    final file = scratchFile('a.tmp');
+    final out = await c.read(myFilesImportProvider.notifier).importFiles([
+      PickedAudio(path: file.path, name: 'My song.mp3'),
+    ], temporary: true);
+    expect(out, [null]);
+    expect(library.imported, ['My song.mp3']);
+    expect(file.existsSync(), isFalse);
+    expect(store.folder, '/old');
+    expect(c.read(myFilesImportProvider).added, 1);
+  });
+
+  test('a temporary file that is refused is deleted too, with the refusal '
+      'shown and returned', () async {
+    final c = build();
+    final file = scratchFile('b.tmp');
+    final out = await c.read(myFilesImportProvider.notifier).importFiles([
+      PickedAudio(path: file.path, name: 'photo.jpg'),
+    ], temporary: true);
+    expect(out, [LocalFileImportFailure.unsupported]);
+    expect(file.existsSync(), isFalse);
+    final state = c.read(myFilesImportProvider);
+    expect(state.added, 0);
+    expect(state.errors.single.name, 'photo.jpg');
+    expect(state.errors.single.failure, LocalFileImportFailure.unsupported);
+  });
+
+  test('a file without a path (native could not copy it) is refused as '
+      'unreadable', () async {
+    final c = build();
+    final out = await c.read(myFilesImportProvider.notifier).importFiles([
+      const PickedAudio(path: null, name: 'a.mp3'),
+    ], temporary: true);
+    expect(out, [LocalFileImportFailure.unreadable]);
+    expect(library.imported, isEmpty);
+  });
+
+  test('a non-temporary file is left where it is (the picker path)', () async {
+    final c = build();
+    final file = scratchFile('c.mp3');
+    await c.read(myFilesImportProvider.notifier).importFiles([
+      PickedAudio(path: file.path, name: 'c.mp3'),
+    ]);
+    expect(file.existsSync(), isTrue);
+    expect(store.folder, scratch.path);
+  });
+
+  test('files that arrive while a batch runs join it, in order', () async {
+    final c = build();
+    library.hold = Completer<void>();
+    final notifier = c.read(myFilesImportProvider.notifier);
+    final first = notifier.importFiles([
+      PickedAudio(path: scratchFile('1.tmp').path, name: 'one.mp3'),
+    ], temporary: true);
+    await Future<void>.delayed(Duration.zero);
+    final second = await notifier.importFiles([
+      PickedAudio(path: scratchFile('2.tmp').path, name: 'two.mp3'),
+    ], temporary: true);
+    expect(second, isEmpty);
+    expect(c.read(myFilesImportProvider).running, isTrue);
+    library.hold!.complete();
+    expect(await first, [null]);
+    expect(library.imported, ['one.mp3', 'two.mp3']);
+    final state = c.read(myFilesImportProvider);
+    expect(state.added, 2);
+    expect(state.total, 2);
+    expect(state.running, isFalse);
+    expect(scratch.listSync(), isEmpty);
+  });
+
+  test('stage copies one file at a time, when its turn comes', () async {
+    final c = build();
+    final calls = <int>[];
+    final out = await c
+        .read(myFilesImportProvider.notifier)
+        .importFiles(
+          const [
+            PickedAudio(path: null, name: 'one.mp3'),
+            PickedAudio(path: null, name: 'two.mp3'),
+          ],
+          stage: (i) async {
+            calls.add(i);
+            // The previous scratch copy is gone before the next is made.
+            expect(scratch.listSync(), isEmpty);
+            return scratchFile('s$i.tmp').path;
+          },
+        );
+    expect(out, [null, null]);
+    expect(calls, [0, 1]);
+    expect(library.imported, ['one.mp3', 'two.mp3']);
+    expect(scratch.listSync(), isEmpty);
+    expect(store.folder, '/old');
+  });
+
+  test('a stage that throws is an unreadable file, the others go on', () async {
+    final c = build();
+    final out = await c
+        .read(myFilesImportProvider.notifier)
+        .importFiles(
+          const [
+            PickedAudio(path: null, name: 'one.mp3'),
+            PickedAudio(path: null, name: 'two.mp3'),
+          ],
+          stage: (i) async {
+            if (i == 0) throw StateError('gone');
+            return scratchFile('s$i.tmp').path;
+          },
+        );
+    expect(out, [LocalFileImportFailure.unreadable, null]);
+  });
+}

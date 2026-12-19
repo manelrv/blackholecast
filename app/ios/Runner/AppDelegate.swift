@@ -106,6 +106,7 @@ import workmanager_apple
     attachLogChannel(messenger: messenger)
     // Opened .opml files; see OpmlOpenBridge below and SceneDelegate.swift.
     OpmlOpenBridge.shared.attach(messenger: messenger)
+    OpmlOpenBridge.shared.purgeStaleAudio()
     return engine
   }
 
@@ -177,9 +178,11 @@ import workmanager_apple
   }
 }
 
-/// Carries an .opml file the user opened with the app (Files, Mail, Safari
-/// downloads, share sheet) to Dart (lib/data/opml/incoming_opml_source.dart).
-/// Kept in this file so the Xcode project needs no new source entry.
+/// Carries a file the user opened with the app (Files, Mail, Safari downloads,
+/// "Open in" / "Copy to" of the share sheet) to Dart
+/// (lib/data/opml/incoming_opml_source.dart): an .opml file as bytes, an audio
+/// file (T5) as a scratch copy in the app's caches. Kept in this file so the
+/// Xcode project needs no new source entry.
 ///
 /// One method channel, `blackholecast/opml_open`:
 /// - Swift -> Dart `open({name, bytes})` or `open({name, error})`: a file
@@ -219,16 +222,93 @@ final class OpmlOpenBridge {
     self.channel = channel
   }
 
-  /// A file URL was opened: read it now (with security-scoped access, the
-  /// file may be in place in another app's container) and send it, or keep
-  /// it until Dart asks. Other URLs are ignored.
+  /// The folder, inside the caches, for the scratch copies of audio. Must
+  /// equal `incomingAudioDirName` in lib/domain/opml_files.dart: Dart refuses
+  /// any other path.
+  private static let audioDirName = "incoming_audio"
+
+  /// Copies run one at a time, off the main thread: audio is large and a share
+  /// of several files must not copy them all at once.
+  private static let audioQueue = DispatchQueue(
+    label: "com.blackholecast.incoming-audio", qos: .userInitiated)
+
+  /// Leftovers of a crash or a kill are removed after this long.
+  private static let staleAfter: TimeInterval = 24 * 60 * 60
+
+  /// Removes scratch copies a previous run left behind.
+  func purgeStaleAudio() {
+    let dir = OpmlOpenBridge.audioDir()
+    let files = (try? FileManager.default.contentsOfDirectory(
+      at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+    for file in files {
+      let date = try? file.resourceValues(forKeys: [.contentModificationDateKey])
+        .contentModificationDate
+      if let date, Date().timeIntervalSince(date) > OpmlOpenBridge.staleAfter {
+        try? FileManager.default.removeItem(at: file)
+      }
+    }
+  }
+
+  /// A file URL was opened. An .opml file is read now (with security-scoped
+  /// access, the file may be in place in another app's container); anything
+  /// else is audio for Dart to accept or refuse, and is copied off the main
+  /// thread. Either way it is sent, or kept until Dart asks. Other URLs are
+  /// ignored.
   func open(url: URL) {
     guard url.isFileURL else { return }
-    let file = OpmlOpenBridge.read(url)
+    if OpmlOpenBridge.isOpml(url) {
+      deliver(OpmlOpenBridge.read(url))
+    } else {
+      OpmlOpenBridge.audioQueue.async { [weak self] in
+        let file = OpmlOpenBridge.copyAudio(url)
+        DispatchQueue.main.async { self?.deliver(file) }
+      }
+    }
+  }
+
+  private func deliver(_ file: [String: Any]) {
     if dartReady, let channel {
       channel.invokeMethod("open", arguments: file)
     } else {
       pending.append(file)
+    }
+  }
+
+  private static func isOpml(_ url: URL) -> Bool {
+    ["opml", "xml"].contains(url.pathExtension.lowercased())
+  }
+
+  private static func audioDir() -> URL {
+    let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    let dir = caches.appendingPathComponent(audioDirName, isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+  }
+
+  /// Copies [url] (security-scoped while it is read) to a new scratch file
+  /// with a random name; the incoming name is only reported, never used in a
+  /// path. A URL inside the app's own container is refused, except the
+  /// system's Documents/Inbox (where "Copy to" and Mail leave their copies, and
+  /// which is emptied of this file once it is copied): another app could send
+  /// a URL of the app's private files to make the app read them.
+  private static func copyAudio(_ url: URL) -> [String: Any] {
+    let name = url.lastPathComponent
+    let unreadable: [String: Any] = ["name": name, "audio": true, "error": "unreadable"]
+    let source = url.resolvingSymlinksInPath().standardizedFileURL
+    let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path
+    let inbox = home + "/Documents/Inbox/"
+    let inInbox = source.path.hasPrefix(inbox)
+    if source.path.hasPrefix(home + "/") && !inInbox { return unreadable }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    let target = audioDir().appendingPathComponent(UUID().uuidString)
+    do {
+      try FileManager.default.copyItem(at: url, to: target)
+      if inInbox { try? FileManager.default.removeItem(at: url) }
+      return ["name": name, "audio": true, "path": target.path]
+    } catch {
+      try? FileManager.default.removeItem(at: target)
+      return unreadable
     }
   }
 

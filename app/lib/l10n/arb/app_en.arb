@@ -4448,6 +4448,22 @@
   "@myFilesWayAddBody": {
     "description": "Explains the file picker way in the empty My files screen."
   },
+  "myFilesWayShareTitle": "Open with or Share",
+  "@myFilesWayShareTitle": {
+    "description": "Title of the Open with / Share way in the empty My files screen (iOS and Android)."
+  },
+  "myFilesWayShareBody": "From Files, Downloads, WhatsApp and other apps: open an audio file with BlackholeCast or share it to the app.",
+  "@myFilesWayShareBody": {
+    "description": "Explains the Open with / Share way in the empty My files screen."
+  },
+  "myFilesWayFolderTitle": "Watched folder",
+  "@myFilesWayFolderTitle": {
+    "description": "Title of the watched folder way in the empty My files screen (Android only)."
+  },
+  "myFilesWayFolderBody": "In Settings > Storage, choose a folder and its new audio files are added when you open the app.",
+  "@myFilesWayFolderBody": {
+    "description": "Explains the watched folder way in the empty My files screen."
+  },
   "myFilesImportProgress": "Copying {position} of {total}: {name}",
   "@myFilesImportProgress": {
     "description": "Shown while files are added to My files: which one is being copied.",

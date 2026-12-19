@@ -1,22 +1,26 @@
 package com.blackholecast.app
 
 import android.content.ContentResolver
+import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.provider.OpenableColumns
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
+import java.util.concurrent.Executors
 
 /**
- * Carries an .opml file the user opened with the app to Dart
- * (lib/data/opml/incoming_opml_source.dart).
+ * Carries a file the user opened with the app, or shared to it, to Dart
+ * (lib/data/opml/incoming_opml_source.dart): an .opml file as bytes, an audio
+ * file (T5) as a scratch copy (see AudioIntake).
  *
  * One method channel, `blackholecast/opml_open`:
  * - native -> Dart `open({name, bytes})` or `open({name, error})`, with
  *   `error` `tooLarge` or `unreadable`: a file arrived while Dart listens.
+ *   An audio file arrives as `{name, audio: true, path}` or `{name, audio:
+ *   true, error: "unreadable"}`.
  * - Dart -> native `takePending`: returns (and clears) the files that arrived
  *   before Dart was ready and marks Dart as listening.
  *
@@ -36,6 +40,10 @@ object OpmlOpenBridge {
     private var dartReady = false
     private val pending = mutableListOf<Map<String, Any>>()
     private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+
+    /** Types and names that are an OPML file; anything else is audio for Dart to accept or refuse. */
+    private val opmlTypes = setOf("text/x-opml", "text/opml", "application/xml", "text/xml")
 
     /** Called from configureFlutterEngine, on every Activity (re)creation. */
     fun attach(flutterEngine: FlutterEngine) {
@@ -60,13 +68,17 @@ object OpmlOpenBridge {
             }
     }
 
-    /** Reads [uri] off the main thread, then sends or queues the result. */
-    fun open(resolver: ContentResolver, uri: Uri) {
-        // The read may be slow (a cloud provider).
-        Thread {
-            val file = read(resolver, uri)
+    /**
+     * Reads [uri] off the main thread, one file at a time (a share of several
+     * large files does not copy them all at once), then sends or queues the
+     * result.
+     */
+    fun open(context: Context, uri: Uri) {
+        val app = context.applicationContext
+        worker.execute {
+            val file = read(app, uri)
             main.post { deliver(file) }
-        }.start()
+        }
     }
 
     private fun deliver(file: Map<String, Any>) {
@@ -78,16 +90,34 @@ object OpmlOpenBridge {
         }
     }
 
-    private fun read(resolver: ContentResolver, uri: Uri): Map<String, Any> {
-        var name = uri.lastPathSegment ?: "file.opml"
-        try {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0)?.let { name = it }
-                }
+    private fun read(context: Context, uri: Uri): Map<String, Any> {
+        val resolver = context.contentResolver
+        val name = AudioIntake.displayName(resolver, uri, "file")
+        val type = try {
+            resolver.getType(uri)?.lowercase()
         } catch (e: Exception) {
-            // The name is only informative.
+            null
         }
+        val opml = type in opmlTypes || name.lowercase().endsWith(".opml")
+        return if (opml) readOpml(resolver, uri, name) else copyAudio(context, uri, name)
+    }
+
+    /**
+     * Audio comes from other apps, so the URI is checked: only content://
+     * (a file:// URI could name the app's own private files). Whether it is
+     * audio is for Dart to decide, by name and content.
+     */
+    private fun copyAudio(context: Context, uri: Uri, name: String): Map<String, Any> {
+        val unreadable = mapOf("name" to name, "audio" to true, "error" to "unreadable")
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return unreadable
+        return try {
+            mapOf("name" to name, "audio" to true, "path" to AudioIntake.copy(context, uri).path)
+        } catch (e: Exception) {
+            unreadable
+        }
+    }
+
+    private fun readOpml(resolver: ContentResolver, uri: Uri, name: String): Map<String, Any> {
         return try {
             resolver.openInputStream(uri)?.use { input ->
                 val out = ByteArrayOutputStream()

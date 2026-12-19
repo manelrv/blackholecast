@@ -75,6 +75,33 @@
                 <data android:mimeType="text/x-opml"/>
                 <data android:mimeType="text/opml"/>
             </intent-filter>
+            <!-- Audio files into My files (T5, lib/ui/my_files/incoming_audio.dart):
+                 "Open with" from file managers, Downloads and chat apps, and
+                 the share sheet. content:// only (the bridge refuses file://),
+                 not BROWSABLE (no web page can start it). Containers that
+                 carry audio under a video type (m4a/mp4/webm) and Ogg are
+                 listed; the app decides by name and content what it accepts
+                 and says why when it refuses a file. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="application/ogg"/>
+                <data android:mimeType="application/x-ogg"/>
+                <data android:mimeType="video/mp4"/>
+                <data android:mimeType="video/webm"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="application/ogg"/>
+                <data android:mimeType="application/x-ogg"/>
+                <data android:mimeType="video/mp4"/>
+                <data android:mimeType="video/webm"/>
+            </intent-filter>
         </activity>
         <!-- audio_service: media playback foreground service and headset
              buttons (README "Android setup"). MainActivity extends
