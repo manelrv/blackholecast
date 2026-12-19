@@ -330,7 +330,11 @@ bool _hasAudioSignature(String path, String extension) {
       case 'aif' || 'aiff':
         return at(0, 'FORM') && (at(8, 'AIFF') || at(8, 'AIFC'));
       case 'flac':
-        return at(0, 'fLaC');
+        // Decoders skip an ID3v2 tag in front of the stream (common in the
+        // wild); no other accepted container carries one as a prefix (WAV and
+        // AIFF keep tags in a chunk, MP4 in `moov`, Ogg and WebM in packets).
+        file.setPositionSync(_id3v2Length(head));
+        return String.fromCharCodes(file.readSync(4)) == 'fLaC';
       case 'ogg' || 'oga' || 'opus':
         return at(0, 'OggS');
       case 'm4a' || 'm4b' || 'mp4':
@@ -342,7 +346,7 @@ bool _hasAudioSignature(String path, String extension) {
             head[2] == 0xdf &&
             head[3] == 0xa3;
       case 'mp3':
-        return _hasMpegFrame(file, at(0, 'ID3'), head);
+        return _hasMpegFrame(file, _id3v2Length(head) > 0, head);
     }
     return false;
   } finally {
@@ -350,20 +354,24 @@ bool _hasAudioSignature(String path, String extension) {
   }
 }
 
+/// The length of the ID3v2 tag [head] (the first bytes of a file) starts, its
+/// header, body and footer (when the footer flag is set) included; 0 when the
+/// file does not start with one.
+int _id3v2Length(List<int> head) {
+  if (head.length < 10 ||
+      String.fromCharCodes(head.sublist(0, 3)) != 'ID3' ||
+      head[3] == 0xff ||
+      head.sublist(6, 10).any((b) => b & 0x80 != 0)) {
+    return 0;
+  }
+  final body = (head[6] << 21) | (head[7] << 14) | (head[8] << 7) | head[9];
+  return 10 + body + (head[5] & 0x10 != 0 ? 10 : 0);
+}
+
 /// An MP3 has an MPEG audio frame header (sync bits, a layer, a bitrate and a
 /// sample rate that exist), at the start or right after its ID3v2 tag.
 bool _hasMpegFrame(RandomAccessFile file, bool tagged, List<int> head) {
-  var start = 0;
-  if (tagged) {
-    if (head.length < 10) return false;
-    start =
-        10 +
-        ((head[6] & 0x7f) << 21 |
-            (head[7] & 0x7f) << 14 |
-            (head[8] & 0x7f) << 7 |
-            (head[9] & 0x7f));
-  }
-  file.setPositionSync(start);
+  file.setPositionSync(tagged ? _id3v2Length(head) : 0);
   // A frame may follow some padding or a damaged tail of the tag.
   final window = file.readSync(64 * 1024);
   for (var i = 0; i + 3 < window.length; i++) {

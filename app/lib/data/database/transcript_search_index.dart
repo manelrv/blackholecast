@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
 import '../../domain/transcript_index.dart';
@@ -109,6 +110,17 @@ extension TranscriptSearchIndex on DatabaseConnectionUser {
         variables: [Variable.withString(feedUrl), Variable.withString(guid)],
       ).get();
       if (downloaded.isEmpty) return;
+    }
+    // A file of My files that was deleted since the lines were read: this
+    // check shares the transaction of `LocalFileLibrary.delete`, so the
+    // deletion either comes after this write (and removes its rows) or before
+    // it (and nothing is written for a file that is gone).
+    if (isLocalFeedUrl(feedUrl)) {
+      final stored = await customSelect(
+        'SELECT 1 FROM local_files WHERE id = ?',
+        variables: [Variable.withString(guid)],
+      ).get();
+      if (stored.isEmpty) return;
     }
     await customStatement(_episodeLines, [feedUrl, guid]);
     await customStatement(_episodeEntry, [feedUrl, guid]);
