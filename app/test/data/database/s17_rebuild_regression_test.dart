@@ -148,6 +148,10 @@ void main() {
             );
           }
           await winner.customStatement('DROP TABLE podcast_episode_sorts');
+          // Added by v25 (the v24 step only creates the table if missing).
+          await winner.customStatement(
+            'ALTER TABLE local_files DROP COLUMN title_from_tags',
+          );
           await winner.customStatement('PRAGMA user_version = 19');
         });
       } finally {

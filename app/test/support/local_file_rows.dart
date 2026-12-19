@@ -27,6 +27,7 @@ Future<LocalFile> insertLocalFile(
     originalName: '$title.mp3',
     sizeBytes: 1024,
     mimeType: 'audio/mpeg',
+    titleFromTags: true,
     addedAt: addedAt ?? DateTime.utc(2026, 12, 1),
   );
   await db.into(db.localFiles).insert(row);

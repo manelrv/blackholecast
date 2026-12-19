@@ -23,6 +23,14 @@ bool isLocalFeedUrl(Object? feedUrl) {
   return text is String && text.toLowerCase() == localFilesFeedUrlText;
 }
 
+/// The title a file without tags gets: its name without the extension (the
+/// whole name when it has none or nothing else would be left).
+String localFileStem(String name) {
+  final dot = name.lastIndexOf('.');
+  final stem = dot > 0 ? name.substring(0, dot) : name;
+  return stem.trim().isEmpty ? name : stem.trim();
+}
+
 /// The remote cover a `local_files.cover_file_name` holds (S15): an absolute
 /// http(s) URL with a host; null for anything else, so a stored value is
 /// either such a URL or a plain generated file name. The one predicate the
