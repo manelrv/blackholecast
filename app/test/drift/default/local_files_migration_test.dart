@@ -93,10 +93,7 @@ void main() {
       definitions,
       reason: 'every existing table, index and trigger is unchanged',
     );
-    expect(
-      await db.customSelect('SELECT * FROM local_files').get(),
-      isEmpty,
-    );
+    expect(await db.customSelect('SELECT * FROM local_files').get(), isEmpty);
     expect(await db.select(db.localFiles).get(), isEmpty);
   });
 }

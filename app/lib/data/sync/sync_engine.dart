@@ -550,7 +550,7 @@ class SyncEngine implements SyncRunner {
         _db.listeningStats,
       )..where((r) => r.deviceId.equals(_deviceId))).get())
         (SyncKind.listeningStats, statsKey(r.day, r.feedUrl, r.deviceId)),
-    ];
+    ].where((i) => !isLocalOnlySyncItem(i.$1, i.$2)).toList();
     if (items.isEmpty) return;
     final first = await _db.allocateOutboxGenerations(items.length);
     await _db.batch((batch) {
@@ -803,26 +803,35 @@ class SyncEngine implements SyncRunner {
     final dropped = <_Sent>[];
     final droppedKinds = <String, int>{};
     for (final row in rows) {
-      final item = switch (row.kind) {
-        SyncKind.subscription => await _subscriptionOf(row.itemKey),
-        SyncKind.episodeState => await _episodeStateOf(row.itemKey),
-        SyncKind.queue => await _queueOf(),
-        SyncKind.setting => await _settingOf(row.itemKey, deviceId),
-        SyncKind.podcastSettings => await _podcastSettingsOf(row.itemKey),
-        SyncKind.history => await _historyItemOf(row.itemKey),
-        SyncKind.listeningStats => await _statsItemOf(row.itemKey, deviceId),
-        SyncKind.episodeArchive => await _archiveItemOf(row.itemKey),
-        SyncKind.smartList => await _smartListItemOf(row.itemKey),
-        SyncKind.bookmark => await _bookmarkItemOf(row.itemKey),
-        SyncKind.folder => await _folderItemOf(row.itemKey),
-        SyncKind.podcastFolder => await _podcastFolderItemOf(row.itemKey),
-        SyncKind.episodeSort => await _episodeSortItemOf(row.itemKey),
-        SyncKind.radioFavourite => await _radioFavouriteItemOf(row.itemKey),
-        SyncKind.generatedTranscript => await _generatedTranscriptItemOf(
-          row.itemKey,
-        ),
-        _ => null,
-      };
+      // My files never leave the device (S4); nothing queues them, and a row
+      // that got here anyway is dropped like any unsendable one.
+      final item = isLocalOnlySyncItem(row.kind, row.itemKey)
+          ? null
+          : switch (row.kind) {
+              SyncKind.subscription => await _subscriptionOf(row.itemKey),
+              SyncKind.episodeState => await _episodeStateOf(row.itemKey),
+              SyncKind.queue => await _queueOf(),
+              SyncKind.setting => await _settingOf(row.itemKey, deviceId),
+              SyncKind.podcastSettings => await _podcastSettingsOf(row.itemKey),
+              SyncKind.history => await _historyItemOf(row.itemKey),
+              SyncKind.listeningStats => await _statsItemOf(
+                row.itemKey,
+                deviceId,
+              ),
+              SyncKind.episodeArchive => await _archiveItemOf(row.itemKey),
+              SyncKind.smartList => await _smartListItemOf(row.itemKey),
+              SyncKind.bookmark => await _bookmarkItemOf(row.itemKey),
+              SyncKind.folder => await _folderItemOf(row.itemKey),
+              SyncKind.podcastFolder => await _podcastFolderItemOf(row.itemKey),
+              SyncKind.episodeSort => await _episodeSortItemOf(row.itemKey),
+              SyncKind.radioFavourite => await _radioFavouriteItemOf(
+                row.itemKey,
+              ),
+              SyncKind.generatedTranscript => await _generatedTranscriptItemOf(
+                row.itemKey,
+              ),
+              _ => null,
+            };
       // Episode orders and the default order go only to a server that says it
       // knows them (see [_sortsAllowed]): they wait in the outbox.
       if (!_sortsAllowed &&

@@ -1,3 +1,5 @@
+import '../../domain/local_files.dart' show isLocalFeedUrl;
+
 /// The kinds of item in `sync_outbox` (one per synced item type).
 abstract final class SyncKind {
   /// Key: the normalized feed URL.
@@ -74,6 +76,26 @@ String statsKey(String day, String feedUrl, String deviceId) =>
   final i = key.indexOf('\n');
   if (i <= 0 || i == key.length - 1) return null;
   return (key.substring(0, i), key.substring(i + 1));
+}
+
+/// Whether the outbox item [kind] / [itemKey] belongs to My files (I42, S4):
+/// its feed URL is the reserved one (`isLocalFeedUrl`). Such an item never
+/// syncs: every writer of `sync_outbox` (`AppDatabase.enqueueSync`, the full
+/// snapshot, clearing the history) and the plan that builds requests ask this
+/// one rule. Kinds whose key holds no feed URL are never local.
+bool isLocalOnlySyncItem(String kind, String itemKey) {
+  final feedUrl = switch (kind) {
+    SyncKind.subscription ||
+    SyncKind.podcastSettings ||
+    SyncKind.podcastFolder ||
+    SyncKind.episodeSort => itemKey,
+    SyncKind.episodeState ||
+    SyncKind.history ||
+    SyncKind.episodeArchive => parseEpisodeStateKey(itemKey)?.$1,
+    SyncKind.listeningStats => parseStatsKey(itemKey)?.$2,
+    _ => null,
+  };
+  return isLocalFeedUrl(feedUrl);
 }
 
 /// Sync bookkeeping kept in the `settings` key/value table (device-local).

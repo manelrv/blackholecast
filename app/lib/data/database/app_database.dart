@@ -424,7 +424,10 @@ class AppDatabase extends _$AppDatabase {
 
   /// Records a local change of one synced item in `sync_outbox` (one row per
   /// item) with a fresh generation. Call it in the transaction of the change.
+  ///
+  /// Items of My files (see [isLocalOnlySyncItem]) are never recorded.
   Future<void> enqueueSync(String kind, String itemKey) async {
+    if (isLocalOnlySyncItem(kind, itemKey)) return;
     final generation = await allocateOutboxGenerations();
     await customInsert(
       'INSERT INTO sync_outbox (kind, item_key, enqueued_at) VALUES (?1, ?2, ?3) '

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/listening_history.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast.dart';
 import '../../domain/plain_text.dart' show decodeHtmlEntities;
 import '../../domain/podcast_repository.dart';
@@ -191,10 +192,13 @@ class DriftHistoryRepository implements HistoryRepository {
             ))
             .write(_tombstone(at, deviceId));
       }
-      final first = await _db.allocateOutboxGenerations(rows.length);
+      // Entries of My files are cleared too, but never synced (S4).
+      final synced = rows.where((r) => !isLocalFeedUrl(r.feedUrl)).toList();
+      if (synced.isEmpty) return rows.length;
+      final first = await _db.allocateOutboxGenerations(synced.length);
       await _db.batch((batch) {
         batch.insertAll(_db.syncOutbox, [
-          for (final (i, r) in rows.indexed)
+          for (final (i, r) in synced.indexed)
             SyncOutboxCompanion.insert(
               kind: SyncKind.history,
               itemKey: episodeStateKey(r.feedUrl, r.guid),
