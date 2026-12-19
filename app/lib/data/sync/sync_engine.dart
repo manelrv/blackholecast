@@ -1316,6 +1316,9 @@ class SyncEngine implements SyncRunner {
   /// The item of a bookmark row, null when the server would refuse it (the
   /// same checks: a refused item fails the whole request, so it is never sent).
   static SyncBookmark? _bookmarkOf(BookmarkRow row) {
+    // A bookmark on a file of My files never leaves the device (S4), even if
+    // an outbox row for it got there some other way.
+    if (isLocalFeedUrl(row.feedUrl)) return null;
     final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
     final created = row.createdAt.toUtc().millisecondsSinceEpoch;
     if (!_bookmarkValues(
