@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
@@ -73,6 +74,45 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
 
   /// Names of the files an import is writing: [removeStrays] leaves them.
   final _inFlight = <String>{};
+  var _imports = 0;
+
+  /// One mutex for the critical sections that decide whether a file may go:
+  /// [deleteIf] runs entirely inside it and an import registers itself inside
+  /// it, so none starts in the middle of a delete.
+  final _mutex = _Mutex();
+
+  /// The files a player holds (by id, counted): never deleted automatically.
+  final _pins = <String, int>{};
+
+  @override
+  bool get isImporting => _imports > 0;
+
+  /// Ids whose [deleteIf] is past its first look: no pin is granted for them.
+  final _deleting = <String>{};
+
+  @override
+  bool pin(String id) {
+    if (_deleting.contains(id)) return false;
+    _pins[id] = (_pins[id] ?? 0) + 1;
+    return true;
+  }
+
+  @override
+  void unpin(String id) {
+    final left = (_pins[id] ?? 0) - 1;
+    if (left > 0) {
+      _pins[id] = left;
+    } else {
+      _pins.remove(id);
+    }
+  }
+
+  @override
+  bool isPinned(String id) => _pins.containsKey(id);
+
+  /// Where a copy waits between "the row is gone in the transaction" and "the
+  /// transaction is committed" (see [deleteIf]).
+  static const _trashName = '.pending_delete';
 
   static Future<Directory> _defaultDirectory() => defaultLocalFilesDirectory();
 
@@ -116,6 +156,16 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
 
   @override
   Future<LocalFile> import(String sourcePath, {String? originalName}) async {
+    // Registered inside the mutex: never in the middle of a delete's section.
+    await _mutex.run(() async => _imports++);
+    try {
+      return await _import(sourcePath, originalName: originalName);
+    } finally {
+      _imports--;
+    }
+  }
+
+  Future<LocalFile> _import(String sourcePath, {String? originalName}) async {
     final name = _baseName(originalName ?? sourcePath);
     final extension = _extensionOf(name);
     final mime = extension == null ? null : localFileMimeByExtension[extension];
@@ -203,37 +253,9 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       _db.localFiles,
     )..where((f) => f.id.equals(id))).getSingleOrNull();
     if (row == null) return;
-    final key = localFilesFeedUrlText;
     // The row goes with its listening state in one transaction. Nothing here
     // is synced, so no tombstone or outbox entry is written (S4).
-    await _db.transaction(() async {
-      await (_db.delete(_db.localFiles)..where((f) => f.id.equals(id))).go();
-      await (_db.delete(
-        _db.episodeStates,
-      )..where((s) => s.feedUrl.equals(key) & s.guid.equals(id))).go();
-      await (_db.delete(
-        _db.listeningHistory,
-      )..where((h) => h.feedUrl.equals(key) & h.guid.equals(id))).go();
-      await (_db.delete(
-        _db.episodeArchive,
-      )..where((a) => a.feedUrl.equals(key) & a.guid.equals(id))).go();
-      // Its place in the Up Next queue (the rest keeps its order) and its
-      // bookmarks: for real, never a tombstone, they were never synced.
-      final queued = await (_db.delete(
-        _db.queueItems,
-      )..where((q) => q.feedUrl.equals(key) & q.guid.equals(id))).go();
-      if (queued > 0) await _db.renumberQueue();
-      await (_db.delete(
-        _db.bookmarks,
-      )..where((b) => b.feedUrl.equals(key) & b.guid.equals(id))).go();
-      // Its transcript's search rows (the lines trigger keeps the FTS table).
-      for (final table in ['transcript_lines', 'transcript_indexed']) {
-        await _db.customStatement(
-          'DELETE FROM $table WHERE feed_url = ?1 AND guid = ?2',
-          [key, id],
-        );
-      }
-    });
+    await _db.transaction(() => _deleteRows(id));
     // Best effort, like the copy: a transcript file left behind is harmless
     // (nothing lists it) and its name is derived from the deleted id.
     try {
@@ -246,9 +268,151 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
   }
 
   @override
+  Future<bool> deleteIf(
+    String id,
+    Future<bool> Function(LocalFile current) allowed, {
+    bool Function()? stillAllowed,
+  }) => _mutex.run(() async {
+    if (isImporting || isPinned(id)) return false;
+    final dir = await _directory();
+    final trash = Directory('${dir.path}${Platform.pathSeparator}$_trashName');
+    final moved = <String>[];
+    try {
+      final row = await _db.transaction<LocalFileRow?>(() async {
+        final current = await (_db.select(
+          _db.localFiles,
+        )..where((f) => f.id.equals(id))).getSingleOrNull();
+        if (current == null || isImporting || isPinned(id)) return null;
+        final file = (await _files([current])).single;
+        if (!await allowed(file)) return null;
+        await _deleteRows(id);
+        // Phase one: the copy (and the cover) wait in the trash folder, still
+        // whole. Nothing is unlinked before the commit.
+        await trash.create(recursive: true);
+        for (final name in [
+          current.fileName,
+          if (isGeneratedCoverName(current.coverFileName))
+            current.coverFileName!,
+        ]) {
+          try {
+            await File('${dir.path}${Platform.pathSeparator}$name')
+                .rename('${trash.path}${Platform.pathSeparator}$name');
+            moved.add(name);
+          } on FileSystemException {
+            // Already gone is fine; a copy that is still there but cannot be
+            // moved cancels the whole step.
+            final left = await FileSystemEntity.type(
+              '${dir.path}${Platform.pathSeparator}$name',
+              followLinks: false,
+            );
+            if (left != FileSystemEntityType.notFound) rethrow;
+          }
+        }
+        // The last look, after the work and right before the commit: a player
+        // that started this file meanwhile cancels it (the transaction rolls
+        // back). The database cannot have changed: the transaction holds it.
+        // From here until phase two ends no pin is granted: a pin that came
+        // earlier is seen by the check below and cancels the step.
+        _deleting.add(id);
+        final stillOk = stillAllowed?.call() ?? true;
+        if (isImporting || isPinned(id) || !stillOk) {
+          await _restore(moved, dir, trash);
+          moved.clear();
+          throw const _Cancelled();
+        }
+        return current;
+      });
+      if (row == null) return false;
+      // Committed: phase two.
+      await _afterDelete(row, trash, moved);
+      return true;
+    } on _Cancelled {
+      return false;
+    } catch (_) {
+      // The commit (or a step before it) failed: the rows are back, so are
+      // the files.
+      await _restore(moved, dir, trash);
+      rethrow;
+    } finally {
+      _deleting.remove(id);
+    }
+  });
+
+  /// Moves the files named in [names] from [trash] back into [dir].
+  Future<void> _restore(
+    List<String> names,
+    Directory dir,
+    Directory trash,
+  ) async {
+    for (final name in names) {
+      try {
+        await File('${trash.path}${Platform.pathSeparator}$name')
+            .rename('${dir.path}${Platform.pathSeparator}$name');
+      } on FileSystemException {
+        // Recovered at the next start from the trash folder.
+      }
+    }
+  }
+
+  /// The rows of [id]: the file, its state, history, queue entry, bookmarks and
+  /// transcript search rows. Inside a transaction.
+  Future<void> _deleteRows(String id) async {
+    final key = localFilesFeedUrlText;
+    await (_db.delete(_db.localFiles)..where((f) => f.id.equals(id))).go();
+    await (_db.delete(
+      _db.episodeStates,
+    )..where((s) => s.feedUrl.equals(key) & s.guid.equals(id))).go();
+    await (_db.delete(
+      _db.listeningHistory,
+    )..where((h) => h.feedUrl.equals(key) & h.guid.equals(id))).go();
+    await (_db.delete(
+      _db.episodeArchive,
+    )..where((a) => a.feedUrl.equals(key) & a.guid.equals(id))).go();
+    // Its place in the Up Next queue (the rest keeps its order) and its
+    // bookmarks: for real, never a tombstone, they were never synced.
+    final queued = await (_db.delete(
+      _db.queueItems,
+    )..where((q) => q.feedUrl.equals(key) & q.guid.equals(id))).go();
+    if (queued > 0) await _db.renumberQueue();
+    await (_db.delete(
+      _db.bookmarks,
+    )..where((b) => b.feedUrl.equals(key) & b.guid.equals(id))).go();
+    // Its transcript's search rows (the lines trigger keeps the FTS table).
+    for (final table in ['transcript_lines', 'transcript_indexed']) {
+      await _db.customStatement(
+        'DELETE FROM $table WHERE feed_url = ?1 AND guid = ?2',
+        [key, id],
+      );
+    }
+  }
+
+  /// After the commit: the transcript file and the files of the row. Best
+  /// effort, like the copy of a normal delete: a transcript file left behind is
+  /// harmless (nothing lists it) and its name is derived from the deleted id.
+  /// [trashed] are the names waiting in [trash] (phase two of [deleteIf]); the
+  /// others are unlinked from the folder of the copies.
+  Future<void> _afterDelete(
+    LocalFileRow row,
+    Directory trash,
+    List<String> trashed,
+  ) async {
+    try {
+      await _transcripts?.delete(localFilesFeedUrl, row.id);
+    } catch (_) {}
+    for (final name in trashed) {
+      try {
+        await File('${trash.path}${Platform.pathSeparator}$name').delete();
+      } on FileSystemException {
+        // Recovered at the next start: a trash file with no row is unlinked.
+      }
+    }
+  }
+
+  @override
   Future<void> removeStrays() async {
     final dir = await _directory();
     if (!await dir.exists()) return;
+    await _mutex.run(() => _recoverPendingDeletes(dir));
     // The order is what makes this safe against an import that runs at the
     // same time: list the folder, remember the imports in flight, and only
     // then read the claims. An import that is not in flight any more at that
@@ -271,6 +435,33 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
       if (claimed.contains(name) || importing.contains(name)) continue;
       try {
         await entity.delete();
+      } on FileSystemException {
+        // Tried again at the next start.
+      }
+    }
+  }
+
+  /// Files left in the trash folder by a [deleteIf] that did not finish: one
+  /// whose row still exists goes back to the folder of the copies (the delete
+  /// did not commit), one with no row is unlinked (it did).
+  Future<void> _recoverPendingDeletes(Directory dir) async {
+    final trash = Directory('${dir.path}${Platform.pathSeparator}$_trashName');
+    if (!await trash.exists()) return;
+    final claimed = <String>{
+      for (final row in await _db.select(_db.localFiles).get()) ...[
+        row.fileName,
+        ?row.coverFileName,
+      ],
+    };
+    await for (final entity in trash.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = _baseName(entity.path);
+      try {
+        if (claimed.contains(name)) {
+          await entity.rename('${dir.path}${Platform.pathSeparator}$name');
+        } else {
+          await entity.delete();
+        }
       } on FileSystemException {
         // Tried again at the next start.
       }
@@ -355,6 +546,23 @@ class DriftLocalFileLibrary implements LocalFileLibrary {
     for (var i = 0; i < 16; i++)
       _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ].join();
+}
+
+/// A step of [DriftLocalFileLibrary.deleteIf] that gave up (rolls it back).
+class _Cancelled implements Exception {
+  const _Cancelled();
+}
+
+/// Runs one async section at a time, in the order they ask.
+class _Mutex {
+  Future<void> _tail = Future.value();
+
+  Future<T> run<T>(Future<T> Function() section) {
+    final done = Completer<void>();
+    final turn = _tail;
+    _tail = done.future;
+    return turn.then((_) => section()).whenComplete(done.complete);
+  }
 }
 
 /// The last path segment, for `/` and `\` alike (a picker may give either).

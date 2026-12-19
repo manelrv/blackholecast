@@ -68,6 +68,16 @@ class AudioConnectionLost {
   String toString() => 'AudioConnectionLost';
 }
 
+/// [PlaybackState.error] for a file of My files that cannot be played because
+/// the automatic deletion is taking it right now (its pin was refused). Nothing
+/// was looked up or loaded; Resume or a new play tries again.
+class LocalFileUnavailable {
+  const LocalFileUnavailable();
+
+  @override
+  String toString() => 'LocalFileUnavailable';
+}
+
 /// What the player is doing right now. Immutable; [idle] means nothing is
 /// loaded.
 class PlaybackState {

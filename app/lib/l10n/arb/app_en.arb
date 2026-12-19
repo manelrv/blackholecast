@@ -4681,5 +4681,100 @@
   "myFilesEntryEmpty": "Your own audio files",
   "@myFilesEntryEmpty": {
     "description": "Second line of the My files row in the Library while there are no files yet."
-  }
+  },
+  "myFilesSoonTitle": "Will be deleted soon",
+  "@myFilesSoonTitle": {
+    "description": "Title of the section at the top of My files that lists the unplayed files the automatic deletion will delete in at most a week."
+  },
+  "myFilesSoonExplanation": "Not played for almost {days} days. If you do nothing, they are deleted on their own. Keep leaves them as they are.",
+  "@myFilesSoonExplanation": {
+    "description": "Under the title of the Will be deleted soon section; days is the setting (30, 60 or 90).",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "myFilesSoonDue": "{days, plural, =1{Deleted tomorrow} other{Deleted in {days} days}}",
+  "@myFilesSoonDue": {
+    "description": "On a file in the Will be deleted soon section: when it goes.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "myFilesSoonKeep": "Keep",
+  "@myFilesSoonKeep": {
+    "description": "Button on a file of the Will be deleted soon section: it is never deleted automatically."
+  },
+  "myFilesSoonSettings": "Deletion settings",
+  "@myFilesSoonSettings": {
+    "description": "Link in the Will be deleted soon section to the automatic deletion settings."
+  },
+  "myFilesSoonKept": "Kept: “{title}”. It won't be deleted on its own.",
+  "@myFilesSoonKept": {
+    "description": "Snackbar after Keep on a file of My files.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "myFilesAutoDeleteTitle": "My files: automatic deletion",
+  "@myFilesAutoDeleteTitle": {
+    "description": "Settings > Storage group label for the two automatic deletion settings of My files."
+  },
+  "myFilesAutoDeleteHint": "Deletes the copy inside the app; the original file is not touched. Off by default.",
+  "@myFilesAutoDeleteHint": {
+    "description": "Under the group label of the My files automatic deletion settings."
+  },
+  "myFilesAutoDeletePlayedTitle": "Played files",
+  "@myFilesAutoDeletePlayedTitle": {
+    "description": "Setting row: what happens to files of My files once they are played."
+  },
+  "myFilesAutoDeleteUnplayedTitle": "Unplayed files",
+  "@myFilesAutoDeleteUnplayedTitle": {
+    "description": "Setting row: what happens to files of My files that were never played."
+  },
+  "myFilesAutoDeleteUnplayedHint": "Counted from when you added them. A week before, they are listed in “Will be deleted soon” at the top of My files.",
+  "@myFilesAutoDeleteUnplayedHint": {
+    "description": "Caption under the unplayed files setting row."
+  },
+  "myFilesAutoDeleteNever": "Never",
+  "@myFilesAutoDeleteNever": {
+    "description": "Choice of both My files automatic deletion settings (the default)."
+  },
+  "myFilesAutoDeleteWhenFinished": "When finished",
+  "@myFilesAutoDeleteWhenFinished": {
+    "description": "Choice of the played files setting: the copy is deleted as soon as the file is played."
+  },
+  "myFilesAutoDeleteAfterFinishing": "{days, plural, =1{1 day after finishing} other{{days} days after finishing}}",
+  "@myFilesAutoDeleteAfterFinishing": {
+    "description": "Choice of the played files setting.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "myFilesAutoDeleteAfterAdding": "{days, plural, =1{1 day after being added} other{{days} days after being added}}",
+  "@myFilesAutoDeleteAfterAdding": {
+    "description": "Choice of the unplayed files setting.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "myFilesSoonDueWhenReleased": "Goes when you stop playing it",
+  "@myFilesSoonDueWhenReleased": {"description": "On a file in the Will be deleted soon section that is due but is loaded in the player: it is deleted once the player lets go of it."},
+  "myFilesAutoDeletePaused": "Automatic deletion paused: its data could not be read",
+  "@myFilesAutoDeletePaused": {"description": "Settings > Storage notice when the stored Keep list of the My files automatic deletion is unreadable: nothing is deleted until it is reset."},
+  "myFilesAutoDeleteReset": "Reset",
+  "@myFilesAutoDeleteReset": {"description": "Button next to the paused notice."},
+  "myFilesAutoDeleteResetTitle": "Reset automatic deletion?",
+  "@myFilesAutoDeleteResetTitle": {"description": "Title of the confirmation of the reset."},
+  "myFilesAutoDeleteResetBody": "Every file in My files right now will be kept and never deleted automatically. Files you add later follow your settings.",
+  "@myFilesAutoDeleteResetBody": {"description": "Body of the confirmation of the reset."}
 }

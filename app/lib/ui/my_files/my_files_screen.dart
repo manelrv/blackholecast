@@ -8,6 +8,7 @@ import '../../domain/local_files.dart';
 import '../../domain/my_files_view.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/my_files.dart';
+import '../../state/my_files_auto_delete.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -20,6 +21,7 @@ import 'my_files_controls.dart';
 import 'my_files_group_header.dart';
 import 'my_files_empty.dart';
 import 'my_files_import_card.dart';
+import 'my_files_soon_section.dart';
 import 'my_files_text.dart';
 
 /// "My files" (I42, D54): the user's own audio files, copied into the app and
@@ -45,6 +47,21 @@ class MyFilesScreen extends ConsumerWidget {
     final importing = ref.watch(myFilesImportProvider.select((s) => s.running));
     final colors = BhcColors.of(context);
     final notifier = ref.read(myFilesViewProvider.notifier);
+    // S9: the files the automatic deletion takes within a week. Those that
+    // enter the list now get their warning recorded, so what is shown is what
+    // the deletion later honours.
+    final review = ref.watch(autoDeleteReviewProvider);
+    // A file that left the list loses its mark at once (a new window starts
+    // if it comes back); one that entered gets its mark.
+    if (review.newWarned.isNotEmpty || review.dropWarned.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(
+          ref
+              .read(myFilesAutoDeleteProvider)
+              .updateWarnings(left: review.dropWarned),
+        ),
+      );
+    }
     // The one place open groups that no longer exist are forgotten, whatever
     // the list holds (also none): a group that comes back later starts
     // collapsed. Waits for both the files and their states, or a status group
@@ -86,8 +103,6 @@ class MyFilesScreen extends ConsumerWidget {
                       builder: (context, inset) => ListView(
                         padding: inset.copyWith(bottom: BhcSpacing.xl),
                         children: [
-                          // T9 (S9): the "Will be deleted soon" section goes
-                          // here, above everything else.
                           Padding(
                             padding: const EdgeInsets.fromLTRB(
                               BhcSpacing.edge,
@@ -134,6 +149,12 @@ class MyFilesScreen extends ConsumerWidget {
                               onSort: notifier.setSort,
                               onGroup: notifier.setGroup,
                             ),
+                            // S9: above any grouping (S10, S12), never a group.
+                            if (review.soon.isNotEmpty)
+                              MyFilesSoonSection(
+                                entries: review.soon,
+                                states: states,
+                              ),
                             ..._list(context, ref, files, states, view),
                           ],
                         ],

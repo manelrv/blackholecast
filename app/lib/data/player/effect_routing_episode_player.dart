@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/download_manager.dart';
 import '../../domain/episode_player.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/playback_effects.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_effects.dart';
@@ -124,14 +125,67 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
     return true;
   }
 
+  /// Holds a file of My files while the engine is chosen: the choice reads its
+  /// path before the core player has pinned it, and the automatic deletion
+  /// must not take it in that gap. The returned function releases the hold
+  /// (once); call it after the core has pinned the episode.
+  ///
+  /// [refused] is true when the file is being deleted: nothing is held, and the
+  /// request must not choose an engine (that reads the path): the core player
+  /// refuses it too and reports the file unavailable.
+  ({void Function() release, bool refused}) _hold(
+    Podcast podcast,
+    Episode episode,
+  ) {
+    final files = _localFiles;
+    if (files == null || !isLocalFeedUrl(podcast.feedUrl)) {
+      return (release: () {}, refused: false);
+    }
+    if (!files.pin(podcast.feedUrl, episode.guid)) {
+      return (release: () {}, refused: true);
+    }
+    var released = false;
+    return (
+      release: () {
+        if (released) return;
+        released = true;
+        files.unpin(podcast.feedUrl, episode.guid);
+      },
+      refused: false,
+    );
+  }
+
+  /// A request whose file cannot be pinned: older choices give up and the core
+  /// player is asked, so it publishes the error state (no lookup here).
+  Future<void> _refuse(Future<void> Function() ask) {
+    _request++;
+    _choosing = false;
+    return ask();
+  }
+
   @override
   Future<void> play(
     Podcast podcast,
     Episode episode, {
     bool exactStart = false,
   }) async {
-    if (!await _choose(podcast, episode)) return;
-    await _core.play(podcast, episode, exactStart: exactStart);
+    final hold = _hold(podcast, episode);
+    final release = hold.release;
+    try {
+      if (hold.refused) {
+        await _refuse(
+          () => _core.play(podcast, episode, exactStart: exactStart),
+        );
+        return;
+      }
+      if (!await _choose(podcast, episode)) return;
+      // The core pins before its first await: the hold can go once it has.
+      final loading = _core.play(podcast, episode, exactStart: exactStart);
+      release();
+      await loading;
+    } finally {
+      release();
+    }
   }
 
   /// A station is a stream, never a local file: it always plays on the
@@ -148,8 +202,20 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
 
   /// Starts [episode] at [at] (source time), on the engine the rule picks.
   Future<void> startAt(Podcast podcast, Episode episode, Duration at) async {
-    if (!await _choose(podcast, episode)) return;
-    await _core.startAt(podcast, episode, at);
+    final hold = _hold(podcast, episode);
+    final release = hold.release;
+    try {
+      if (hold.refused) {
+        await _refuse(() => _core.startAt(podcast, episode, at));
+        return;
+      }
+      if (!await _choose(podcast, episode)) return;
+      final loading = _core.startAt(podcast, episode, at);
+      release();
+      await loading;
+    } finally {
+      release();
+    }
   }
 
   void _onEffects(PlaybackEffects _) {

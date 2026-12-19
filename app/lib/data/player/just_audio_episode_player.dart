@@ -887,7 +887,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _wantPlaying = handOver ? wasPlaying : true;
     final carried = _state;
     _trimBase = handOver ? carried.trimmed : Duration.zero;
-    _pin(podcast, episode);
+    final pinned = _pin(podcast, episode);
     _sourceLoading = false;
     _outroReached = false;
     _confirmedDuration = null;
@@ -917,6 +917,21 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
             ),
     );
     if (!reconnecting) _clearReconnectWatch();
+    if (!pinned) {
+      // The file is being deleted: no path is read and nothing is loaded (if
+      // the delete is rolled back the copy must not play unprotected). The
+      // error state is the normal "cannot play"; Resume or a new play pins
+      // again and loads.
+      _wantPlaying = false;
+      _update(
+        (s) => s.copyWith(
+          error: const LocalFileUnavailable(),
+          playing: false,
+          loading: false,
+        ),
+      );
+      return;
+    }
     try {
       final start = resumeAt ?? await _startPosition(podcast, episode);
       if (generation != _generation) return;
@@ -1389,15 +1404,22 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// while it is held) before its file is looked up, and releases the one it
   /// replaces. The new one goes first: releasing never runs a deletion that
   /// was waiting for the same episode.
-  void _pin(Podcast podcast, Episode episode) {
+  ///
+  /// False when the pin of a file of My files was refused (the automatic
+  /// deletion is taking it): the caller must not read its path.
+  bool _pin(Podcast podcast, Episode episode) {
     final files = _localFiles;
-    if (files == null) return;
+    if (files == null) return true;
     final key = (normalizeFeedUrl(podcast.feedUrl), episode.guid);
     final old = _pinned;
-    if (old == key) return;
-    _pinned = key;
-    files.pin(key.$1, key.$2);
+    if (old == key) return true;
+    // A refused pin (a file of My files that is being deleted) holds nothing:
+    // the load goes on, finds no file and fails like any missing one, and
+    // there is nothing to release.
+    final granted = files.pin(key.$1, key.$2);
+    _pinned = granted ? key : null;
     if (old != null) files.unpin(old.$1, old.$2);
+    return granted;
   }
 
   /// The downloaded file of the episode, null when it is not downloaded or

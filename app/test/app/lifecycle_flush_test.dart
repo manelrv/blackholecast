@@ -2,6 +2,7 @@ import 'package:blackholecast/app/app.dart';
 import 'package:blackholecast/app/lifecycle_flush.dart';
 import 'package:blackholecast/domain/discover.dart';
 import 'package:blackholecast/state/discover.dart';
+import 'package:blackholecast/state/my_files_auto_delete.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -173,6 +174,8 @@ void main() {
           queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
           // The continue row reads the stored files of My files.
           localFileLibraryProvider.overrideWithValue(FakeLocalFileLibrary()),
+          // Its automatic deletion reads device settings: none here.
+          autoDeleteStoreProvider.overrideWithValue(MemoryAutoDeleteStore()),
           downloadManagerProvider.overrideWithValue(FakeDownloadManager()),
           autoDownloaderProvider.overrideWithValue(FakeAutoDownloader()),
           podcastDownloadSettingsRepositoryProvider.overrideWithValue(

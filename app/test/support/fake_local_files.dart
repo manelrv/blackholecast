@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 
 import 'package:blackholecast/data/local_files/import_folder_store.dart';
 import 'package:blackholecast/data/local_files/my_files_view_store.dart';
 import 'package:blackholecast/domain/local_file_picker.dart';
 import 'package:blackholecast/domain/local_files.dart';
+import 'package:blackholecast/domain/my_files_auto_delete.dart';
+import 'package:blackholecast/domain/my_files_auto_delete_service.dart';
 import 'package:blackholecast/domain/my_files_view.dart';
 
 /// In-memory [LocalFileLibrary] for widget tests. [import] refuses what the
@@ -121,6 +124,51 @@ class FakeLocalFileLibrary implements LocalFileLibrary {
     _notify();
   }
 
+  final _pins = <String, int>{};
+
+  /// Ids [pin] refuses (a delete is in its critical section).
+  final refusePin = <String>{};
+
+  @override
+  bool pin(String id) {
+    if (refusePin.contains(id)) return false;
+    _pins[id] = (_pins[id] ?? 0) + 1;
+    return true;
+  }
+
+  @override
+  void unpin(String id) {
+    final left = (_pins[id] ?? 0) - 1;
+    left > 0 ? _pins[id] = left : _pins.remove(id);
+  }
+
+  @override
+  bool isPinned(String id) => _pins.containsKey(id);
+
+  /// What [isImporting] answers (a real import sets it while it runs).
+  var importing = false;
+
+  @override
+  bool get isImporting => importing;
+
+  /// Files [deleteIf] must fail on, as a copy that cannot be removed.
+  final failDelete = <String>{};
+
+  @override
+  Future<bool> deleteIf(
+    String id,
+    Future<bool> Function(LocalFile current) allowed, {
+    bool Function()? stillAllowed,
+  }) async {
+    final file = _files.where((f) => f.id == id).firstOrNull;
+    if (file == null || importing || isPinned(id)) return false;
+    if (!await allowed(file)) return false;
+    if (!(stillAllowed?.call() ?? true)) return false;
+    if (failDelete.contains(id)) throw const FileSystemException('busy');
+    await delete(id);
+    return true;
+  }
+
   @override
   Future<void> removeStrays() async {}
 
@@ -207,4 +255,61 @@ class MemoryImportFolderStore implements ImportFolderStore {
 
   @override
   Future<void> write(String folder) async => this.folder = folder;
+}
+
+/// In-memory [AutoDeleteStore].
+class MemoryAutoDeleteStore implements AutoDeleteStore {
+  MemoryAutoDeleteStore({
+    this._settings = const AutoDeleteSettings(),
+    this._marks = const AutoDeleteMarks(),
+  });
+
+  AutoDeleteSettings _settings;
+  AutoDeleteMarks _marks;
+  final _settingsChanges = StreamController<AutoDeleteSettings>.broadcast();
+  final _marksChanges = StreamController<AutoDeleteMarks>.broadcast();
+
+  /// How many times the marks were written.
+  var markWrites = 0;
+
+  @override
+  Stream<AutoDeleteSettings> watchSettings() async* {
+    yield _settings;
+    yield* _settingsChanges.stream;
+  }
+
+  @override
+  Future<AutoDeleteSettings> readSettings() async => _settings;
+
+  @override
+  Future<void> writeSettings(AutoDeleteSettings settings) async {
+    _settings = settings;
+    _settingsChanges.add(settings);
+  }
+
+  @override
+  Stream<AutoDeleteMarks> watchMarks() async* {
+    yield _marks;
+    yield* _marksChanges.stream;
+  }
+
+  @override
+  Future<AutoDeleteMarks> readMarks() async => _marks;
+
+  @override
+  Future<void> resetMarks(Set<String> kept) async {
+    _marks = AutoDeleteMarks(kept: kept);
+    _marksChanges.add(_marks);
+  }
+
+  @override
+  Future<void> updateMarks(
+    AutoDeleteMarks Function(AutoDeleteMarks current) change,
+  ) async {
+    final next = change(_marks);
+    if (next == _marks) return;
+    markWrites++;
+    _marks = next;
+    _marksChanges.add(next);
+  }
 }

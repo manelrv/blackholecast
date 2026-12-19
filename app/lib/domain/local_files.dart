@@ -258,6 +258,45 @@ abstract interface class LocalFileLibrary {
   /// copy left behind is removed by [removeStrays]).
   Future<void> delete(String id);
 
+  /// A player holds the file [id] (call before [LocalEpisodeFiles.localPath]
+  /// reads it): while pinned it is never deleted automatically. Counted:
+  /// release each [pin] with one [unpin].
+  ///
+  /// Returns false, and holds nothing, while a [deleteIf] of [id] is in its
+  /// critical section from the final check on (the file is going; the caller
+  /// goes on as for a file that is not there and must not [unpin]). A pin
+  /// granted earlier makes [deleteIf] refuse.
+  bool pin(String id);
+  void unpin(String id);
+  bool isPinned(String id);
+
+  /// Whether an import (from any source) is running: no automatic deletion
+  /// runs meanwhile.
+  bool get isImporting;
+
+  /// Deletes the file [id] only when [allowed] approves the row as it is read
+  /// inside the delete's own transaction: the last check and the delete are
+  /// one step, so nothing that writes between them (Keep, a setting, a new
+  /// file under the same id) can be missed. [allowed] runs in that
+  /// transaction (its reads see the same data; keep it to reads and the
+  /// player's synchronous state). Returns whether it deleted. Refuses while an
+  /// import is running or when the row is gone. If the copy cannot be removed
+  /// the whole step is rolled back (row and everything else stay, the
+  /// exception propagates) so a later pass tries again.
+  ///
+  /// The step is one critical section (a mutex shared with imports): refuses a
+  /// pinned id, asks [stillAllowed] (synchronous, about what lives outside the
+  /// database: the player) after the rows are deleted and the copy waits in a
+  /// private trash folder, right before the commit, and gives up if a pin, an
+  /// import or it say no; the copy is
+  /// unlinked only after the commit and put back if the commit fails (or at the
+  /// next start, from the trash folder, if the app died in between).
+  Future<bool> deleteIf(
+    String id,
+    Future<bool> Function(LocalFile current) allowed, {
+    bool Function()? stillAllowed,
+  });
+
   /// Deletes the files of the storage folder that no row claims (an import or a
   /// delete that was interrupted). Never touches a claimed file.
   Future<void> removeStrays();
