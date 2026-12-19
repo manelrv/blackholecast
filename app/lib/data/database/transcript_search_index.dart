@@ -129,12 +129,16 @@ extension TranscriptSearchIndex on DatabaseConnectionUser {
       '(feed_url, guid, source, line_count, file_stamp) VALUES (?, ?, ?, ?, ?)',
       [feedUrl, guid, source.name, count, stamp],
     );
-    final eligible = await customSelect(
-      'SELECT 1 FROM episodes e JOIN podcasts p ON p.feed_url = e.feed_url '
-      'WHERE p.removed = 0 AND e.feed_url = ? AND e.guid = ?',
-      variables: [Variable.withString(feedUrl), Variable.withString(guid)],
-    ).get();
-    if (eligible.isEmpty) return record(TranscriptSource.refused, 0);
+    // A file of My files is eligible while its row is stored (checked above);
+    // an episode while it is stored under a subscribed podcast.
+    final eligible =
+        isLocalFeedUrl(feedUrl) ||
+        (await customSelect(
+          'SELECT 1 FROM episodes e JOIN podcasts p ON p.feed_url = e.feed_url '
+          'WHERE p.removed = 0 AND e.feed_url = ? AND e.guid = ?',
+          variables: [Variable.withString(feedUrl), Variable.withString(guid)],
+        ).get()).isNotEmpty;
+    if (!eligible) return record(TranscriptSource.refused, 0);
     if (lines.isEmpty) return record(source, 0);
     await batch((b) {
       for (final line in lines) {
