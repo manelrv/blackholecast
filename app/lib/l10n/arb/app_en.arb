@@ -4627,5 +4627,9 @@
         "format": "decimalPattern"
       }
     }
+  },
+  "myFilesEntryEmpty": "Your own audio files",
+  "@myFilesEntryEmpty": {
+    "description": "Second line of the My files row in the Library while there are no files yet."
   }
 }

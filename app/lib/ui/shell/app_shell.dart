@@ -24,6 +24,7 @@ import '../home/home_screen.dart';
 import '../episode/ivoox_preview_notice.dart';
 import '../home/new_episodes.dart';
 import '../library/folder_screen.dart';
+import '../my_files/my_files_screen.dart';
 import '../library/library_screen.dart';
 import '../player/mini_player.dart';
 import '../player/player_screen.dart';
@@ -638,6 +639,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                   onOpenAll: () => _openInLibrary(null),
                   onOpenTranscripts: () =>
                       _openInLibrary(() => const GeneratedTranscriptsScreen()),
+                  onOpenMyFiles: () =>
+                      _openInLibrary(() => const MyFilesScreen()),
                   onOpenFolder: (Folder folder) =>
                       _openInLibrary(() => FolderScreen(folderId: folder.id)),
                   onOpenPodcast: (Podcast podcast) =>

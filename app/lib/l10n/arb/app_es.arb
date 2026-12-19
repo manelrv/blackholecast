@@ -1209,5 +1209,6 @@
   "myFilesStatusInProgress": "En curso",
   "myFilesStatusUnplayed": "Sin escuchar",
   "myFilesStatusPlayed": "Terminados",
-  "myFilesFileCount": "{count, plural, =1{1 archivo} other{{count} archivos}}"
+  "myFilesFileCount": "{count, plural, =1{1 archivo} other{{count} archivos}}",
+  "myFilesEntryEmpty": "Tus propios archivos de audio"
 }

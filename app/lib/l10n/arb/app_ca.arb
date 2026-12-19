@@ -1209,5 +1209,6 @@
   "myFilesStatusInProgress": "En curs",
   "myFilesStatusUnplayed": "Sense escoltar",
   "myFilesStatusPlayed": "Acabats",
-  "myFilesFileCount": "{count, plural, =1{1 fitxer} other{{count} fitxers}}"
+  "myFilesFileCount": "{count, plural, =1{1 fitxer} other{{count} fitxers}}",
+  "myFilesEntryEmpty": "Els teus propis fitxers d'àudio"
 }

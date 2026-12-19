@@ -30,6 +30,7 @@ class ShellSidebar extends ConsumerStatefulWidget {
     required this.onCollapse,
     required this.onOpenAll,
     required this.onOpenTranscripts,
+    required this.onOpenMyFiles,
     required this.onOpenFolder,
     required this.onOpenPodcast,
   });
@@ -44,6 +45,9 @@ class ShellSidebar extends ConsumerStatefulWidget {
 
   /// Opens the Transcripts section (only where the Mac queue exists).
   final VoidCallback onOpenTranscripts;
+
+  /// Opens My files (S5), under the folders.
+  final VoidCallback onOpenMyFiles;
   final ValueChanged<Folder> onOpenFolder;
   final ValueChanged<Podcast> onOpenPodcast;
 
@@ -59,6 +63,9 @@ class _ShellSidebarState extends ConsumerState<ShellSidebar> {
     final l10n = AppLocalizations.of(context);
     final colors = BhcColors.of(context);
     final layout = ref.watch(libraryLayoutProvider);
+    final myFilesCount = ref.watch(
+      localFilesProvider.select((a) => a.value?.length ?? 0),
+    );
     return Container(
       key: const ValueKey('sidebar'),
       width: shellSidebarWidth,
@@ -196,6 +203,13 @@ class _ShellSidebarState extends ConsumerState<ShellSidebar> {
                         ),
                       ),
                   ],
+                  _Item(
+                    key: const ValueKey('sidebar-my-files'),
+                    icon: Icons.audio_file_outlined,
+                    label: l10n.myFilesTitle,
+                    count: myFilesCount == 0 ? null : myFilesCount,
+                    onTap: widget.onOpenMyFiles,
+                  ),
                   for (final p in layout.loose)
                     _podcast(p, widget.onOpenPodcast),
                 ],

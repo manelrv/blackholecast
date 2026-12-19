@@ -17,6 +17,7 @@ import 'folder_sheets.dart';
 import 'library_section.dart';
 import 'login_unreadable_marker.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../my_files/my_files_entry.dart';
 import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
 import '../radio/radio_library.dart';
@@ -204,6 +205,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         children: [
           header,
           sectionSwitch,
+          const MyFilesEntry(),
           Expanded(
             child: EmptyState(
               icon: Icons.library_music_outlined,
@@ -224,6 +226,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             SliverToBoxAdapter(child: header),
             const SliverToBoxAdapter(child: RefreshProgressLine()),
             SliverToBoxAdapter(child: sectionSwitch),
+            const SliverToBoxAdapter(child: MyFilesEntry()),
             SliverToBoxAdapter(child: subscriptionsHeader),
             if (view == LibraryView.all)
               ..._allPodcasts(prefs.sort, podcasts)
