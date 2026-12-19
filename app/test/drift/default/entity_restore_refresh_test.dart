@@ -18,7 +18,7 @@ import 'generated/schema.dart';
 
 /// I33, end to end with the real Drift repositories: a v21 database whose
 /// podcast and episode titles hold raw `&#8211;` (stored before entity
-/// decoding) is migrated to v22 and refreshed with the same feed body. The
+/// decoding) is migrated to the current version and refreshed with the same feed body. The
 /// titles come out decoded and no user row changes.
 void main() {
   final verifier = SchemaVerifier(GeneratedHelper());
@@ -151,7 +151,9 @@ void main() {
         ('g1','$feedKey','p','en','m',10,'abc','$t',0,'$t','dev-1','dev-1',1);
     ''');
     db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 22);
+    // To the current version: the repositories read tables of the latest one
+    // (the queue also reads `local_files`, v24).
+    await verifier.migrateAndValidate(db, db.schemaVersion);
     before = await userTables();
     requests = [];
     served = stored;

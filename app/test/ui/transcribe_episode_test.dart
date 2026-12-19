@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/download.dart';
-import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/domain/playback_settings.dart';

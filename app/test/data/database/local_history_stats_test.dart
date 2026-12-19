@@ -1,7 +1,6 @@
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_history_repository.dart';
 import 'package:blackholecast/data/database/drift_listening_stats_repository.dart';
-import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:drift/native.dart';
