@@ -487,27 +487,29 @@ void main() {
     );
   });
 
+  test(
+    'stopping a watch does not discard an independently queued share',
+    () async {
+      final c = build();
+      store.folder = _tree;
+      platform.entries.add(_doc('d1', 'watched.mp3'));
+      final blocked = platform.stageGates['d1'] = Completer<void>();
+      final watcher = await controller(c);
+      final scan = watcher.scan();
+      await pumpEventQueue();
+      expect(platform.staged, [(_tree.uri, 'd1')]);
 
-  test('stopping a watch does not discard an independently queued share', () async {
-    final c = build();
-    store.folder = _tree;
-    platform.entries.add(_doc('d1', 'watched.mp3'));
-    final blocked = platform.stageGates['d1'] = Completer<void>();
-    final watcher = await controller(c);
-    final scan = watcher.scan();
-    await pumpEventQueue();
-    expect(platform.staged, [(_tree.uri, 'd1')]);
+      await c.read(myFilesImportProvider.notifier).importFiles([
+        PickedAudio(path: area.file('share.tmp').path, name: 'shared.mp3'),
+      ], temporary: true);
+      await watcher.stop();
+      blocked.complete();
+      await scan;
 
-    await c.read(myFilesImportProvider.notifier).importFiles([
-      PickedAudio(path: area.file('share.tmp').path, name: 'shared.mp3'),
-    ], temporary: true);
-    await watcher.stop();
-    blocked.complete();
-    await scan;
-
-    expect(library.imported, ['shared.mp3']);
-    expect(area.dir.listSync(), isEmpty);
-  });
+      expect(library.imported, ['shared.mp3']);
+      expect(area.dir.listSync(), isEmpty);
+    },
+  );
 
   test('a resume during Stop cannot set a revoked warning', () async {
     final c = build();
@@ -552,25 +554,27 @@ void main() {
     expect(platform.released, hasLength(1));
   });
 
+  test(
+    'a failed Only-new write does not activate the selected folder',
+    () async {
+      final c = build();
+      platform.entries.add(_doc('d1', 'already-here.mp3'));
+      final watcher = await controller(c);
 
-  test('a failed Only-new write does not activate the selected folder', () async {
-    final c = build();
-    platform.entries.add(_doc('d1', 'already-here.mp3'));
-    final watcher = await controller(c);
+      store.failMark = true;
+      try {
+        await watcher.choose(addExisting: (_, _) async => false);
+      } on StateError {
+        // The test store injects a ledger-write failure.
+      }
+      store.failMark = false;
+      await watcher.scan();
 
-    store.failMark = true;
-    try {
-      await watcher.choose(addExisting: (_, _) async => false);
-    } on StateError {
-      // The test store injects a ledger-write failure.
-    }
-    store.failMark = false;
-    await watcher.scan();
-
-    expect(store.folder, isNull);
-    expect(c.read(watchedFolderProvider).value!.folder, isNull);
-    expect(library.imported, isEmpty);
-  });
+      expect(store.folder, isNull);
+      expect(c.read(watchedFolderProvider).value!.folder, isNull);
+      expect(library.imported, isEmpty);
+    },
+  );
 
   test('a failed choice keeps the previous folder, gives the new grant back '
       'and says so', () async {

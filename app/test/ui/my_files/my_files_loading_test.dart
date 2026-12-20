@@ -14,7 +14,6 @@ import '../../support/pump_app.dart';
 
 import 'package:blackholecast/ui/my_files/my_files_screen.dart';
 
-
 void main() {
   testWidgets('a delayed state snapshot does not discard an open group', (
     tester,

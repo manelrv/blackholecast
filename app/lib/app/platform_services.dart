@@ -110,6 +110,7 @@ class PlatformServices {
   /// (T6 of `odd/tasks/i42-local-audio.md`). macOS only: Windows and Linux
   /// have no native drop handler yet (see docs/architecture.md).
   final bool fileDrop;
+
   /// Audio opened with the app or shared to it from other apps ("Open with",
   /// the share sheet) goes into My files: iOS and Android.
   final bool shareIntake;

@@ -166,13 +166,16 @@ void main() {
       expect(got, hasLength(4));
     });
 
-    test('an audio file native refused as too large keeps that reason', () async {
-      final got = <OpenedOpmlFile>[];
-      MethodChannelIncomingOpmlSource().listen(got.add);
-      await nativeOpen({'name': 'a.wav', 'audio': true, 'error': 'tooLarge'});
-      expect(got.single.audio, isTrue);
-      expect(got.single.failure, OpenedOpmlFailure.tooLarge);
-    });
+    test(
+      'an audio file native refused as too large keeps that reason',
+      () async {
+        final got = <OpenedOpmlFile>[];
+        MethodChannelIncomingOpmlSource().listen(got.add);
+        await nativeOpen({'name': 'a.wav', 'audio': true, 'error': 'tooLarge'});
+        expect(got.single.audio, isTrue);
+        expect(got.single.failure, OpenedOpmlFailure.tooLarge);
+      },
+    );
 
     test('an audio payload without a path or an error is ignored', () async {
       final got = <OpenedOpmlFile>[];
