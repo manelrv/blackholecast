@@ -163,7 +163,7 @@ Everything not built yet lives here, in one list: roadmap items, ideas and follo
 - **Android Auto:** whether a played episode still shows the in-progress dot, which would be our bug and not the car's limitation (I41); buttons too small is a platform limit (I47).
 - **Install errors outside the app:** Play Store errors on some devices, including Android 17 (I31, I38); check the Play device catalog.
 - **Blocked:** episodes missing from search results until Podcast Index gives us a read-write key (I13).
-- **In progress:** play local audio files, a "My files" library (I42, D54): built on the feature branch; device checks pending (iPhone Open in / Copy to senders, Android Share and watched folder, Finder drag, desktop picker last folder).
+- **In progress:** play local audio files, a "My files" library (I42, D54): built on the feature branch and accepted on devices 2026-12-20 (iPhone, Android, macOS; on iPhone a share from Files brings one file at a time).
 - **Feature requests** (each needs the maintainer's decision): choose the download folder on Android (I3), import Apple Podcasts subscriptions (I6), easier access to the listening history (I25), band equalizer (I36), a YouTube channel's own RSS link as a feed (I11, never audio extraction), lighter or system speech engines before Whisper (I5, I7), iVoox Originals in a web view (I8, paused 2026-12-16).
 
 **Product ideas** (not decided; each needs a study or the maintainer's decision before work starts)
