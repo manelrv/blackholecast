@@ -8,8 +8,7 @@ import '../domain/file_drop.dart';
 import '../domain/local_file_picker.dart';
 import '../state/my_files.dart';
 import '../state/providers.dart';
-import '../ui/my_files/my_files_screen.dart';
-import '../ui/shell/shell_open.dart';
+import '../ui/my_files/open_my_files.dart';
 
 /// Imports the files dropped on the window into My files (T6, S2), wherever
 /// in the window they are dropped, through the same controller as "Add
@@ -28,7 +27,6 @@ class FileDropAutomation extends ConsumerStatefulWidget {
 
 class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
   late final FileDropSource _source = ref.read(fileDropSourceProvider);
-  bool _opening = false;
 
   @override
   void initState() {
@@ -79,31 +77,7 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
             onSettled: (item) => source.release(tokens[item]!),
           ),
     );
-    if (!_opening && !ref.read(myFilesPresenceProvider).visible) {
-      _opening = true;
-      _openMyFiles();
-    }
-  }
-
-  /// Opens My files once (`_opening` holds further drops back until it is on
-  /// screen), so one Back leaves it. A dialog that is open stays: the screen
-  /// goes on the Library underneath it.
-  void _openMyFiles() {
-    if (!mounted) return;
-    ref
-        .read(shellOpenProvider.notifier)
-        .open(
-          ShellOpenTab.library,
-          (_) => const MyFilesScreen(),
-          keepOverlays: true,
-        );
-    // The push happens after this frame and the screen reports itself on
-    // screen after the next one; a drop in between must not open another.
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      SchedulerBinding.instance.addPostFrameCallback((_) => _opening = false);
-      SchedulerBinding.instance.ensureVisualUpdate();
-    });
-    SchedulerBinding.instance.ensureVisualUpdate();
+    openMyFilesOnce(ref, keepOverlays: true);
   }
 
   @override

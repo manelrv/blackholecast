@@ -37,7 +37,7 @@ class _OpmlOpenAutomationState extends ConsumerState<OpmlOpenAutomation> {
       // import; anything else is an OPML file, as opened from Finder.
       if (file.audio) {
         // Audio opened or shared (T5): into My files.
-        openIncomingAudio(context, ref, file);
+        openIncomingAudio(ref, file);
       } else if (file.fileName.toLowerCase().endsWith('.zip')) {
         importDroppedArchive(context, ref, file);
       } else {

@@ -54,6 +54,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(library.imported, ['Episode 1.mp3']);
     expect(find.byType(MyFilesScreen), findsOneWidget);
@@ -77,6 +78,47 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(MyFilesScreen), findsNothing);
+  });
+
+  // One My files, in the Library tab (shell route: the mini player and the
+  // tabs stay), whichever way the file comes in.
+  Future<void> openFromLibrary(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('my-files-entry')));
+    await tester.pumpAndSettle();
+  }
+
+  Finder allMyFiles() => find.byType(MyFilesScreen, skipOffstage: false);
+  bool rootCanPop(WidgetTester tester) =>
+      tester.state<NavigatorState>(find.byType(Navigator).first).canPop();
+
+  testWidgets('a shared file while My files is already in the Library tab '
+      'opens no second screen over the app', (tester) async {
+    await pump(tester);
+    await openFromLibrary(tester);
+    expect(allMyFiles(), findsOneWidget);
+
+    source.open(audio('a.mp3'));
+    await tester.pumpAndSettle();
+
+    expect(library.imported, ['a.mp3']);
+    expect(allMyFiles(), findsOneWidget);
+    expect(rootCanPop(tester), isFalse, reason: 'nothing over the shell');
+  });
+
+  testWidgets('a shared file while another tab shows opens My files once, in '
+      'the Library tab', (tester) async {
+    await pump(tester);
+    await openFromLibrary(tester);
+    await openTab(tester, ShellTab.home);
+    expect(allMyFiles(), findsOneWidget);
+
+    source.open(audio('a.mp3'));
+    await tester.pumpAndSettle();
+
+    expect(allMyFiles(), findsOneWidget);
+    expect(find.byType(MyFilesScreen), findsOneWidget);
+    expect(rootCanPop(tester), isFalse, reason: 'nothing over the shell');
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 
   testWidgets('a file that is not audio is refused with the formats list, '

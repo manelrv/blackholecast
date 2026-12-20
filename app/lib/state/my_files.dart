@@ -118,6 +118,10 @@ class MyFilesPresence {
 
   bool get visible => _visible.isNotEmpty;
 
+  /// True from a request to open My files until the screen has reported itself
+  /// on screen: another arrival in between must not open a second one.
+  bool opening = false;
+
   /// Records whether the screen [who] is on screen.
   void set(Object who, {required bool visible}) =>
       visible ? _visible.add(who) : _visible.remove(who);
