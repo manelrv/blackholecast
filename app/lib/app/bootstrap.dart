@@ -192,8 +192,8 @@ Future<void> _setUpSession(EpisodePlayer player) async {
   );
 }
 
-/// How long [bootstrapAudio] waits for `AudioService.init` before starting
-/// with foreground-only playback.
+/// How long [bootstrapAudio] waits for `AudioService.init`, and again for the
+/// audio session setup, before starting with foreground-only playback.
 const audioServiceInitTimeout = Duration(seconds: 10);
 
 /// Starts the platform side of background audio and returns the provider
@@ -448,7 +448,10 @@ Future<List<Override>> bootstrapAudio({
     });
   }
   try {
-    await (setUpSession ?? _setUpSession)(player);
+    // Bounded like the service: a platform call that never answers must not
+    // keep the first frame waiting for an optional policy.
+    await (setUpSession ?? _setUpSession)(player)
+        .timeout(initTimeout ?? audioServiceInitTimeout);
   } catch (e) {
     debugPrint('Audio session setup failed (${e.runtimeType}).');
   }

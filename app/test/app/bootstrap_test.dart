@@ -461,6 +461,20 @@ void main() {
     },
   );
 
+  test('a session setup that never answers still starts the app', () async {
+    // The audio session's platform call is optional for the first frame: a
+    // reply that never comes must not leave the app without a window.
+    final overrides = await boot(
+      initService: (builder) async => builder(),
+      setUpSession: (_) => Completer<void>().future,
+      initTimeout: const Duration(milliseconds: 10),
+    );
+    final container = ProviderContainer(overrides: overrides);
+    addTearDown(container.dispose);
+    expect(container.read(audioHandlerProvider), isA<EpisodeAudioHandler>());
+    expect(container.read(episodePlayerProvider), same(player));
+  });
+
   test('a failing session setup keeps the handler and the player', () async {
     final overrides = await boot(
       initService: (builder) async => builder(),
