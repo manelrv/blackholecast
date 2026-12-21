@@ -111,7 +111,7 @@ void main() {
       );
     });
 
-    testWidgets('settings: the pane rows are capped and centred in the pane', (
+    testWidgets('settings: the pane rows are capped and start the pane', (
       tester,
     ) async {
       await _pump(tester, 1400);
@@ -134,11 +134,12 @@ void main() {
       expect(tester.getSize(find.byType(ScreenHeader)).width, screen.width);
       final pane = tester.getRect(find.byType(SettingsSectionBody));
       expect(pane.width, greaterThan(readableMaxWidth));
-      _expectCapped(
-        tester,
+      // Capped, and at the start of the pane (not centred in it).
+      final row = tester.getRect(
         find.widgetWithText(ListTile, l10n.settingsDefaultSpeed),
-        pane,
       );
+      expect(row.width, lessThanOrEqualTo(readableMaxWidth));
+      expect(row.left, pane.left);
     });
 
     testWidgets('Home keeps the full width', (tester) async {

@@ -2,7 +2,11 @@ import 'dart:ui' show Tristate;
 
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/settings/settings_screen.dart';
+import 'package:blackholecast/ui/settings/settings_section.dart'
+    show SettingsSectionBody;
 import 'package:blackholecast/ui/shell/app_shell.dart';
+import 'package:blackholecast/ui/widgets/readable_width.dart';
+import 'package:blackholecast/ui/widgets/screen_header.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -141,6 +145,43 @@ void main() {
         expect(find.text(l10n.settingsDefaultSpeed), findsNothing);
         // No pushed screen: the section list and the pane are one screen.
         expect(sectionTitle(), findsNothing);
+      });
+    }
+
+    for (final c in [
+      (SettingsSection.general, find.text(l10n.settingsAppearance)),
+      (
+        SettingsSection.data,
+        find.byKey(const ValueKey('settings-opml-import')),
+      ),
+      (SettingsSection.playback, find.text(l10n.settingsDefaultSpeed)),
+    ]) {
+      testWidgets('${c.$1.name}: the pane content starts at the top, next to '
+          'the sidebar, capped at the readable width', (tester) async {
+        await pumpSized(tester, const Size(1900, 1050));
+        await openYouEntry(tester, l10n.settingsTitle);
+        await tester.tap(sectionTile(c.$1));
+        await tester.pumpAndSettle();
+        final header = tester.getRect(find.byType(ScreenHeader));
+        final divider = tester.getRect(find.byType(VerticalDivider));
+        final pane = tester.getRect(find.byType(SettingsSectionBody));
+        final row = tester.getRect(c.$2);
+        // Top: within the group label's own padding of the header.
+        expect(row.top - header.bottom, lessThan(48));
+        // Start: within the page padding of the sidebar divider.
+        expect(row.left - divider.right, lessThan(32));
+        // Still capped: a tile does not stretch over the whole pane.
+        expect(pane.width, greaterThan(readableMaxWidth));
+        final tiles = find.descendant(
+          of: find.byType(SettingsSectionBody),
+          matching: find.byType(ListTile),
+        );
+        if (tiles.evaluate().isNotEmpty) {
+          expect(
+            tester.getRect(tiles.first).width,
+            lessThanOrEqualTo(readableMaxWidth),
+          );
+        }
       });
     }
 

@@ -118,13 +118,34 @@ Widget buildSettingsSection(SettingsSection section, SettingsTarget? target) =>
 
 /// A section's settings in a scroll view, capped at the readable width.
 class SettingsSectionBody extends StatelessWidget {
-  const SettingsSectionBody({super.key, required this.section, this.target});
+  const SettingsSectionBody({
+    super.key,
+    required this.section,
+    this.target,
+    this.inPane = false,
+  });
 
   final SettingsSection section;
   final SettingsTarget? target;
 
+  /// In the wide layout's pane the rows start at the start edge, next to the
+  /// sidebar, instead of being centred in the width.
+  final bool inPane;
+
   @override
-  Widget build(BuildContext context) => ReadableInset(
+  Widget build(BuildContext context) => inPane
+      ? SingleChildScrollView(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: readableMaxWidth),
+              child: buildSettingsSection(section, target),
+            ),
+          ),
+        )
+      : _centred();
+
+  Widget _centred() => ReadableInset(
     // Every row is built (a lazy list could not scroll to one off screen).
     builder: (context, inset) => SingleChildScrollView(
       padding: inset,

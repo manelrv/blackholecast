@@ -115,6 +115,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           header,
           Expanded(
             child: Row(
+              // The pane gets the full height (a centred cross axis would
+              // float its content in the middle).
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
                   width: settingsSidebarWidth,
@@ -139,6 +142,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     key: ValueKey('${selected.name}-$_epoch'),
                     section: selected,
                     target: _target,
+                    inPane: true,
                   ),
                 ),
               ],
