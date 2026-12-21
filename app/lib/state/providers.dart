@@ -1465,6 +1465,12 @@ final queueAdvancerProvider = Provider<QueueAdvancer>((ref) {
     // Resolved when an empty queue continues with the podcast (D9).
     podcasts: () => ref.read(podcastRepositoryProvider),
     states: () => ref.read(episodeStateRepositoryProvider),
+    // Read only, for a Previous right after a cold start.
+    history: () => ref.read(historyRepositoryProvider),
+    // A restart by Previous keeps the saved position for a while.
+    holdPosition: (feedUrl, guid, position) => ref
+        .read(listeningProgressProvider)
+        .holdPosition(feedUrl, guid, position),
   );
   ref.onDispose(advancer.dispose);
   return advancer;

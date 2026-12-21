@@ -8,12 +8,43 @@ import 'dart:async';
 
 import 'episode_player.dart';
 import 'episode_state_repository.dart';
+import 'listening_history.dart';
 import 'playback_settings.dart';
 import 'podcast.dart';
 import 'podcast_repository.dart';
 import 'queue_repository.dart';
+import 'radio_station.dart';
 import 'sleep_timer.dart';
 import 'up_next.dart';
+
+/// How far into the current item "Previous" still counts as "I just jumped
+/// here": under it, Previous goes back to the item played before; from it on,
+/// Previous restarts the current item (previous-episode S2). Generous on
+/// purpose: an accidental Next is often noticed only after the next episode's
+/// intro, and restarting is rarely needed (the skip-back button exists).
+const previousRestartThreshold = Duration(seconds: 30);
+
+/// How many items the session remembers for [QueueAdvancer.previous].
+const _previousStackLimit = 50;
+
+/// One thing that played: an episode (or file of My files) with its podcast,
+/// or a radio [station] (then [podcast] and [episode] are its live item).
+class _Played {
+  const _Played(this.podcast, this.episode, this.station);
+
+  final Podcast podcast;
+  final Episode episode;
+  final RadioStation? station;
+
+  bool sameItem(_Played other) {
+    final a = station;
+    final b = other.station;
+    if (a != null || b != null) return a != null && b != null && a.id == b.id;
+    return episode.guid == other.episode.guid &&
+        normalizeFeedUrl(podcast.feedUrl) ==
+            normalizeFeedUrl(other.podcast.feedUrl);
+  }
+}
 
 /// Plays queued episodes: automatically when the current one completes, and on
 /// request (the "Next episode" button, the headset in "change episode" mode,
@@ -40,6 +71,10 @@ import 'up_next.dart';
 /// always goes first, and it stops after the newest episode. Otherwise an
 /// empty queue stops playback as it is. An episode that is replaced by another
 /// one is never put into the queue.
+///
+/// [previous] is the one implementation of "Previous" like a music player,
+/// used by every previous-episode control. See there for where "the item
+/// played before" comes from.
 class QueueAdvancer {
   QueueAdvancer({
     required this._player,
@@ -48,6 +83,8 @@ class QueueAdvancer {
     required this._sleepTimer,
     required this._podcasts,
     required this._states,
+    this._history,
+    this._holdPosition,
   }) {
     _playerSub = _player.states.listen(_onPlayer);
     _queueSub = _queue.watch().listen(
@@ -62,6 +99,9 @@ class QueueAdvancer {
   final SleepTimer _sleepTimer;
   final PodcastRepository Function() _podcasts;
   final EpisodeStateRepository Function() _states;
+  final HistoryRepository Function()? _history;
+  final void Function(Uri feedUrl, String guid, Duration position)?
+  _holdPosition;
   late final StreamSubscription<PlaybackState> _playerSub;
   late final StreamSubscription<List<QueueEntry>> _queueSub;
   final _hasNextChanges = StreamController<bool>.broadcast();
@@ -71,6 +111,24 @@ class QueueAdvancer {
 
   /// The load whose completion was already handled.
   int? _handledLoadId;
+
+  /// What was playing before each switch of this session, oldest first: the
+  /// item that a Next, an auto-advance or a user pick left behind (see
+  /// [previous]).
+  final _stack = <_Played>[];
+
+  /// The item loaded now (null with nothing loaded), to name what a switch
+  /// leaves behind.
+  _Played? _tracked;
+
+  /// The item [previous] is loading: its arrival is a step back, not a switch
+  /// that leaves the current item on the stack.
+  _Played? _backTo;
+
+  /// True until the session has switched items or asked the history: only
+  /// then may [previous] read the persisted history.
+  var _cold = true;
+  var _previousBusy = false;
 
   /// Whether the queue has an episode to play next.
   bool get hasNext => _hasNext;
@@ -84,7 +142,27 @@ class QueueAdvancer {
     _hasNextChanges.add(value);
   }
 
+  void _track(PlaybackState s) {
+    final episode = s.episode;
+    final podcast = s.podcast;
+    if (episode == null || podcast == null) {
+      _tracked = null;
+      return;
+    }
+    final now = _Played(podcast, episode, s.station);
+    final before = _tracked;
+    _tracked = now;
+    if (before == null || before.sameItem(now)) return;
+    final back = _backTo;
+    _backTo = null;
+    if (back != null && back.sameItem(now)) return;
+    _stack.add(before);
+    if (_stack.length > _previousStackLimit) _stack.removeAt(0);
+    _cold = false;
+  }
+
   void _onPlayer(PlaybackState s) {
+    if (!_disposed) _track(s);
     // A station never completes (it reconnects), and no completion of it
     // would advance the queue.
     if (_disposed ||
@@ -180,6 +258,107 @@ class QueueAdvancer {
     }
     await _player.play(entry.podcast, entry.episode);
     return true;
+  }
+
+  /// "Previous" like a music player (previous-episode S2 to S4).
+  ///
+  /// From [previousRestartThreshold] into the current item it restarts it (the
+  /// old behaviour). Under it, it plays the item that was playing before, the
+  /// player resumes it at its saved position (from the start when it was
+  /// finished) and the current episode goes first in the queue, so Next
+  /// returns to it. A station before is played live; a station playing now has
+  /// nothing to go back from (no position), so nothing happens, as before.
+  /// With nothing before, it restarts. A second press while the first is
+  /// still working is ignored.
+  ///
+  /// "The item played before" is the session's own stack ([_stack]): every
+  /// switch (Next, auto-advance, a pick in the app or the car) pushes what it
+  /// left, going back pops it, so repeated presses walk back. The persisted
+  /// history is not that: it only records listens of 30 s or more and a skipped
+  /// episode may be missing, and it has no order of switches. It is read only
+  /// when the session has not switched yet (cold start) and then once, for the
+  /// newest entry that is not the current item; afterwards an empty stack
+  /// restarts, so two history entries cannot send the user back and forth.
+  Future<void> previous() async {
+    if (_previousBusy || _disposed) return;
+    final state = _player.state;
+    final podcast = state.podcast;
+    final episode = state.episode;
+    if (podcast == null || episode == null || state.live) return;
+    if (state.position >= previousRestartThreshold) {
+      // The restart must not cost the saved position until the user really
+      // listens from the start: the tracker keeps it for a while.
+      _holdPosition?.call(podcast.feedUrl, episode.guid, state.position);
+      await _player.seek(Duration.zero);
+      return;
+    }
+    _previousBusy = true;
+    try {
+      final current = _Played(podcast, episode, null);
+      var target = _stackTop(current);
+      final fromStack = target != null;
+      if (!fromStack && _cold) target = await _historyBefore(current);
+      if (_disposed || _player.state.loadId != state.loadId) return;
+      if (target == null) {
+        await _player.seek(Duration.zero);
+        return;
+      }
+      if (fromStack) {
+        // Drops the target and anything above it equal to the current item.
+        _stack.removeRange(
+          _stack.lastIndexWhere(target.sameItem),
+          _stack.length,
+        );
+      }
+      try {
+        await _queue.playNext(podcast, episode);
+        if (target.station == null) {
+          await _queue.remove(target.podcast, target.episode);
+        }
+      } catch (_) {
+        // Going back matters more than the queue write.
+      }
+      _backTo = target;
+      try {
+        final station = target.station;
+        if (station != null) {
+          await _player.playStation(station);
+        } else {
+          await _player.play(target.podcast, target.episode);
+        }
+      } catch (_) {
+        _backTo = null;
+        rethrow;
+      }
+    } finally {
+      _previousBusy = false;
+    }
+  }
+
+  /// The newest stack item that is not [current], or null.
+  _Played? _stackTop(_Played current) {
+    for (var i = _stack.length - 1; i >= 0; i--) {
+      if (!_stack[i].sameItem(current)) return _stack[i];
+    }
+    return null;
+  }
+
+  /// The newest history entry that is not [current]; null when there is none
+  /// or the history cannot be read. Uses up the cold start either way.
+  Future<_Played?> _historyBefore(_Played current) async {
+    final source = _history;
+    if (source == null) return null;
+    _cold = false;
+    try {
+      final entries = await source().watch().first;
+      for (final e in entries) {
+        final item = _Played(e.podcast, e.episode, null);
+        if (!item.sameItem(current)) return item;
+      }
+    } catch (_) {
+      // No history to go back to: the caller restarts.
+    }
+    return null;
   }
 
   bool _isCurrent(Podcast podcast, Episode episode) {

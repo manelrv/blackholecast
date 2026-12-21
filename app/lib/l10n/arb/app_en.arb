@@ -708,9 +708,9 @@
   "@playerNextEpisode": {
     "description": "Tooltip of the player button that plays the first queued episode."
   },
-  "playerRestartEpisode": "Restart episode",
+  "playerRestartEpisode": "Previous episode",
   "@playerRestartEpisode": {
-    "description": "Tooltip of the player button that goes back to the start of the current episode."
+    "description": "Tooltip of the player button (and the Playback menu item) that goes back to the previous episode, or to the start of the current one after the first 30 seconds."
   },
   "playerChapters": "Chapters",
   "@playerChapters": {

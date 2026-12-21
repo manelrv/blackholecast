@@ -283,7 +283,8 @@ audio.PlaybackState playbackStateFor(
 /// [skipToNext] / [skipToPrevious] (car and transport controls, which carry no
 /// origin). "Skip seconds" (default): next = fast-forward, previous = rewind.
 /// "Change episode": next = the next queued episode through [queue] (nothing
-/// if the queue is empty), previous = restart the current episode.
+/// if the queue is empty), previous = [QueueAdvancer.previous] (the item played before when the current one
+/// is under [previousRestartThreshold] in, else a restart).
 ///
 /// With [nextTrackControl] (Android only) and a non-empty queue the
 /// notification shows the [nextEpisodeControl]; its custom action
@@ -628,7 +629,16 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     if (_live) return;
     final settings = await _currentSettings();
     if (settings.headsetButtons == HeadsetButtonsMode.episode) {
-      if (_loaded) await _player.seek(Duration.zero);
+      try {
+        final queue = _queue;
+        if (queue != null) {
+          await queue.previous();
+        } else if (_loaded) {
+          await _player.seek(Duration.zero);
+        }
+      } catch (_) {
+        // A system button must not throw; nothing moved.
+      }
     } else {
       await _skip(forward: false);
     }

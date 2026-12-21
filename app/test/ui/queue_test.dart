@@ -5,6 +5,8 @@ import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/queue_advancer.dart'
+    show previousRestartThreshold;
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/podcast/episode_row.dart' show PlayControl;
@@ -1186,12 +1188,32 @@ void main() {
     });
 
     testWidgets(
-      'Restart episode seeks to the start, even with an empty queue',
+      'Previous episode restarts after 30 s, even with an empty queue',
       (tester) async {
         final s = await openPlayer(tester, queued: const []);
+        s.player.emit(
+          s.player.state.copyWith(position: previousRestartThreshold),
+        );
         await tester.tap(find.byTooltip(l10n.playerRestartEpisode));
         await tester.pumpAndSettle();
         expect(s.player.seekCalls.last, Duration.zero);
+      },
+    );
+
+    testWidgets(
+      'Previous episode right after Next goes back and queues the next one',
+      (tester) async {
+        final s = await openPlayer(tester);
+        final first = s.player.state.episode!.guid;
+        await tester.tap(find.byTooltip(l10n.playerNextEpisode));
+        await tester.pumpAndSettle();
+        expect(s.player.state.episode!.guid, isNot(first));
+        final second = s.player.state.episode!.guid;
+        await tester.tap(find.byTooltip(l10n.playerRestartEpisode));
+        await tester.pumpAndSettle();
+        expect(s.player.state.episode!.guid, first);
+        expect(s.player.seekCalls, isEmpty);
+        expect(s.queue.current.first.episode.guid, second);
       },
     );
 

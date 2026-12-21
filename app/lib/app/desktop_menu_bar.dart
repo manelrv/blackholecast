@@ -184,7 +184,7 @@ class DesktopMenuBar extends ConsumerWidget {
                 item(
                   l10n.playerRestartEpisode,
                   whenLoaded(
-                    () => unawaited(player.seek(Duration.zero)),
+                    () => unawaited(ref.read(queueAdvancerProvider).previous()),
                     keys: true,
                   ),
                   cmd(LogicalKeyboardKey.arrowLeft),

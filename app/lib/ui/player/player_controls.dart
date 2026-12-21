@@ -151,7 +151,8 @@ class PlayerTransport extends ConsumerWidget {
             iconSize: 30,
             tooltip: l10n.playerRestartEpisode,
             icon: const Icon(Icons.skip_previous),
-            onPressed: () => player.seek(Duration.zero),
+            onPressed: () =>
+                unawaited(ref.read(queueAdvancerProvider).previous()),
           ),
         PlayerSkipButton(
           tooltip: l10n.playerBack(settings.skipBack),
