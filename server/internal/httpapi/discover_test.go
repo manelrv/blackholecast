@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -633,8 +634,11 @@ func TestDiscoverNeverLogsQueryOrForwardsIdentity(t *testing.T) {
 	do(h, "/v1/discover/byperson?q=SecretName", "9.9.9.9:1")
 	do(h, "/v1/podcasts/byguid?guid=secret-guid", "9.9.9.9:1")
 	do(h, trendingURL+"?lang=es&cat=77", "9.9.9.9:1")
+	// The record's own time= attribute can hold any digits ("14:53:47.677Z"
+	// once matched "77"), so it is left out of the search.
+	logged := regexp.MustCompile(`time=\S+`).ReplaceAllString(buf.String(), "")
 	for _, s := range []string{"SecretName", "secret-guid", "9.9.9.9", "77"} {
-		if strings.Contains(buf.String(), s) {
+		if strings.Contains(logged, s) {
 			t.Errorf("log contains %q: %s", s, buf.String())
 		}
 	}
