@@ -28,8 +28,11 @@ type Share struct {
 	PodcastTitle string // episodes only: the podcast the episode belongs to
 	ImageURL     string
 	Description  string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// DurationSeconds is the episode length when the app knew it; 0 means
+	// unknown (episodes only; the API answers null).
+	DurationSeconds int
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // ShareKinds are the kinds of item that can be shared.
@@ -65,7 +68,9 @@ var ErrCodeTaken = errors.New("store: share code taken")
 type ShareStore interface {
 	// UpsertShare stores s. When a record with the same identity exists it
 	// keeps its code and creation time and takes the metadata of s (title,
-	// podcast title, image, description, podcast guid) with UpdatedAt = now,
+	// podcast title, image, description, podcast guid, and the duration when
+	// s.DurationSeconds is not 0: an unknown one keeps the stored one) with
+	// UpdatedAt = now,
 	// and created is false; otherwise it is stored with s.Code and
 	// CreatedAt = UpdatedAt = now, and created is true. ErrCodeTaken when a
 	// new record's code belongs to another item (nothing stored). The caller

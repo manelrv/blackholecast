@@ -2186,7 +2186,8 @@ paths:
 
         Limits: bodies up to 8 KiB; `title` and `podcastTitle` 200 characters,
         `description` 300, `episodeGuid` 1024 bytes, `podcastGuid` 200 bytes
-        (UTF-8), `stationId` 80. At most 30 links
+        (UTF-8), `stationId` 80, `durationSeconds` 1 to 172800 (episodes
+        only; refused for other kinds). At most 30 links
         per hour per client IP (`429 rate_limited` with `Retry-After`). The
         page and the cover are served by the share host, not by this API.
       tags: [shares]
@@ -3746,6 +3747,16 @@ components:
           type: [string, "null"]
           maxLength: 300
           description: Plain text, at most 300 characters.
+        durationSeconds:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 172800
+          description: >
+            Episodes only, optional. The episode length in whole seconds when
+            the app knows it (at most two days). The share page draws the
+            minute of a `?t=` link on it; without it the page shows a
+            decorative ring. A repeat of the same episode replaces it when
+            sent and keeps the stored one when absent.
     Share:
       type: object
       additionalProperties: true
@@ -3779,6 +3790,9 @@ components:
           type: [string, "null"]
         description:
           type: [string, "null"]
+        durationSeconds:
+          type: [integer, "null"]
+          description: Episodes only; the length in seconds when known, else null. Always present (null when unknown); not in `required` so that an older server that lacks it still decodes.
     ErrorResponse:
       type: object
       additionalProperties: true

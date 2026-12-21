@@ -154,7 +154,7 @@ func TestShareJSONShape(t *testing.T) {
 	rec := postShare(h, `{"kind":"episode","feedUrl":"https://feeds.example.com/show.xml","episodeGuid":"ep-42","title":"The one about black holes","podcastTitle":"Space Talk","imageUrl":"https://cdn.example.com/cover.jpg"}`, "")
 	m := decodeShare(t, rec)
 	code := m["code"].(string)
-	want := `{"code":"` + code + `","url":"https://share.example.test/` + code + `","kind":"episode","feedUrl":"https://feeds.example.com/show.xml","episodeGuid":"ep-42","podcastGuid":null,"stationId":null,"title":"The one about black holes","podcastTitle":"Space Talk","imageUrl":"https://cdn.example.com/cover.jpg","description":null}`
+	want := `{"code":"` + code + `","url":"https://share.example.test/` + code + `","kind":"episode","feedUrl":"https://feeds.example.com/show.xml","episodeGuid":"ep-42","podcastGuid":null,"stationId":null,"title":"The one about black holes","podcastTitle":"Space Talk","imageUrl":"https://cdn.example.com/cover.jpg","description":null,"durationSeconds":null}`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Errorf("POST body:\n got %s\nwant %s", got, want)
 	}
@@ -556,5 +556,66 @@ func TestShareAPIHostDoesNotServeDotJSON(t *testing.T) {
 		if r := do(h, target, ""); r.Code != http.StatusNotFound {
 			t.Errorf("%s on the API host: %d %s", target, r.Code, r.Body)
 		}
+	}
+}
+
+func TestShareDurationSecondsRoundTripsAndRefreshes(t *testing.T) {
+	h := shareAPI(newShares())
+	first := postShare(h, episodeBody(func(m map[string]any) { m["durationSeconds"] = 3504 }), "")
+	if first.Code != http.StatusCreated {
+		t.Fatalf("%d %s", first.Code, first.Body)
+	}
+	a := decodeShare(t, first)
+	code := a["code"].(string)
+	if a["durationSeconds"] != float64(3504) {
+		t.Errorf("POST durationSeconds = %v", a["durationSeconds"])
+	}
+	if got := decodeShare(t, do(h, "/v1/shares/"+code, "")); got["durationSeconds"] != float64(3504) {
+		t.Errorf("GET durationSeconds = %v", got["durationSeconds"])
+	}
+	again := decodeShare(t, postShare(h, episodeBody(func(m map[string]any) { m["durationSeconds"] = 3600 }), ""))
+	if again["code"] != code || again["durationSeconds"] != float64(3600) {
+		t.Errorf("repeat with a duration = %v", again)
+	}
+	kept := decodeShare(t, postShare(h, episodeBody(nil), ""))
+	if kept["code"] != code || kept["durationSeconds"] != float64(3600) {
+		t.Errorf("repeat without a duration must keep it: %v", kept)
+	}
+	nul := decodeShare(t, postShare(h, episodeBody(func(m map[string]any) { m["durationSeconds"] = nil }), ""))
+	if nul["durationSeconds"] != float64(3600) {
+		t.Errorf("repeat with null must keep it: %v", nul)
+	}
+	pod := decodeShare(t, postShare(h, `{"kind":"podcast","feedUrl":"https://feeds.example.com/p.xml","title":"P"}`, ""))
+	if v, ok := pod["durationSeconds"]; !ok || v != nil {
+		t.Errorf("a podcast has a null durationSeconds: %v", pod)
+	}
+}
+
+func TestShareDurationSecondsLimits(t *testing.T) {
+	for _, ok := range []any{1, 172800, nil} {
+		if rec := postShare(shareAPI(newShares()), episodeBody(func(m map[string]any) { m["durationSeconds"] = ok }), ""); rec.Code != http.StatusCreated {
+			t.Errorf("durationSeconds %v: %d %s", ok, rec.Code, rec.Body)
+		}
+	}
+	for name, v := range map[string]any{"zero": 0, "negative": -5, "over two days": 172801, "fraction": 1.5, "string": "60", "huge": 1e12} {
+		t.Run(name, func(t *testing.T) {
+			s := newShares()
+			rec := postShare(shareAPI(s), episodeBody(func(m map[string]any) { m["durationSeconds"] = v }), "")
+			if rec.Code != http.StatusBadRequest || s.upserts.Load() != 0 {
+				t.Errorf("%d %s (store calls %d)", rec.Code, rec.Body, s.upserts.Load())
+			}
+		})
+	}
+	for name, body := range map[string]string{
+		"podcast": `{"kind":"podcast","feedUrl":"https://f.example.com/a.xml","title":"T","durationSeconds":60}`,
+		"radio":   `{"kind":"radio","stationId":"curated:rne","title":"T","durationSeconds":60}`,
+	} {
+		t.Run(name+" refuses a duration", func(t *testing.T) {
+			s := newShares()
+			rec := postShare(shareAPI(s), body, "")
+			if rec.Code != http.StatusBadRequest || s.upserts.Load() != 0 || !strings.Contains(rec.Body.String(), "durationSeconds does not apply to a "+name) {
+				t.Errorf("%d %s (store calls %d)", rec.Code, rec.Body, s.upserts.Load())
+			}
+		})
 	}
 }

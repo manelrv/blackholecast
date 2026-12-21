@@ -858,7 +858,7 @@ func TestSharePageButtonOpensTheAppScheme(t *testing.T) {
 func TestShareHostServesTheRecordAsJSON(t *testing.T) {
 	h := shareSite(seeded(t, episodeShare(), radioShare()))
 	rec := page(h, "/epiabc234.json", "")
-	want := `{"code":"epiabc234","url":"https://share.example.test/epiabc234","kind":"episode","feedUrl":"https://feeds.example.com/show.xml?a=1\u0026b=2","episodeGuid":"g1","podcastGuid":null,"stationId":null,"title":` + jsonString(t, evilTitle) + `,"podcastTitle":"Space \u003cb\u003eTalk\u003c/b\u003e","imageUrl":"https://cdn.example.com/cover.jpg","description":"Plain text with \u003ctags\u003e \u0026 ampersands."}`
+	want := `{"code":"epiabc234","url":"https://share.example.test/epiabc234","kind":"episode","feedUrl":"https://feeds.example.com/show.xml?a=1\u0026b=2","episodeGuid":"g1","podcastGuid":null,"stationId":null,"title":` + jsonString(t, evilTitle) + `,"podcastTitle":"Space \u003cb\u003eTalk\u003c/b\u003e","imageUrl":"https://cdn.example.com/cover.jpg","description":"Plain text with \u003ctags\u003e \u0026 ampersands.","durationSeconds":null}`
 	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/json" || strings.TrimSpace(rec.Body.String()) != want {
 		t.Errorf("%d %q\n got %s\nwant %s", rec.Code, rec.Header().Get("Content-Type"), rec.Body, want)
 	}

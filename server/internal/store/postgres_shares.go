@@ -11,13 +11,17 @@ import (
 
 var _ ShareStore = (*Postgres)(nil)
 
-const shareColumns = `code, kind, feed_url, episode_guid, podcast_guid, station_id, title, podcast_title, image_url, description, created_at, updated_at`
+const shareColumns = `code, kind, feed_url, episode_guid, podcast_guid, station_id, title, podcast_title, image_url, description, duration_seconds, created_at, updated_at`
 
 func scanShare(row pgx.Row) (Share, error) {
 	var s Share
+	var duration *int
 	if err := row.Scan(&s.Code, &s.Kind, &s.FeedURL, &s.EpisodeGUID, &s.PodcastGUID, &s.StationID, &s.Title,
-		&s.PodcastTitle, &s.ImageURL, &s.Description, &s.CreatedAt, &s.UpdatedAt); err != nil {
+		&s.PodcastTitle, &s.ImageURL, &s.Description, &duration, &s.CreatedAt, &s.UpdatedAt); err != nil {
 		return Share{}, err
+	}
+	if duration != nil {
+		s.DurationSeconds = *duration
 	}
 	s.CreatedAt, s.UpdatedAt = s.CreatedAt.UTC(), s.UpdatedAt.UTC()
 	return s, nil
@@ -31,23 +35,28 @@ func scanShare(row pgx.Row) (Share, error) {
 func (p *Postgres) UpsertShare(ctx context.Context, s Share, now time.Time) (Share, bool, error) {
 	var created bool
 	row := p.pool.QueryRow(ctx, `INSERT INTO shares (code, identity_hash, kind, feed_url, episode_guid, podcast_guid, station_id,
-			title, podcast_title, image_url, description, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+			title, podcast_title, image_url, description, duration_seconds, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, 0), $13, $13)
 		ON CONFLICT (identity_hash) DO UPDATE SET title = EXCLUDED.title, podcast_title = EXCLUDED.podcast_title,
 			image_url = EXCLUDED.image_url, description = EXCLUDED.description, podcast_guid = EXCLUDED.podcast_guid,
+			duration_seconds = COALESCE(EXCLUDED.duration_seconds, shares.duration_seconds),
 			updated_at = EXCLUDED.updated_at
 		RETURNING `+shareColumns+`, (xmax = 0)`,
 		s.Code, s.IdentityHash(), s.Kind, s.FeedURL, s.EpisodeGUID, s.PodcastGUID, s.StationID,
-		s.Title, s.PodcastTitle, s.ImageURL, s.Description, now)
+		s.Title, s.PodcastTitle, s.ImageURL, s.Description, s.DurationSeconds, now)
 	var out Share
+	var duration *int
 	err := row.Scan(&out.Code, &out.Kind, &out.FeedURL, &out.EpisodeGUID, &out.PodcastGUID, &out.StationID, &out.Title,
-		&out.PodcastTitle, &out.ImageURL, &out.Description, &out.CreatedAt, &out.UpdatedAt, &created)
+		&out.PodcastTitle, &out.ImageURL, &out.Description, &duration, &out.CreatedAt, &out.UpdatedAt, &created)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "shares_pkey" {
 		return Share{}, false, ErrCodeTaken
 	}
 	if err != nil {
 		return Share{}, false, fail("upsert share", err)
+	}
+	if duration != nil {
+		out.DurationSeconds = *duration
 	}
 	out.CreatedAt, out.UpdatedAt = out.CreatedAt.UTC(), out.UpdatedAt.UTC()
 	return out, created, nil

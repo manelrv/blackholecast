@@ -15,7 +15,7 @@ func shareOf(kind, id string) store.Share {
 	s := store.Share{Code: kind[:3] + (id + "xxxxxx")[:6], Kind: kind, Title: "Title " + id, ImageURL: "https://img.example.com/" + id + ".jpg", Description: "About " + id}
 	switch kind {
 	case "episode":
-		s.FeedURL, s.EpisodeGUID, s.PodcastTitle = "https://feeds.example.com/"+id+".xml", "guid-"+id, "Show "+id
+		s.FeedURL, s.EpisodeGUID, s.PodcastTitle, s.DurationSeconds = "https://feeds.example.com/"+id+".xml", "guid-"+id, "Show "+id, 3504
 	case "podcast":
 		s.FeedURL, s.PodcastGUID = "https://feeds.example.com/"+id+".xml", "pguid-"+id
 	case "radio":
@@ -67,6 +67,31 @@ func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
 		}
 		if _, err := s.GetShare(ctx, "otherxxxx1"); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("the unused candidate code must not exist: %v", err)
+		}
+	})
+	sub("a refresh replaces the duration when sent and keeps it when absent", func(t *testing.T, s store.ShareStore) {
+		first := shareOf("episode", "a")
+		if got, _, err := s.UpsertShare(ctx, first, t0); err != nil || got.DurationSeconds != 3504 {
+			t.Fatalf("first: %+v %v", got, err)
+		}
+		longer := first
+		longer.Code, longer.DurationSeconds = "othercode1", 3600
+		if got, created, err := s.UpsertShare(ctx, longer, t0.Add(time.Hour)); err != nil || created || got.DurationSeconds != 3600 {
+			t.Fatalf("replaced: %+v created=%v err=%v", got, created, err)
+		}
+		unknown := first
+		unknown.Code, unknown.DurationSeconds = "othercode2", 0
+		got, created, err := s.UpsertShare(ctx, unknown, t0.Add(2*time.Hour))
+		if err != nil || created || got.DurationSeconds != 3600 {
+			t.Fatalf("kept: %+v created=%v err=%v", got, created, err)
+		}
+		if read, err := s.GetShare(ctx, first.Code); err != nil || read.DurationSeconds != 3600 {
+			t.Errorf("stored: %+v %v", read, err)
+		}
+		none := shareOf("episode", "b")
+		none.DurationSeconds = 0
+		if got, _, err := s.UpsertShare(ctx, none, t0); err != nil || got.DurationSeconds != 0 {
+			t.Errorf("unknown duration: %+v %v", got, err)
 		}
 	})
 	sub("identity is the kind plus what names the item", func(t *testing.T, s store.ShareStore) {

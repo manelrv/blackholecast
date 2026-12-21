@@ -23,6 +23,9 @@ func (f *Fake) UpsertShare(_ context.Context, s store.Share, now time.Time) (sto
 	for code, old := range f.shares {
 		if old.Identity() == identity {
 			old.Title, old.PodcastTitle, old.ImageURL, old.Description, old.PodcastGUID = s.Title, s.PodcastTitle, s.ImageURL, s.Description, s.PodcastGUID
+			if s.DurationSeconds > 0 {
+				old.DurationSeconds = s.DurationSeconds
+			}
 			old.UpdatedAt = now.UTC()
 			f.shares[code] = old
 			return old, false, nil
