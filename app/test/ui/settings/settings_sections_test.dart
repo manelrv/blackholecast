@@ -1,0 +1,282 @@
+import 'dart:ui' show Tristate;
+
+import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/settings/settings_screen.dart';
+import 'package:blackholecast/ui/shell/app_shell.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/fake_podcast_repository.dart';
+import '../../support/pump_app.dart';
+
+final l10n = lookupAppLocalizations(const Locale('en'));
+
+Finder sectionTile(SettingsSection s) =>
+    find.byKey(ValueKey('settings-section-${s.name}'));
+
+Finder sectionTitle() => find.byKey(const ValueKey('settings-section-title'));
+
+String sectionTitleText(WidgetTester tester) =>
+    tester.widget<Text>(sectionTitle()).data!;
+
+/// One setting each section has, to tell it is the section on screen.
+final sectionProbes = <SettingsSection, ({String title, Finder probe})>{
+  SettingsSection.general: (
+    title: l10n.settingsSectionGeneral,
+    probe: find.text(l10n.settingsDefaultEpisodeSort),
+  ),
+  SettingsSection.playback: (
+    title: l10n.settingsSectionPlayback,
+    probe: find.text(l10n.settingsDefaultSpeed),
+  ),
+  SettingsSection.downloads: (
+    title: l10n.settingsSectionDownloads,
+    probe: find.text(l10n.settingsAllowMobileData),
+  ),
+  SettingsSection.transcription: (
+    title: l10n.settingsSectionTranscription,
+    probe: find.byKey(const ValueKey('settings-transcripts-link')),
+  ),
+  SettingsSection.notifications: (
+    title: l10n.settingsSectionNotifications,
+    probe: find.text(l10n.settingsNotifyNewEpisodes),
+  ),
+  SettingsSection.data: (
+    title: l10n.settingsSectionData,
+    probe: find.text(l10n.settingsExportAllData),
+  ),
+  SettingsSection.accountAbout: (
+    title: l10n.settingsSectionAccountAbout,
+    probe: find.text(l10n.settingsAccount),
+  ),
+};
+
+Future<void> pumpSized(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await pumpApp(tester, FakePodcastRepository());
+}
+
+SemanticsData semanticsOf(WidgetTester tester, SettingsSection s) =>
+    tester.getSemantics(sectionTile(s)).getSemanticsData();
+
+void main() {
+  group('phone: a list of sections that push their screens (S3)', () {
+    testWidgets('lists the seven sections with a summary, in order', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakePodcastRepository());
+      await openYouEntry(tester, l10n.settingsTitle);
+      expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
+      final ys = <double>[];
+      for (final s in SettingsSection.values) {
+        expect(sectionTile(s), findsOneWidget, reason: s.name);
+        expect(
+          find.descendant(
+            of: sectionTile(s),
+            matching: find.text(s.title(l10n)),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: sectionTile(s),
+            matching: find.text(s.summary(l10n)),
+          ),
+          findsOneWidget,
+        );
+        ys.add(tester.getTopLeft(sectionTile(s)).dy);
+      }
+      expect(ys, [...ys]..sort());
+      // The list holds no setting itself.
+      expect(find.text(l10n.settingsDefaultSpeed), findsNothing);
+    });
+
+    testWidgets('a section is a button labelled with its title', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakePodcastRepository());
+      await openYouEntry(tester, l10n.settingsTitle);
+      final handle = tester.ensureSemantics();
+      final data = semanticsOf(tester, SettingsSection.playback);
+      expect(data.label, l10n.settingsSectionPlayback);
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.flagsCollection.isSelected, Tristate.isFalse);
+      handle.dispose();
+    });
+
+    testWidgets('tapping a section pushes its screen, Back returns to the '
+        'list', (tester) async {
+      await pumpApp(tester, FakePodcastRepository());
+      await openYouEntry(tester, l10n.settingsTitle);
+      await tester.tap(sectionTile(SettingsSection.playback));
+      await tester.pumpAndSettle();
+      expect(sectionTitleText(tester), l10n.settingsSectionPlayback);
+      expect(find.text(l10n.settingsDefaultSpeed), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(sectionTile(SettingsSection.playback), findsOneWidget);
+      expect(sectionTitle(), findsNothing);
+      expect(find.text(l10n.settingsDefaultSpeed), findsNothing);
+    });
+  });
+
+  group('wide: sidebar and pane (S4)', () {
+    for (final width in [700.0, 1000.0, 1400.0]) {
+      testWidgets('$width wide: the first section is selected and shown', (
+        tester,
+      ) async {
+        await pumpSized(tester, Size(width, 900));
+        await openYouEntry(tester, l10n.settingsTitle);
+        for (final s in SettingsSection.values) {
+          expect(sectionTile(s), findsOneWidget, reason: s.name);
+        }
+        expect(
+          tester.getTopLeft(sectionTile(SettingsSection.general)).dx,
+          lessThan(tester.getTopLeft(find.text(l10n.settingsAppearance)).dx),
+        );
+        expect(find.text(l10n.settingsAppearance), findsOneWidget);
+        expect(find.text(l10n.settingsDefaultSpeed), findsNothing);
+        // No pushed screen: the section list and the pane are one screen.
+        expect(sectionTitle(), findsNothing);
+      });
+    }
+
+    testWidgets('selecting a section replaces the pane without pushing, and '
+        'the selected item is announced as selected', (tester) async {
+      await pumpSized(tester, const Size(1000, 900));
+      await openYouEntry(tester, l10n.settingsTitle);
+      final handle = tester.ensureSemantics();
+      expect(
+        semanticsOf(tester, SettingsSection.general).flagsCollection.isSelected,
+        Tristate.isTrue,
+      );
+      final playback = semanticsOf(tester, SettingsSection.playback);
+      expect(playback.flagsCollection.isSelected, Tristate.isFalse);
+      expect(playback.label, l10n.settingsSectionPlayback);
+      expect(playback.flagsCollection.isButton, isTrue);
+
+      await tester.tap(sectionTile(SettingsSection.playback));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsDefaultSpeed), findsOneWidget);
+      expect(find.text(l10n.settingsAppearance), findsNothing);
+      expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
+      expect(
+        semanticsOf(
+          tester,
+          SettingsSection.playback,
+        ).flagsCollection.isSelected,
+        Tristate.isTrue,
+      );
+      expect(
+        semanticsOf(tester, SettingsSection.general).flagsCollection.isSelected,
+        Tristate.isFalse,
+      );
+      handle.dispose();
+      // Back leaves Settings in one step: nothing was pushed by selecting.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('you-title')), findsOneWidget);
+    });
+  });
+
+  group('deep entries land on the right section (S5)', () {
+    final cases =
+        <
+          ({
+            String name,
+            Future<void> Function(BuildContext) open,
+            Finder target,
+          })
+        >[
+          (
+            name: 'openSettingsAtDownloads',
+            open: openSettingsAtDownloads,
+            target: find.widgetWithText(
+              SwitchListTile,
+              l10n.settingsAllowMobileData,
+            ),
+          ),
+          (
+            name: 'openSettingsAtMyFilesDeletion',
+            open: openSettingsAtMyFilesDeletion,
+            target: find.byKey(const ValueKey('settings-auto-delete-unplayed')),
+          ),
+        ];
+
+    for (final wide in [false, true]) {
+      for (final c in cases) {
+        testWidgets('${c.name} (${wide ? 'wide' : 'phone'})', (tester) async {
+          // A short window: the target must be scrolled to, not just built.
+          await pumpSized(tester, Size(wide ? 1000 : 599, 520));
+          await openTab(tester, ShellTab.you);
+          final context = tester.element(
+            find.byKey(const ValueKey('you-title')),
+          );
+          c.open(context);
+          for (var i = 0; i < 10; i++) {
+            await tester.pump(const Duration(milliseconds: 200));
+          }
+          if (wide) {
+            expect(
+              semanticsOf(
+                tester,
+                SettingsSection.downloads,
+              ).flagsCollection.isSelected,
+              Tristate.isTrue,
+            );
+          } else {
+            expect(sectionTitleText(tester), l10n.settingsSectionDownloads);
+          }
+          expect(c.target, findsOneWidget);
+          final rect = tester.getRect(c.target);
+          expect(rect.top, greaterThanOrEqualTo(0));
+          expect(rect.top, lessThan(tester.view.physicalSize.height));
+          if (!wide) {
+            await tester.pageBack();
+            await tester.pumpAndSettle();
+            expect(sectionTile(SettingsSection.downloads), findsOneWidget);
+          }
+        });
+      }
+    }
+
+    testWidgets('the You tab row opens Settings', (tester) async {
+      await pumpApp(tester, FakePodcastRepository());
+      await openYouEntry(tester, l10n.settingsTitle);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byType(AppShell), findsOneWidget);
+    });
+  });
+
+  group('every section shows its settings', () {
+    for (final wide in [false, true]) {
+      testWidgets('${wide ? 'wide' : 'phone'}: the seven sections', (
+        tester,
+      ) async {
+        if (wide) {
+          await pumpSized(tester, const Size(1000, 900));
+        } else {
+          await pumpApp(tester, FakePodcastRepository());
+        }
+        await openYouEntry(tester, l10n.settingsTitle);
+        for (final s in SettingsSection.values) {
+          final expected = sectionProbes[s]!;
+          await tester.ensureVisible(sectionTile(s));
+          await tester.pump();
+          await tester.tap(sectionTile(s));
+          await tester.pumpAndSettle();
+          if (!wide) expect(sectionTitleText(tester), expected.title);
+          await tester.ensureVisible(expected.probe);
+          expect(expected.probe, findsOneWidget, reason: s.name);
+          if (!wide) {
+            await tester.pageBack();
+            await tester.pumpAndSettle();
+          }
+        }
+      });
+    }
+  });
+}

@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:flutter/foundation.dart';
@@ -17,6 +19,7 @@ openSettings(
   bool permission = true,
   PlaybackSettings initial = const PlaybackSettings(),
   String locale = 'en',
+  bool openSection = true,
 }) async {
   final settings = FakePlaybackSettingsRepository(initial);
   final notifier = FakeNewEpisodeNotifier(permission: permission);
@@ -27,10 +30,12 @@ openSettings(
     notifier: notifier,
     locale: locale,
   );
-  await openYouEntry(
-    tester,
-    lookupAppLocalizations(Locale(locale)).settingsTitle,
-  );
+  final title = lookupAppLocalizations(Locale(locale)).settingsTitle;
+  if (openSection) {
+    await openSettingsSection(tester, title, SettingsSection.notifications);
+  } else {
+    await openYouEntry(tester, title);
+  }
   return (settings: settings, notifier: notifier);
 }
 
@@ -62,14 +67,16 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    await openSettings(tester);
-    await tester.scrollUntilVisible(
-      find.text(l10n.settingsSubscriptions),
-      200,
-      scrollable: find.byType(Scrollable).first,
+    await openSettings(tester, openSection: false);
+    expect(
+      find.widgetWithText(ListTile, l10n.settingsSectionData),
+      findsOneWidget,
     );
-    expect(find.text(l10n.settingsNotifications), findsNothing);
-    expect(tile(l10n), findsNothing);
+    expect(
+      find.widgetWithText(ListTile, l10n.settingsSectionNotifications),
+      findsNothing,
+    );
+    expect(find.text(l10n.settingsNotifyNewEpisodes), findsNothing);
   });
 
   testWidgets('shows the stored value', (tester) async {

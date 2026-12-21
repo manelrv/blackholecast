@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/domain/appearance_mode.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,9 +21,10 @@ Future<FakeAppearanceRepository> open(
     appearance: appearance,
     locale: locale,
   );
-  await openYouEntry(
+  await openSettingsSection(
     tester,
     lookupAppLocalizations(Locale(locale)).settingsTitle,
+    SettingsSection.general,
   );
   return appearance;
 }
@@ -44,10 +47,12 @@ void main() {
     expect(find.text(l10n.settingsAppearance), findsOneWidget);
     expect(selected(tester), {AppearanceMode.system});
     expect(themeMode(tester), ThemeMode.system);
-    // Above the Playback section.
+    // Above the default episode order, in the General section.
     expect(
       tester.getTopLeft(find.text(l10n.settingsAppearance)).dy,
-      lessThan(tester.getTopLeft(find.text(l10n.settingsPlayback)).dy),
+      lessThan(
+        tester.getTopLeft(find.text(l10n.settingsDefaultEpisodeSort)).dy,
+      ),
     );
   });
 

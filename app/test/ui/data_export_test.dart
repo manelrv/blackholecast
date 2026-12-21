@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/domain/data_export.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -26,9 +28,10 @@ Future<void> openAndTap(
       fileSharerProvider.overrideWithValue(sharer),
     ],
   );
-  await openYouEntry(
+  await openSettingsSection(
     tester,
     lookupAppLocalizations(Locale(locale)).settingsTitle,
+    SettingsSection.data,
   );
   final tile = find.byKey(const ValueKey('settings-export-all'));
   await tester.scrollUntilVisible(tile, 200);
@@ -39,7 +42,7 @@ Future<void> openAndTap(
 void main() {
   testWidgets('the settings entry shows its title and hint', (tester) async {
     await pumpApp(tester, FakePodcastRepository());
-    await openYouEntry(tester, l10n.settingsTitle);
+    await openSettingsSection(tester, l10n.settingsTitle, SettingsSection.data);
     await tester.scrollUntilVisible(find.text(l10n.settingsExportAllData), 200);
     expect(find.text(l10n.settingsExportAllData), findsOneWidget);
     expect(find.text(l10n.settingsExportAllDataHint), findsOneWidget);

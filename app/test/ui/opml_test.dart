@@ -1,3 +1,6 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -78,7 +81,7 @@ Future<void> pump(
 /// Opens Settings, whose Subscriptions group holds the OPML import and export
 /// (the You tab no longer has an OPML entry).
 Future<void> openSettings(WidgetTester tester) async {
-  await openYouEntry(tester, l10n.settingsTitle);
+  await openSettingsSection(tester, l10n.settingsTitle, SettingsSection.data);
 }
 
 Future<void> tapSettingsImport(WidgetTester tester) async {

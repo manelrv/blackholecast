@@ -1,3 +1,6 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
+
 import 'dart:async';
 
 import 'package:blackholecast/app/platform_services.dart';
@@ -180,7 +183,11 @@ Future<void> openSettings(
       ...extra,
     ],
   );
-  await openYouEntry(tester, l(locale).settingsTitle);
+  await openSettingsSection(
+    tester,
+    l(locale).settingsTitle,
+    SettingsSection.transcription,
+  );
   await tester.scrollUntilVisible(
     find.text(l(locale).settingsTranscription),
     200,
@@ -642,10 +649,16 @@ void main() {
       await openSettings(tester, auto: true);
       await tester.tap(byKey('auto-transcription-model-change'));
       await tester.pumpAndSettle();
+      // The Storage group is in Downloads and storage, on screen.
       expect(
-        tester.getTopLeft(find.text(en.settingsStorage).first).dy,
-        lessThan(250),
+        tester
+            .widget<Text>(find.byKey(const ValueKey('settings-section-title')))
+            .data,
+        en.settingsSectionDownloads,
       );
+      final storage = tester.getTopLeft(find.text(en.settingsStorage).first);
+      expect(storage.dy, greaterThan(0));
+      expect(storage.dy, lessThan(tester.view.physicalSize.height));
     });
 
     testWidgets('open at login: off, then on; the state is read back', (

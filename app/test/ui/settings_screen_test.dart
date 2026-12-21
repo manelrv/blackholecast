@@ -3,6 +3,8 @@ import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/settings/account_screen.dart';
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/widgets/group_label.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +20,8 @@ Future<FakePlaybackSettingsRepository> openSettings(
   WidgetTester tester, {
   PlaybackSettings initial = const PlaybackSettings(),
   String locale = 'en',
+  // The section to open from the list; null stays on the list.
+  SettingsSection? section = SettingsSection.playback,
 }) async {
   final settings = FakePlaybackSettingsRepository(initial);
   await pumpApp(
@@ -26,10 +30,12 @@ Future<FakePlaybackSettingsRepository> openSettings(
     settings: settings,
     locale: locale,
   );
-  await openYouEntry(
-    tester,
-    lookupAppLocalizations(Locale(locale)).settingsTitle,
-  );
+  final title = lookupAppLocalizations(Locale(locale)).settingsTitle;
+  if (section == null) {
+    await openYouEntry(tester, title);
+  } else {
+    await openSettingsSection(tester, title, section);
+  }
   return settings;
 }
 
@@ -49,7 +55,12 @@ void main() {
 
   testWidgets('shows the Playback section with the defaults', (tester) async {
     await openSettings(tester);
-    expect(find.text(l10n.settingsPlayback), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('settings-section-title')))
+          .data,
+      l10n.settingsSectionPlayback,
+    );
     expect(
       find.widgetWithText(ListTile, l10n.settingsDefaultSpeed),
       findsOneWidget,
@@ -121,7 +132,7 @@ void main() {
   testWidgets('is localized (es)', (tester) async {
     await openSettings(tester, locale: 'es');
     final es = lookupAppLocalizations(const Locale('es'));
-    expect(find.text(es.settingsPlayback), findsOneWidget);
+    expect(find.text(es.settingsSectionPlayback), findsOneWidget);
     expect(find.text(es.settingsSkipBack), findsOneWidget);
     expect(find.text('15 segundos'), findsOneWidget);
     expect(find.text('1,0×'), findsOneWidget);
@@ -253,7 +264,10 @@ void main() {
 
     testWidgets('the default episode order row shows Newest first by default '
         'and offers the four orders (S4)', (tester) async {
-      final settings = await openSettings(tester);
+      final settings = await openSettings(
+        tester,
+        section: SettingsSection.general,
+      );
       await tester.ensureVisible(find.text(l10n.settingsDefaultEpisodeSort));
       await tester.pumpAndSettle();
       expect(
@@ -284,7 +298,10 @@ void main() {
     testWidgets('dismissing the default episode order dialog stores nothing', (
       tester,
     ) async {
-      final settings = await openSettings(tester);
+      final settings = await openSettings(
+        tester,
+        section: SettingsSection.general,
+      );
       await tester.ensureVisible(find.text(l10n.settingsDefaultEpisodeSort));
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.settingsDefaultEpisodeSort));
@@ -352,7 +369,7 @@ void main() {
     }
 
     testWidgets('mobile data is off by default, with its hint', (tester) async {
-      await openSettings(tester);
+      await openSettings(tester, section: SettingsSection.downloads);
       await reveal(tester, tile(l10n.settingsAllowMobileData));
       expect(find.text(l10n.settingsDownloads), findsOneWidget);
       expect(
@@ -366,12 +383,9 @@ void main() {
         'delete-after-listening switches (the latter on by default, S12)', (
       tester,
     ) async {
-      await openSettings(tester);
+      await openSettings(tester, section: SettingsSection.downloads);
       await reveal(tester, tile(l10n.settingsAllowMobileData));
-      // Voice boost (the test platform is Android), autoplay, continue with
-      // the podcast, mobile data, delete after listening and the
-      // new-episode notification.
-      expect(find.byType(SwitchListTile), findsNWidgets(6));
+      expect(find.byType(SwitchListTile), findsNWidgets(2));
       expect(
         tester
             .widget<SwitchListTile>(tile(l10n.settingsDeleteAfterListening))
@@ -381,7 +395,10 @@ void main() {
     });
 
     testWidgets('toggling mobile data stores the choice', (tester) async {
-      final settings = await openSettings(tester);
+      final settings = await openSettings(
+        tester,
+        section: SettingsSection.downloads,
+      );
       await reveal(tester, tile(l10n.settingsAllowMobileData));
       await tester.tap(tile(l10n.settingsAllowMobileData));
       await tester.pumpAndSettle();
@@ -397,6 +414,7 @@ void main() {
       await openSettings(
         tester,
         initial: const PlaybackSettings(allowMobileData: true),
+        section: SettingsSection.downloads,
       );
       await reveal(tester, tile(l10n.settingsAllowMobileData));
       expect(
@@ -408,7 +426,11 @@ void main() {
     for (final locale in ['es', 'ca']) {
       testWidgets('$locale: texts are translated', (tester) async {
         final t = lookupAppLocalizations(Locale(locale));
-        await openSettings(tester, locale: locale);
+        await openSettings(
+          tester,
+          locale: locale,
+          section: SettingsSection.downloads,
+        );
         await reveal(tester, tile(t.settingsAllowMobileData));
         expect(find.text(t.settingsDownloads), findsOneWidget);
         expect(find.text(t.settingsAllowMobileDataHint), findsOneWidget);
@@ -424,7 +446,7 @@ void main() {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await openSettings(tester);
+      await openSettings(tester, section: SettingsSection.downloads);
       await reveal(tester, tile(l10n.settingsAllowMobileData));
       expect(tester.takeException(), isNull);
     });
@@ -436,32 +458,27 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('Settings has a display title and the seven labelled groups '
-        'in order, Subscriptions holding the OPML rows', (tester) async {
-      await openSettings(tester);
+    testWidgets('Settings has a display title and lists the sections in '
+        'order, Subscriptions and data holding the OPML rows', (tester) async {
+      await openSettings(tester, section: null);
       expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
-      double y(String t) => tester.getTopLeft(find.text(t).first).dy;
-      final labels = [
-        l10n.settingsAppearance,
-        l10n.settingsPlayback,
-        l10n.settingsDownloads,
-        l10n.settingsNotifications,
-        l10n.settingsSubscriptions,
-        l10n.settingsAccount,
-        l10n.settingsAbout,
+      final titles = [
+        l10n.settingsSectionGeneral,
+        l10n.settingsSectionPlayback,
+        l10n.settingsSectionDownloads,
+        l10n.settingsSectionTranscription,
+        l10n.settingsSectionNotifications,
+        l10n.settingsSectionData,
+        l10n.settingsSectionAccountAbout,
       ];
-      for (final label in labels) {
-        expect(find.widgetWithText(GroupLabel, label), findsOneWidget);
-      }
       final ys = [
-        for (final label in labels)
-          tester.getTopLeft(find.widgetWithText(GroupLabel, label)).dy,
+        for (final title in titles)
+          tester.getTopLeft(find.widgetWithText(ListTile, title)).dy,
       ];
       expect(ys, [...ys]..sort());
-      expect(
-        y(l10n.settingsAppearance),
-        lessThan(y(l10n.settingsDefaultSpeed)),
-      );
+      expect(find.byKey(const ValueKey('settings-opml-import')), findsNothing);
+      await tester.tap(find.widgetWithText(ListTile, l10n.settingsSectionData));
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('settings-opml-import')),
         findsOneWidget,
@@ -470,28 +487,32 @@ void main() {
         find.byKey(const ValueKey('settings-opml-export')),
         findsOneWidget,
       );
-      expect(y(l10n.settingsSubscriptions), lessThan(y(l10n.opmlImportAction)));
-      expect(y(l10n.settingsExportOpml), lessThan(y(l10n.settingsAccount)));
+      double y(String t) => tester.getTopLeft(find.text(t).first).dy;
+      expect(y(l10n.opmlImportAction), lessThan(y(l10n.settingsExportOpml)));
     });
 
     for (final locale in ['es', 'ca']) {
-      testWidgets('$locale: group labels and About are translated', (
+      testWidgets('$locale: section titles and About are translated', (
         tester,
       ) async {
         final t = lookupAppLocalizations(Locale(locale));
-        await openSettings(tester, locale: locale);
-        for (final label in [
-          t.settingsAppearance,
-          t.settingsPlayback,
-          t.settingsDownloads,
-          t.settingsNotifications,
-          t.settingsSubscriptions,
-          t.settingsAccount,
-          t.settingsAbout,
+        await openSettings(tester, locale: locale, section: null);
+        for (final title in [
+          t.settingsSectionGeneral,
+          t.settingsSectionPlayback,
+          t.settingsSectionDownloads,
+          t.settingsSectionTranscription,
+          t.settingsSectionNotifications,
+          t.settingsSectionData,
+          t.settingsSectionAccountAbout,
         ]) {
-          await reveal(tester, find.widgetWithText(GroupLabel, label));
-          expect(find.widgetWithText(GroupLabel, label), findsOneWidget);
+          expect(find.widgetWithText(ListTile, title), findsOneWidget);
         }
+        await tester.tap(
+          find.widgetWithText(ListTile, t.settingsSectionAccountAbout),
+        );
+        await tester.pumpAndSettle();
+        await reveal(tester, find.widgetWithText(GroupLabel, t.settingsAbout));
         expect(find.text(t.aboutVersion(appVersion, appBuild)), findsOneWidget);
         expect(
           t.aboutVersion(appVersion, appBuild),
@@ -506,7 +527,7 @@ void main() {
 
     testWidgets('About shows the version, the privacy line and opens the '
         'licenses page', (tester) async {
-      await openSettings(tester);
+      await openSettings(tester, section: SettingsSection.accountAbout);
       await reveal(tester, find.text(l10n.aboutLicenses));
       expect(
         find.text(l10n.aboutVersion(appVersion, appBuild)),
@@ -519,7 +540,7 @@ void main() {
     });
 
     testWidgets('the Account row opens the account details', (tester) async {
-      await openSettings(tester);
+      await openSettings(tester, section: SettingsSection.accountAbout);
       final row = find.widgetWithText(ListTile, l10n.settingsAccount);
       await reveal(tester, row);
       await tester.tap(row);
@@ -527,7 +548,10 @@ void main() {
       expect(find.byType(AccountScreen), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings-section-title')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('switches are in the text colour, never amber', (tester) async {
@@ -550,7 +574,11 @@ void main() {
         tester.view.physicalSize = const Size(320, 640);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        await openSettings(tester, locale: locale);
+        await openSettings(
+          tester,
+          locale: locale,
+          section: SettingsSection.accountAbout,
+        );
         await reveal(
           tester,
           find.text(lookupAppLocalizations(Locale(locale)).aboutPrivacy),

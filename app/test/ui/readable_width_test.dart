@@ -1,3 +1,7 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
+import 'package:blackholecast/ui/settings/settings_section.dart'
+    show SettingsSectionBody;
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
@@ -107,11 +111,15 @@ void main() {
       );
     });
 
-    testWidgets('settings: header and rows are capped and centred', (
+    testWidgets('settings: the pane rows are capped and centred in the pane', (
       tester,
     ) async {
       await _pump(tester, 1400);
-      await openYouEntry(tester, l10n.settingsTitle);
+      await openSettingsSection(
+        tester,
+        l10n.settingsTitle,
+        SettingsSection.playback,
+      );
       final screen = tester.getRect(
         find
             .ancestor(
@@ -121,11 +129,15 @@ void main() {
             .first,
       );
       expect(screen.width, greaterThan(readableMaxWidth));
-      _expectCapped(tester, find.byType(ScreenHeader), screen);
+      // The header spans the sidebar and the pane; the section list is a
+      // sidebar, and the rows of the selected section are capped in the pane.
+      expect(tester.getSize(find.byType(ScreenHeader)).width, screen.width);
+      final pane = tester.getRect(find.byType(SettingsSectionBody));
+      expect(pane.width, greaterThan(readableMaxWidth));
       _expectCapped(
         tester,
         find.widgetWithText(ListTile, l10n.settingsDefaultSpeed),
-        screen,
+        pane,
       );
     });
 
@@ -163,7 +175,11 @@ void main() {
 
     testWidgets('settings rows keep the full width', (tester) async {
       await _pump(tester, 390);
-      await openYouEntry(tester, l10n.settingsTitle);
+      await openSettingsSection(
+        tester,
+        l10n.settingsTitle,
+        SettingsSection.playback,
+      );
       expect(tester.getSize(find.byType(ScreenHeader)).width, 390);
       expect(
         tester

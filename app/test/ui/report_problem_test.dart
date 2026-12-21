@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/domain/account_repository.dart';
 import 'package:blackholecast/domain/sync.dart';
@@ -42,7 +44,11 @@ void main() {
         ],
       ],
     );
-    await openYouEntry(tester, l(locale).settingsTitle);
+    await openSettingsSection(
+      tester,
+      l(locale).settingsTitle,
+      SettingsSection.accountAbout,
+    );
   }
 
   Finder entry(String locale) =>

@@ -1,3 +1,6 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
+
 import 'dart:async';
 
 import 'package:blackholecast/domain/account_repository.dart';
@@ -44,7 +47,11 @@ void main() {
           externalLinkOpenerProvider.overrideWithValue(opener),
       ],
     );
-    await openYouEntry(tester, l10nOf(locale).settingsTitle);
+    await openSettingsSection(
+      tester,
+      l10nOf(locale).settingsTitle,
+      SettingsSection.accountAbout,
+    );
     // The account details open from the Account row of Settings (S10).
     final row = find.widgetWithText(ListTile, l10nOf(locale).settingsAccount);
     await tester.ensureVisible(row);
