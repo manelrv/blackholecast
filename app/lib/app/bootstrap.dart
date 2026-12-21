@@ -68,12 +68,14 @@ import '../domain/queue_advancer.dart';
 import '../data/file_drop/method_channel_file_drop_source.dart';
 import '../data/local_files/method_channel_watched_folder.dart';
 import '../data/opml/incoming_opml_source.dart';
+import '../data/share/incoming_share_source.dart';
 import '../data/shortcuts/intents_shortcut_source.dart';
 import '../data/shortcuts/quick_actions_platform.dart';
 import '../data/window/method_channel_desktop_window.dart';
 import '../data/window/method_channel_window_controls_source.dart';
 import '../domain/sleep_timer.dart';
 import '../state/first_run.dart';
+import '../state/share_links.dart';
 import '../state/watched_folder.dart';
 import '../state/whats_new.dart';
 import '../state/providers.dart';
@@ -527,6 +529,10 @@ Future<List<Override>> bootstrapAudio({
     if (currentPlatformServices.openedFiles)
       incomingOpmlSourceProvider.overrideWithValue(
         MethodChannelIncomingOpmlSource(),
+      ),
+    if (currentPlatformServices.shareLinks)
+      incomingShareSourceProvider.overrideWithValue(
+        MethodChannelIncomingShareSource(),
       ),
     if (currentPlatformServices.fileDrop)
       fileDropSourceProvider.overrideWithValue(MethodChannelFileDropSource()),

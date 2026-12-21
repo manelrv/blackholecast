@@ -19,6 +19,7 @@ void main() {
         unifiedTitleBar: false,
         onDeviceTranscription: true,
         openedFiles: true,
+        shareLinks: true,
         shareIntake: true,
         carPlay: true,
       );
@@ -42,6 +43,7 @@ void main() {
           unifiedTitleBar: false,
           onDeviceTranscription: true,
           openedFiles: true,
+          shareLinks: true,
           shareIntake: true,
           watchedFolder: true,
         );

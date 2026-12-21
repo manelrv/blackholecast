@@ -17,6 +17,7 @@ import 'lifecycle_flush.dart';
 import 'notification_open_automation.dart';
 import 'file_drop_automation.dart';
 import 'opml_open_automation.dart';
+import 'share_link_automation.dart';
 import 'watched_folder_automation.dart';
 import 'refresh_on_resume.dart';
 import 'shortcuts_automation.dart';
@@ -77,8 +78,10 @@ class BlackholeCastApp extends ConsumerWidget {
       ),
       home: const NotificationOpenAutomation(
         child: OpmlOpenAutomation(
-          child: FileDropAutomation(
-            child: WatchedFolderAutomation(child: AppShell()),
+          child: ShareLinkAutomation(
+            child: FileDropAutomation(
+              child: WatchedFolderAutomation(child: AppShell()),
+            ),
           ),
         ),
       ),

@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:blackholecast/domain/share_link.dart';
 
-/// Share API double: records the requests and answers with [link], or fails
-/// with [error]. While [gate] is set, [create] waits for it.
+/// Share API double.
+///
+/// [create] records the requests and answers with [link], or fails with
+/// [error]; while [gate] is set it waits for it. [byCode] answers from
+/// [records] by code (a code not listed is unknown) or throws [failure], and
+/// records the codes asked.
 class FakeShareApi implements ShareApi {
   FakeShareApi({Uri? link})
     : link = link ?? Uri.parse('https://share.blackholecast.com/k3m9x2tqa');
@@ -13,6 +17,10 @@ class FakeShareApi implements ShareApi {
   Future<void>? gate;
   final requests = <ShareRequest>[];
 
+  final records = <String, SharedItem>{};
+  Object? failure;
+  final asked = <String>[];
+
   @override
   Future<Uri> create(ShareRequest request) async {
     requests.add(request);
@@ -20,5 +28,12 @@ class FakeShareApi implements ShareApi {
     final failure = error;
     if (failure != null) throw failure;
     return link;
+  }
+
+  @override
+  Future<SharedItem?> byCode(String code) async {
+    asked.add(code);
+    if (failure != null) throw failure!;
+    return records[code];
   }
 }
