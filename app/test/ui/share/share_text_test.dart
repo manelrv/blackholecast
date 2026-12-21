@@ -58,8 +58,8 @@ void main() {
           link: at,
           at: const Duration(minutes: 12, seconds: 30),
         ),
-        'He escuchado «Piloto» de Alfa en BlackholeCast, desde el 12:30. '
-        'Escúchalo aquí: $link?t=750\n'
+        'Escucha «Piloto» de Alfa desde el 12:30 en BlackholeCast: '
+        '$link?t=750\n'
         'Si no tienes la app: https://blackholecast.com/es/',
       );
     });
@@ -72,7 +72,11 @@ void main() {
           link: at,
           at: const Duration(minutes: 12, seconds: 30),
         ),
-        contains('starting at 12:30. Listen here: $link?t=750'),
+        equals(
+          'Listen to “Pilot” from Alpha starting at 12:30 on BlackholeCast: '
+          '$link?t=750\n'
+          'Don’t have the app? https://blackholecast.com/',
+        ),
       );
       expect(
         shareEpisodeText(
@@ -82,7 +86,11 @@ void main() {
           link: at,
           at: const Duration(minutes: 12, seconds: 30),
         ),
-        contains('des del 12:30. Escolta’l aquí: $link?t=750'),
+        equals(
+          'Escolta «Pilot» de Alfa des del 12:30 a BlackholeCast: '
+          '$link?t=750\n'
+          'Si no tens l’app: https://blackholecast.com/ca/',
+        ),
       );
     });
   });

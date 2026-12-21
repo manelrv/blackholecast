@@ -170,7 +170,10 @@ void main() {
         find.text(lookupAppLocalizations(const Locale('es')).shareAtMinute),
       );
       await tester.pumpAndSettle();
-      expect(env.sharer.texts.single, contains('desde el 1:02:03.'));
+      expect(
+        env.sharer.texts.single,
+        contains('desde el 1:02:03 en BlackholeCast: '),
+      );
       expect(env.sharer.texts.single, contains('${env.api.link}?t=3723\n'));
       expect(
         env.sharer.texts.single,

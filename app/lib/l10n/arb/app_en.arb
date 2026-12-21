@@ -4257,7 +4257,7 @@
   "@shareFailed": {"description": "Message when the share link could not be created (offline or server error); nothing is shared."},
   "shareEpisodeText": "I listened to “{episode}” from {podcast} on BlackholeCast. Listen here: {link}\nDon’t have the app? {appUrl}",
   "@shareEpisodeText": {"description": "Text shared for an episode. The link is followed by the localized landing page of the app for people who do not have it.", "placeholders": {"episode": {"type": "String"}, "podcast": {"type": "String"}, "link": {"type": "String"}, "appUrl": {"type": "String"}}},
-  "shareEpisodeAtText": "I listened to “{episode}” from {podcast} on BlackholeCast, starting at {time}. Listen here: {link}\nDon’t have the app? {appUrl}",
+  "shareEpisodeAtText": "Listen to “{episode}” from {podcast} starting at {time} on BlackholeCast: {link}\nDon’t have the app? {appUrl}",
   "@shareEpisodeAtText": {"description": "Text shared for an episode at a minute; time is like 12:30 or 1:05:09.", "placeholders": {"episode": {"type": "String"}, "podcast": {"type": "String"}, "time": {"type": "String"}, "link": {"type": "String"}, "appUrl": {"type": "String"}}},
   "sharePodcastText": "I recommend {podcast} on BlackholeCast. Listen here: {link}\nDon’t have the app? {appUrl}",
   "@sharePodcastText": {"description": "Text shared for a podcast.", "placeholders": {"podcast": {"type": "String"}, "link": {"type": "String"}, "appUrl": {"type": "String"}}},

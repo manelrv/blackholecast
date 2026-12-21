@@ -1127,7 +1127,7 @@
   "shareCreating": "Creando enlace…",
   "shareFailed": "No se pudo crear el enlace. Comprueba tu conexión e inténtalo de nuevo.",
   "shareEpisodeText": "He escuchado «{episode}» de {podcast} en BlackholeCast. Escúchalo aquí: {link}\nSi no tienes la app: {appUrl}",
-  "shareEpisodeAtText": "He escuchado «{episode}» de {podcast} en BlackholeCast, desde el {time}. Escúchalo aquí: {link}\nSi no tienes la app: {appUrl}",
+  "shareEpisodeAtText": "Escucha «{episode}» de {podcast} desde el {time} en BlackholeCast: {link}\nSi no tienes la app: {appUrl}",
   "sharePodcastText": "Te recomiendo {podcast} en BlackholeCast. Escúchalo aquí: {link}\nSi no tienes la app: {appUrl}",
   "shareRadioText": "Estoy escuchando {station} en BlackholeCast. Sintoniza aquí: {link}\nSi no tienes la app: {appUrl}",
   "widgetNothingPlaying": "Nada en reproducción",
