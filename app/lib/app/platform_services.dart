@@ -108,8 +108,7 @@ class PlatformServices {
 
   /// Share links (`https://share.blackholecast.com/<code>`, and
   /// `blackholecast://share/<code>`) opened with the app reach it through the
-  /// `blackholecast/share_open` channel (iOS, Android). macOS has no URL
-  /// scheme registered yet.
+  /// `blackholecast/share_open` channel (iOS, Android, macOS).
   final bool shareLinks;
 
   /// Audio files dragged onto the window reach My files through the
@@ -211,7 +210,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     clientDecorations: pcDesktop,
     ctrlShortcuts: pcDesktop,
     openedFiles: ios || android || platform == TargetPlatform.macOS,
-    shareLinks: ios || android,
+    shareLinks: ios || android || platform == TargetPlatform.macOS,
     fileDrop: platform == TargetPlatform.macOS,
     shareIntake: ios || android,
     watchedFolder: android,

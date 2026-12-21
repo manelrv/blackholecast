@@ -68,9 +68,22 @@ void main() {
         autoTranscription: true,
         lowBatteryGate: true,
         openedFiles: true,
+        shareLinks: true,
         fileDrop: true,
       );
       expect(platformServicesFor(TargetPlatform.macOS), s);
+    });
+
+    test('share links reach the app on iOS, Android and macOS only', () {
+      for (final p in TargetPlatform.values) {
+        expect(
+          platformServicesFor(p).shareLinks,
+          p == TargetPlatform.iOS ||
+              p == TargetPlatform.android ||
+              p == TargetPlatform.macOS,
+          reason: '$p',
+        );
+      }
     });
 
     test('the low-battery gate of automatic transcription is real on macOS '

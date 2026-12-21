@@ -18,6 +18,7 @@ import '../episode/episode_detail_screen.dart';
 import '../player/player_screen.dart';
 import '../podcast/podcast_preview_screen.dart';
 import '../podcast/podcast_screen.dart';
+import '../shell/shell_open.dart';
 
 /// How long the "Play from 12:30" offer stays on screen.
 const sharePlayOfferDuration = Duration(seconds: 15);
@@ -106,22 +107,31 @@ Podcast? _followed(WidgetRef ref, Uri feedUrl) {
 void _openPodcast(WidgetRef ref, NavigatorState navigator, SharedItem item) {
   final feedUrl = item.feedUrl!;
   final followed = _followed(ref, feedUrl);
-  unawaited(
-    navigator.push<void>(
-      MaterialPageRoute(
-        builder: (_) => followed != null
-            ? PodcastScreen(podcast: followed)
-            : PodcastPreviewScreen(
-                result: SearchResult(
-                  feedUrl: feedUrl,
-                  title: item.podcastTitle ?? item.title,
-                  source: SearchSource.server,
-                  imageUrl: item.imageUrl,
-                ),
-              ),
-      ),
-    ),
+  _show(
+    ref,
+    navigator,
+    (_) => followed != null
+        ? PodcastScreen(podcast: followed)
+        : PodcastPreviewScreen(
+            result: SearchResult(
+              feedUrl: feedUrl,
+              title: item.podcastTitle ?? item.title,
+              source: SearchSource.server,
+              imageUrl: item.imageUrl,
+            ),
+          ),
   );
+}
+
+/// Puts a screen on top: in the desktop shell, on the destination on screen
+/// (the sidebar and the other chrome stay, and back works like anywhere in
+/// the shell); on a phone, over the whole app.
+void _show(WidgetRef ref, NavigatorState navigator, WidgetBuilder builder) {
+  if (ref.read(platformServicesProvider).desktopWindow) {
+    ref.read(shellOpenProvider.notifier).open(ShellOpenTab.current, builder);
+  } else {
+    unawaited(navigator.push<void>(MaterialPageRoute(builder: builder)));
+  }
 }
 
 /// Opens the episode of [item] and returns the podcast and episode it is of;
@@ -158,13 +168,10 @@ Future<(Podcast, Episode)?> _openEpisode(
     _openPodcast(ref, navigator, item);
   }
   final shownEpisode = episode;
-  unawaited(
-    navigator.push<void>(
-      MaterialPageRoute(
-        builder: (_) =>
-            EpisodeDetailScreen(podcast: shown, episode: shownEpisode),
-      ),
-    ),
+  _show(
+    ref,
+    navigator,
+    (_) => EpisodeDetailScreen(podcast: shown, episode: shownEpisode),
   );
   return (shown, shownEpisode);
 }

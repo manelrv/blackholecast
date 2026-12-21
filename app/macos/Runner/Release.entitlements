@@ -8,5 +8,9 @@
 	<true/>
 	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:share.blackholecast.com</string>
+	</array>
 </dict>
 </plist>
