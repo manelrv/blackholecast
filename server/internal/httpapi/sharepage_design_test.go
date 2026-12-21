@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -417,8 +419,8 @@ func TestShareCoverTintIsWrittenOnceNotOnEveryRequest(t *testing.T) {
 	for range 4 {
 		page(h, "/podabc234/cover", "")
 	}
-	if rs.writes != 1 {
-		t.Errorf("tint written %d times for 4 cover requests, want 1", rs.writes)
+	if rs.writes.Load() != 1 {
+		t.Errorf("tint written %d times for 4 cover requests, want 1", rs.writes.Load())
 	}
 }
 
@@ -437,7 +439,7 @@ func TestShareCoverTintWriteFailureStillServesTheCover(t *testing.T) {
 
 func TestShareRefreshWithAnotherCoverForgetsTheTint(t *testing.T) {
 	f := seeded(t, podcastShare())
-	if err := f.SetShareTint(context.Background(), "podabc234", 4); err != nil {
+	if _, err := f.SetShareTint(context.Background(), "podabc234", podcastShare().ImageURL, 4); err != nil {
 		t.Fatal(err)
 	}
 	h := shareSite(f)
@@ -457,14 +459,103 @@ func TestShareRefreshWithAnotherCoverForgetsTheTint(t *testing.T) {
 // tintCounter counts (and can fail) the tint writes.
 type tintCounter struct {
 	store.ShareStore
-	writes int
+	writes atomic.Int32
 	fail   bool
 }
 
-func (c *tintCounter) SetShareTint(ctx context.Context, code string, tint int) error {
-	c.writes++
+func (c *tintCounter) SetShareTint(ctx context.Context, code, imageURL string, tint int) (bool, error) {
+	c.writes.Add(1)
 	if c.fail {
-		return context.DeadlineExceeded
+		return false, context.DeadlineExceeded
 	}
-	return c.ShareStore.SetShareTint(ctx, code, tint)
+	return c.ShareStore.SetShareTint(ctx, code, imageURL, tint)
+}
+
+// Concurrent first requests share one fetch (the origin is asked once), and
+// only the request that fetched writes the tint: one write, not one per request.
+func TestShareCoverConcurrentRequestsWriteTheTintOnce(t *testing.T) {
+	body := solidPNG(t, color.NRGBA{30, 200, 40, 255})
+	release := make(chan struct{})
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		<-release
+		w.Write(body)
+	})
+	s := podcastShare()
+	s.ImageURL = up.srv.URL + "/c.png"
+	rs := &tintCounter{ShareStore: seeded(t, s)}
+	h := shareSite(rs, withTestImageClient())
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if rec := page(h, "/podabc234/cover", ""); rec.Code != 200 {
+				t.Errorf("cover: %d", rec.Code)
+			}
+		}()
+	}
+	time.Sleep(200 * time.Millisecond) // let every request join the one fetch
+	close(release)
+	wg.Wait()
+	if up.hits.Load() != 1 || rs.writes.Load() != 1 {
+		t.Errorf("origin hits = %d, tint writes = %d, want 1 and 1", up.hits.Load(), rs.writes.Load())
+	}
+	if got := tintOfPage(t, h, "/podabc234"); got != "4" {
+		t.Errorf("tint = %s, want 4", got)
+	}
+}
+
+// A refresh that replaces the cover while the old cover is being fetched: the
+// old fetch's bucket must not land on the new record.
+func TestShareCoverFetchedBeforeARefreshDoesNotTintTheNewCover(t *testing.T) {
+	body := solidPNG(t, color.NRGBA{30, 200, 40, 255})
+	started, release := make(chan struct{}), make(chan struct{})
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release
+		w.Write(body)
+	})
+	s := podcastShare()
+	s.ImageURL = up.srv.URL + "/old.png"
+	f := seeded(t, s)
+	h := shareSite(f, withTestImageClient())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		page(h, "/podabc234/cover", "")
+	}()
+	<-started
+	again := s
+	again.ImageURL = "https://cdn.example.com/new.jpg"
+	if _, _, err := f.UpsertShare(context.Background(), again, t0); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	<-done
+	rec, err := f.GetShare(context.Background(), "podabc234")
+	if err != nil || rec.ImageURL != again.ImageURL || rec.Tint != nil {
+		t.Errorf("new record: url=%s tint=%v err=%v; the old cover's tint must not be stored", rec.ImageURL, rec.Tint, err)
+	}
+}
+
+// A podcast and its episode often share one cover URL: the cover is fetched
+// once, and each record still gets its tint.
+func TestShareRecordsSharingACoverURLAreEachTinted(t *testing.T) {
+	body := solidPNG(t, color.NRGBA{30, 200, 40, 255})
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(body) })
+	pod, ep := podcastShare(), episodeShare()
+	pod.ImageURL, ep.ImageURL = up.srv.URL+"/c.png", up.srv.URL+"/c.png"
+	rs := &tintCounter{ShareStore: seeded(t, pod, ep)}
+	h := shareSite(rs, withTestImageClient())
+	for _, target := range []string{"/podabc234/cover", "/epiabc234/cover", "/podabc234/cover", "/epiabc234/cover"} {
+		page(h, target, "")
+	}
+	if up.hits.Load() != 1 || rs.writes.Load() != 2 {
+		t.Errorf("origin hits = %d, tint writes = %d, want 1 and 2", up.hits.Load(), rs.writes.Load())
+	}
+	for _, target := range []string{"/podabc234", "/epiabc234"} {
+		if got := tintOfPage(t, h, target); got != "4" {
+			t.Errorf("%s tint = %s, want 4", target, got)
+		}
+	}
 }

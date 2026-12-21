@@ -63,20 +63,20 @@ func (p *Postgres) UpsertShare(ctx context.Context, s Share, now time.Time) (Sha
 	return out, created, nil
 }
 
-// SetShareTint stores the cover's colour bucket. The range is checked here as
-// well as by the column, so a bad bucket is an error, not a database failure.
-func (p *Postgres) SetShareTint(ctx context.Context, code string, tint int) error {
+// SetShareTint stores the cover's colour bucket in one conditional statement:
+// the record must still have the cover the bucket was computed from, and a
+// different bucket. The range is checked here as well as by the column, so a
+// bad bucket is an error, not a database failure.
+func (p *Postgres) SetShareTint(ctx context.Context, code, imageURL string, tint int) (bool, error) {
 	if tint < 0 || tint > 11 {
-		return errors.New("store: share tint out of range")
+		return false, errors.New("store: share tint out of range")
 	}
-	tag, err := p.pool.Exec(ctx, `UPDATE shares SET tint = $2 WHERE code = $1`, code, tint)
+	tag, err := p.pool.Exec(ctx, `UPDATE shares SET tint = $2 WHERE code = $1 AND image_url = $3 AND tint IS DISTINCT FROM $2`,
+		code, tint, imageURL)
 	if err != nil {
-		return fail("set share tint", err)
+		return false, fail("set share tint", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return tag.RowsAffected() > 0, nil
 }
 
 func (p *Postgres) GetShare(ctx context.Context, code string) (Share, error) {

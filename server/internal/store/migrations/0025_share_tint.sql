@@ -5,6 +5,8 @@
 -- means not computed yet (the page uses the default bucket). Public metadata of
 -- the item. Additive and nullable: existing records keep working, the previous
 -- server binary ignores the column and a rollback needs no down migration.
+-- The table is small (one row per shared item), so adding the CHECK constraint
+-- costs nothing.
 
 ALTER TABLE shares ADD COLUMN IF NOT EXISTS tint smallint
     CHECK (tint BETWEEN 0 AND 11);

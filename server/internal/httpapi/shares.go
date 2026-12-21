@@ -399,6 +399,12 @@ func decodeStrictBody(w http.ResponseWriter, r *http.Request, v any, limit int64
 		badRequest(w, "body must be a single JSON object")
 		return false
 	}
+	// Decoding into a map keeps the last of a repeated name and drops the
+	// others: a body that says "durationSeconds" twice is refused instead.
+	if hasDuplicateKey(raw) {
+		badRequest(w, "body has a field name that is repeated")
+		return false
+	}
 	for name := range fields {
 		if !shareFields[name] {
 			badRequest(w, "body has a field that is not in the documented schema")
@@ -410,6 +416,33 @@ func decodeStrictBody(w http.ResponseWriter, r *http.Request, v any, limit int64
 		return false
 	}
 	return true
+}
+
+// hasDuplicateKey reports whether the top-level object of raw (already known
+// to be one valid JSON object) names a field twice. Names are compared after
+// unescaping, so "title" and "tit\u006ce" are the same name.
+func hasDuplicateKey(raw []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if _, err := dec.Token(); err != nil { // the opening brace
+		return false
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		name, ok := tok.(string)
+		if err != nil || !ok {
+			return false
+		}
+		if seen[name] {
+			return true
+		}
+		seen[name] = true
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return false
+		}
+	}
+	return false
 }
 
 // validShareURL is validSubmitURL (http or https, no userinfo, no secret-looking

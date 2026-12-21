@@ -43,22 +43,22 @@ func (f *Fake) UpsertShare(_ context.Context, s store.Share, now time.Time) (sto
 	return s, true, nil
 }
 
-func (f *Fake) SetShareTint(_ context.Context, code string, tint int) error {
+func (f *Fake) SetShareTint(_ context.Context, code, imageURL string, tint int) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.failure(); err != nil {
-		return err
+		return false, err
 	}
 	if tint < 0 || tint > 11 {
-		return errors.New("fake: share tint out of range")
+		return false, errors.New("fake: share tint out of range")
 	}
 	s, ok := f.shares[code]
-	if !ok {
-		return store.ErrNotFound
+	if !ok || s.ImageURL != imageURL || (s.Tint != nil && *s.Tint == tint) {
+		return false, nil
 	}
 	s.Tint = &tint
 	f.shares[code] = s
-	return nil
+	return true, nil
 }
 
 func (f *Fake) GetShare(_ context.Context, code string) (store.Share, error) {

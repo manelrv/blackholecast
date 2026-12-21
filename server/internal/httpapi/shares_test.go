@@ -619,3 +619,30 @@ func TestShareDurationSecondsLimits(t *testing.T) {
 		})
 	}
 }
+
+// A repeated field name would be dropped silently by map decoding and the last
+// value would win: refused, with nothing written.
+func TestShareCreateRejectsDuplicateFieldNames(t *testing.T) {
+	const feed = `"kind":"episode","feedUrl":"https://feeds.example.com/show.xml","episodeGuid":"ep-42"`
+	for name, body := range map[string]string{
+		"durationSeconds":        `{` + feed + `,"title":"T","durationSeconds":0,"durationSeconds":30}`,
+		"title":                  `{` + feed + `,"title":"A","title":"B"}`,
+		"kind":                   `{"kind":"podcast",` + feed + `,"title":"T"}`,
+		"null then value":        `{` + feed + `,"title":"T","description":null,"description":"x"}`,
+		"case variant":           `{` + feed + `,"title":"T","Title":"B"}`,
+		"escaped name duplicate": `{` + feed + `,"title":"T","tit\u006ce":"B"}`,
+		"object value":           `{` + feed + `,"title":"T","title":{"a":1}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newShares()
+			rec := postShare(shareAPI(s), body, "")
+			if rec.Code != http.StatusBadRequest || s.upserts.Load() != 0 {
+				t.Errorf("%d %s (store calls %d)", rec.Code, rec.Body, s.upserts.Load())
+			}
+		})
+	}
+	// The same names once each stay valid.
+	if rec := postShare(shareAPI(newShares()), episodeBody(nil), ""); rec.Code != http.StatusCreated {
+		t.Errorf("valid body: %d %s", rec.Code, rec.Body)
+	}
+}

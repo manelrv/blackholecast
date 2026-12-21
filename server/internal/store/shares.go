@@ -80,10 +80,12 @@ type ShareStore interface {
 	// new record's code belongs to another item (nothing stored). The caller
 	// validates s.
 	UpsertShare(ctx context.Context, s Share, now time.Time) (stored Share, created bool, err error)
-	// SetShareTint stores the colour bucket (0 to 11) of the record's cover;
-	// an error for a bucket out of range, ErrNotFound when there is no such
-	// record.
-	SetShareTint(ctx context.Context, code string, tint int) error
+	// SetShareTint stores the colour bucket (0 to 11) computed from the cover
+	// at imageURL, only when the record still has that cover and a different
+	// bucket: changed says whether a row was written. A bucket for a cover the
+	// record no longer has, an unknown code or the bucket already stored change
+	// nothing and are not errors; a bucket out of range is an error.
+	SetShareTint(ctx context.Context, code, imageURL string, tint int) (changed bool, err error)
 	// GetShare returns the record with the code; ErrNotFound when there is none.
 	GetShare(ctx context.Context, code string) (Share, error)
 	// ListSharesCreatedSince returns up to limit records created at or after

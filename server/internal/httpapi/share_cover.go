@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -51,6 +52,27 @@ type coverImage struct {
 	data  []byte
 	ctype string
 	tint  int // colour bucket of the cover, 0 to 11 (see share_tint.go)
+
+	mu     sync.Mutex
+	tinted map[string]bool // codes whose record has been given the tint of this cached cover
+}
+
+// claimTint is true for the first caller per code and cached cover: the one
+// request that checks and, if needed, writes the tint of that record. A burst
+// of requests that share one fetch (or the cache hits that follow) therefore
+// writes at most once per record, and records that share a cover URL (a
+// podcast and its episodes) each get their own tint from the one fetch.
+func (c *coverImage) claimTint(code string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.tinted[code] {
+		return false
+	}
+	if c.tinted == nil {
+		c.tinted = map[string]bool{}
+	}
+	c.tinted[code] = true
+	return true
 }
 
 // publicAddr reports whether ip is an address of the public internet: not
@@ -270,14 +292,8 @@ func (s *shareSite) serveCover(w http.ResponseWriter, r *http.Request) {
 	}
 	if c == nil {
 		c, cache = &coverImage{data: defaultCover, ctype: "image/jpeg"}, coverDefaultCache
-	} else if rec.Tint == nil || *rec.Tint != c.tint {
-		// The page reads the tint from the record, never from the cover: it
-		// renders without touching the image. Best effort; the cover is served
-		// either way. Steady state writes nothing (the stored bucket matches).
-		if err := s.cfg.shares.SetShareTint(r.Context(), rec.Code, c.tint); err != nil && r.Context().Err() == nil {
-			s.cfg.stats.StoreError("set share tint")
-			s.cfg.logger.Error("store operation failed", "op", "set share tint")
-		}
+	} else if c.claimTint(rec.Code) && (rec.Tint == nil || *rec.Tint != c.tint) {
+		s.storeTint(r.Context(), rec.Code, rec.ImageURL, c.tint)
 	}
 	h := w.Header()
 	h.Set("Content-Type", c.ctype)
@@ -287,6 +303,19 @@ func (s *shareSite) serveCover(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'")
 	h.Set("Referrer-Policy", "no-referrer")
 	_, _ = w.Write(c.data)
+}
+
+// storeTint keeps the colour bucket of a processed cover on a record. It names
+// the cover the bucket was computed from: the store drops it when a refresh has
+// replaced that cover meanwhile, and writes nothing when the bucket is already
+// there. The page reads the stored bucket and never touches the
+// image. Best effort: a failure leaves the fixed store line and the cover is
+// served either way.
+func (s *shareSite) storeTint(ctx context.Context, code, imageURL string, tint int) {
+	if _, err := s.cfg.shares.SetShareTint(ctx, code, imageURL, tint); err != nil && ctx.Err() == nil {
+		s.cfg.stats.StoreError("set share tint")
+		s.cfg.logger.Error("store operation failed", "op", "set share tint")
+	}
 }
 
 // declaredSize reads the width and height a GIF or WebP file declares in its
