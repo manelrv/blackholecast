@@ -174,12 +174,21 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+  # The app tests are the longest job (13-15 min on one machine), so they run
+  # on SHARDS machines, each with every SHARDS-th test file. flutter test's own
+  # --total-shards splits the tests inside every file instead, so each machine
+  # would still compile and load all the files (measured: a quarter of the
+  # tests took 55 % of the time, a quarter of the files 21 %).
   app-tests:
-    name: App tests
+    name: App tests (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     defaults:
       run:
         working-directory: app
@@ -204,9 +213,19 @@ jobs:
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Test
+        id: test
         # flutter test defaults to (processors - 2) test processes: 2 on the
-        # 4-vCPU hosted runner. Use all of them.
-        run: flutter test --concurrency=4
+        # 4-vCPU hosted runner. Use all of them. A shard with no files fails:
+        # flutter test without files would run the whole suite.
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 4
+        run: |
+          files=()
+          while IFS= read -r f; do files+=("$f"); done < <(find test -name '*_test.dart' | LC_ALL=C sort | awk -v n="$SHARDS" -v i="$SHARD" '(NR - 1) % n == i')
+          echo "Shard $SHARD of $SHARDS: ${#files[@]} test files"
+          if [ "${#files[@]}" -eq 0 ]; then echo "No test files for shard $SHARD."; exit 1; fi
+          flutter test --concurrency=4 "${files[@]}"
 
   linux-build:
     name: Linux build

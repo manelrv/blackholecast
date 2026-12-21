@@ -297,6 +297,76 @@ class ResultTests(Base):
         self.assertNotEqual(self.result("failure skipped skipped skipped skipped skipped"), 0)
 
 
+class AppTestShardTests(Base):
+    """The app tests run on several machines, each with a slice of the files."""
+
+    FILES = [
+        "test/a_test.dart", "test/b/c_test.dart", "test/b/d_test.dart",
+        "test/e_test.dart", "test/f/g/h_test.dart", "test/i_test.dart",
+        "test/j_test.dart",
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = extract_run("test")
+        with open(WORKFLOW, encoding="utf-8") as f:
+            code = f.read()
+        cls.block = re.search(
+            r"^  app-tests:\n(.*?)(?=^  \S|\Z)", code, re.S | re.M).group(1)
+
+    def shards(self):
+        return int(re.search(r"^          SHARDS: (\d+)$", self.block, re.M).group(1))
+
+    def run_shard(self, index, files):
+        app = os.path.join(self.tmp, "app")
+        for p in files + ["test/support/helper.dart"]:
+            self.write(app, p, "")
+        bin_dir = os.path.join(self.tmp, "bin")
+        args_file = os.path.join(self.tmp, "args-%d" % index)
+        self.write(self.tmp, "bin/flutter",
+                   '#!/bin/sh\nprintf "%%s\\n" "$@" > %s\n' % args_file)
+        os.chmod(os.path.join(bin_dir, "flutter"), 0o755)
+        proc, _ = self.run_script(
+            self.script, app,
+            {"SHARD": str(index), "SHARDS": str(self.shards()),
+             "PATH": bin_dir + os.pathsep + os.environ["PATH"]},
+            "bash -eo pipefail")
+        args = None
+        if os.path.exists(args_file):
+            with open(args_file, encoding="utf-8") as f:
+                args = f.read().splitlines()
+        return proc, args
+
+    def write(self, root, path, content):
+        full = os.path.join(root, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(content)
+
+    def test_the_matrix_runs_every_shard_once(self):
+        n = self.shards()
+        self.assertEqual(n, 4)
+        m = re.search(r"^        shard: \[(.*)\]$", self.block, re.M)
+        self.assertEqual([int(s) for s in m.group(1).split(",")], list(range(n)))
+        self.assertIn("fail-fast: false", self.block)
+
+    def test_the_shards_split_the_test_files_without_gaps_or_repeats(self):
+        seen = []
+        for i in range(self.shards()):
+            proc, args = self.run_shard(i, self.FILES)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(args[0], "test")
+            self.assertEqual(args[1], "--concurrency=4")
+            self.assertTrue(args[2:], "shard %d got no files" % i)
+            seen += args[2:]
+        self.assertEqual(sorted(seen), sorted(self.FILES))
+
+    def test_a_shard_without_files_fails_instead_of_running_everything(self):
+        proc, args = self.run_shard(3, self.FILES[:2])
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIsNone(args)
+
+
 class DcoTests(Base):
     """The `check` step of job `dco`: every non-merge commit in base..head has
     a Signed-off-by trailer, else the step fails and lists the offenders."""
