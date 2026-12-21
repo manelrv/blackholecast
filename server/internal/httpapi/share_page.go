@@ -101,7 +101,7 @@ func NewShareHandler(opts ...Option) http.Handler {
 	mux.HandleFunc("/", s.limited(s.serveNotFound))
 	var h http.Handler = mux
 	if cfg.stats != nil {
-		h = cfg.stats.Wrap(h)
+		h = cfg.stats.WrapShareHost(h)
 	}
 	return h
 }

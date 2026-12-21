@@ -15,6 +15,8 @@ type User struct {
 	ID        string
 	Email     string // normalized: trimmed, lower-cased
 	CreatedAt time.Time
+	// Created is true only in the result of the SignIn that created the user.
+	Created bool
 }
 
 // Session is an authenticated device session.

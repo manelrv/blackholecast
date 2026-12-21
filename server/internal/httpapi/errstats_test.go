@@ -3,6 +3,8 @@ package httpapi_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -95,4 +97,93 @@ func TestWithoutStatsTheHandlerWorksAsBefore(t *testing.T) {
 	e := newEnv(t)
 	e.mail.err = context.DeadlineExceeded
 	e.requestCode("a@example.com") // must not panic on nil counters
+}
+
+func TestStatsCountNewAccountsOnlyForFirstSignIns(t *testing.T) {
+	e, c := statsEnv(t)
+	e.signIn("a@example.com", "one")
+	e.signIn("a@example.com", "two") // the same account again
+	e.signIn("b@example.com", "one")
+	e.requestCode("c@example.com")
+	e.call("POST", "/v1/auth/token", map[string]string{"email": "c@example.com", "code": "000000", "device_name": "d"}, nil) // wrong code
+	if got := c.SnapshotAndReset().NewAccounts; got != 2 {
+		t.Errorf("new accounts = %d, want 2", got)
+	}
+	e.clock.t = e.clock.t.Add(48 * time.Hour)
+	e.signIn("a@example.com", "three") // known long ago
+	if got := c.SnapshotAndReset().NewAccounts; got != 0 {
+		t.Errorf("new accounts after a later sign in = %d, want 0", got)
+	}
+}
+
+func TestStatsCountDeletedAccountsOnlyWhenDeleted(t *testing.T) {
+	e, c := statsEnv(t)
+	tok := e.signIn("a@example.com", "d").AccessToken
+	e.st.FailAfter(1, errors.New("boom")) // authenticate passes, the delete fails
+	if rec := e.call("DELETE", "/v1/account", nil, bearer(tok)); rec.Code != 500 {
+		t.Fatalf("failing delete = %d", rec.Code)
+	}
+	if got := c.SnapshotAndReset().DeletedAccounts; got != 0 {
+		t.Errorf("deleted after a failure = %d, want 0", got)
+	}
+	if rec := e.call("DELETE", "/v1/account", nil, bearer(tok)); rec.Code != 204 {
+		t.Fatalf("delete = %d", rec.Code)
+	}
+	e.call("DELETE", "/v1/account", nil, bearer(tok)) // 401, already gone
+	if got := c.SnapshotAndReset().DeletedAccounts; got != 1 {
+		t.Errorf("deleted = %d, want 1", got)
+	}
+}
+
+func TestStatsCountSubmissionOutcomes(t *testing.T) {
+	f := &fakeSubmitter{known: map[string]bool{"https://a.example/known.xml": true}}
+	e, c := statsEnv(t, httpapi.WithSubmitter(f))
+	tok := e.signIn("a@example.com", "d").AccessToken
+	snap := func() map[string]int { return c.SnapshotAndReset().Submissions }
+	check := func(name string, got map[string]int, sub, add, ref int) {
+		t.Helper()
+		if got[errsummary.Submitted] != sub || got[errsummary.Added] != add || got[errsummary.Refused] != ref {
+			t.Errorf("%s: %v, want %d submitted, %d added, %d refused", name, got, sub, add, ref)
+		}
+	}
+	wantStatus(t, e.submit(tok, "https://a.example/known.xml"), "known")
+	check("known", snap(), 1, 0, 0)
+	wantStatus(t, e.submit(tok, "https://a.example/new.xml"), "submitted")
+	check("added", snap(), 1, 1, 0)
+	wantStatus(t, e.submit(tok, "https://a.example/new.xml"), "submitted") // answered from the cache
+	check("cached", snap(), 1, 0, 0)
+	e.wantError(e.submit(tok, "ftp://nope"), 400, "invalid_request")
+	check("invalid url", snap(), 0, 0, 0)
+	f.addErr = errors.New("boom")
+	e.wantError(e.submit(tok, "https://a.example/fail.xml"), 503, "submission_unavailable")
+	check("upstream failure", snap(), 1, 0, 1)
+	f.addErr = nil
+	for i := 0; i < 20; i++ {
+		e.submit(tok, fmt.Sprintf("https://a.example/n%d.xml", i))
+	}
+	c.SnapshotAndReset()
+	e.wantError(e.submit(tok, "https://a.example/over.xml"), 429, "rate_limited")
+	check("limited", snap(), 1, 0, 1)
+	e.call("POST", "/v1/podcasts/submit", submitBody("https://a.example/x.xml"), nil) // no token
+	check("unauthorized", snap(), 0, 0, 0)
+}
+
+func TestStatsCountSubmissionsOnlyWhenConfigured(t *testing.T) {
+	e, c := statsEnv(t)
+	tok := e.signIn("a@example.com", "d").AccessToken
+	e.wantError(e.submit(tok, "https://a.example/x.xml"), 503, "submission_unavailable")
+	if got := c.SnapshotAndReset().Submissions; len(got) != 0 {
+		t.Errorf("submissions = %v, want none", got)
+	}
+}
+
+func TestStatsTimeShareHostPagesInTheSharesGroup(t *testing.T) {
+	c := errsummary.New(fixedNow)
+	h := shareSite(newShares(), httpapi.WithStats(c))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/nosuchcode", nil))
+	s := c.SnapshotAndReset()
+	if s.Latency["shares"].Count() != 1 || s.Requests != 1 || len(s.Latency) != 1 {
+		t.Errorf("snapshot = %+v", s)
+	}
 }

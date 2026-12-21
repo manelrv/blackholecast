@@ -71,6 +71,9 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 			t.Fatalf("user = %+v", u1)
 		}
 		u2, _ := open(t, s, "a@example.com", "two")
+		if !u1.Created || u2.Created {
+			t.Errorf("Created: first sign in %v, second %v; want true, false", u1.Created, u2.Created)
+		}
 		if u2.ID != u1.ID {
 			t.Errorf("second sign in created another user: %q vs %q", u2.ID, u1.ID)
 		}

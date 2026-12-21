@@ -214,7 +214,7 @@ func (p *Postgres) SignIn(ctx context.Context, in SignInParams) (User, error) {
 		if err := tx.QueryRow(ctx,
 			`INSERT INTO users (email, created_at) VALUES ($1, $2)
 			 ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
-			 RETURNING id, email, created_at`, in.Email, in.Now).Scan(&u.ID, &u.Email, &u.CreatedAt); err != nil {
+			 RETURNING id, email, created_at, (xmax = 0)`, in.Email, in.Now).Scan(&u.ID, &u.Email, &u.CreatedAt, &u.Created); err != nil {
 			return false, fail("sign in", err)
 		}
 		u.CreatedAt = u.CreatedAt.UTC()

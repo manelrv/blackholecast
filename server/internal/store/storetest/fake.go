@@ -200,6 +200,7 @@ func (f *Fake) SignIn(_ context.Context, p store.SignInParams) (store.User, erro
 	if u.ID == "" {
 		u = store.User{ID: f.nextID(), Email: p.Email, CreatedAt: p.Now}
 		f.users[u.ID] = u
+		u.Created = true
 	}
 	f.openSession(u.ID, p.DeviceName, p.Tokens, p.Now)
 	return u, nil
