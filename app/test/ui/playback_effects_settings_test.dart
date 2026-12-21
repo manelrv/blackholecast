@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -32,9 +34,10 @@ void main() {
       locale: locale,
       overrides: [playbackEffectsStoreProvider.overrideWithValue(store)],
     );
-    await openYouEntry(
+    await openSettingsSection(
       tester,
       lookupAppLocalizations(Locale(locale)).settingsTitle,
+      SettingsSection.playback,
     );
     return store;
   }
@@ -62,14 +65,15 @@ void main() {
       ),
     );
     expect(boost.value, isFalse);
-    // Inside the Playback group, above Downloads.
+    // Inside the Playback section, below the skip rows, above the queue
+    // switches.
     expect(
       tester.getTopLeft(find.text(en.settingsTrimSilences)).dy,
-      greaterThan(tester.getTopLeft(find.text(en.settingsPlayback)).dy),
+      greaterThan(tester.getTopLeft(find.text(en.settingsSkipForward)).dy),
     );
     expect(
       tester.getTopLeft(find.text(en.settingsVoiceBoost)).dy,
-      lessThan(tester.getTopLeft(find.text(en.settingsDownloads)).dy),
+      lessThan(tester.getTopLeft(find.text(en.settingsAutoplayQueue)).dy),
     );
   });
 
@@ -160,7 +164,7 @@ void main() {
     tester,
   ) async {
     await open(tester, platform: TargetPlatform.macOS);
-    expect(find.text(en.settingsPlayback), findsOneWidget);
+    expect(find.text(en.settingsSectionPlayback), findsOneWidget);
     expect(find.text(en.settingsTrimSilences), findsNothing);
     expect(find.text(en.settingsVoiceBoost), findsNothing);
   });

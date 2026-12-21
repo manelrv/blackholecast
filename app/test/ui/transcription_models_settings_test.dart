@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -39,7 +41,11 @@ Future<void> open(
     speedStore: FakeTranscriptionSpeedStore(speeds),
     modelPreferences: prefs ?? FakeTranscriptionModelPreferences(),
   );
-  await openYouEntry(tester, l(locale).settingsTitle);
+  await openSettingsSection(
+    tester,
+    l(locale).settingsTitle,
+    SettingsSection.downloads,
+  );
   await tester.scrollUntilVisible(
     byKey('model-row-standard'),
     200,
@@ -141,7 +147,11 @@ void main() {
         ),
       ],
     );
-    await openYouEntry(tester, en.settingsTitle);
+    await openSettingsSection(
+      tester,
+      en.settingsTitle,
+      SettingsSection.downloads,
+    );
     await tester.scrollUntilVisible(
       find.text(en.settingsStorageImages),
       200,

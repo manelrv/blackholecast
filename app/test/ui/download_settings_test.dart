@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast_download_settings.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -175,7 +177,11 @@ void main() {
         settings: settings,
         locale: locale,
       );
-      await openYouEntry(tester, l(locale).settingsTitle);
+      await openSettingsSection(
+        tester,
+        l(locale).settingsTitle,
+        SettingsSection.downloads,
+      );
       return settings;
     }
 

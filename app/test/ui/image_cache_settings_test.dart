@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +22,11 @@ Future<FakeCoverCacheManager> open(
     locale: locale,
     coverCache: cache,
   );
-  await openYouEntry(tester, l(locale).settingsTitle);
+  await openSettingsSection(
+    tester,
+    l(locale).settingsTitle,
+    SettingsSection.downloads,
+  );
   await tester.scrollUntilVisible(
     find.byKey(const ValueKey('settings-clear-image-cache')),
     200,

@@ -414,6 +414,62 @@
   "@settingsTitle": {
     "description": "Title of the settings screen and tooltip of the gear button on the library."
   },
+  "settingsSectionGeneral": "General",
+  "@settingsSectionGeneral": {
+    "description": "Title of the General section of the settings list."
+  },
+  "settingsSectionGeneralSummary": "Appearance and default episode order",
+  "@settingsSectionGeneralSummary": {
+    "description": "One-line summary under the General section title in the settings list."
+  },
+  "settingsSectionPlayback": "Playback",
+  "@settingsSectionPlayback": {
+    "description": "Title of the Playback section of the settings list."
+  },
+  "settingsSectionPlaybackSummary": "Speed, skipping, effects, queue and headset",
+  "@settingsSectionPlaybackSummary": {
+    "description": "One-line summary under the Playback section title in the settings list."
+  },
+  "settingsSectionDownloads": "Downloads and storage",
+  "@settingsSectionDownloads": {
+    "description": "Title of the Downloads and storage section of the settings list."
+  },
+  "settingsSectionDownloadsSummary": "Mobile data, deleting, models and storage",
+  "@settingsSectionDownloadsSummary": {
+    "description": "One-line summary under the Downloads and storage section title in the settings list."
+  },
+  "settingsSectionTranscription": "Transcription",
+  "@settingsSectionTranscription": {
+    "description": "Title of the Transcription section of the settings list."
+  },
+  "settingsSectionTranscriptionSummary": "On-device transcription and your transcripts",
+  "@settingsSectionTranscriptionSummary": {
+    "description": "One-line summary under the Transcription section title in the settings list."
+  },
+  "settingsSectionNotifications": "Notifications",
+  "@settingsSectionNotifications": {
+    "description": "Title of the Notifications section of the settings list."
+  },
+  "settingsSectionNotificationsSummary": "Alerts for new episodes",
+  "@settingsSectionNotificationsSummary": {
+    "description": "One-line summary under the Notifications section title in the settings list."
+  },
+  "settingsSectionData": "Subscriptions and data",
+  "@settingsSectionData": {
+    "description": "Title of the Subscriptions and data section of the settings list."
+  },
+  "settingsSectionDataSummary": "OPML, export and import your data",
+  "@settingsSectionDataSummary": {
+    "description": "One-line summary under the Subscriptions and data section title in the settings list."
+  },
+  "settingsSectionAccountAbout": "Account and about",
+  "@settingsSectionAccountAbout": {
+    "description": "Title of the Account and about section of the settings list."
+  },
+  "settingsSectionAccountAboutSummary": "Your account and the app's details",
+  "@settingsSectionAccountAboutSummary": {
+    "description": "One-line summary under the Account and about section title in the settings list."
+  },
   "settingsAppearance": "Appearance",
   "@settingsAppearance": {
     "description": "Heading of the appearance section of the settings screen."

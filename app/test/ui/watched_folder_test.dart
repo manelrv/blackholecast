@@ -1,3 +1,6 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
+
 import 'dart:async';
 
 import 'package:blackholecast/app/platform_services.dart';
@@ -161,7 +164,11 @@ void main() {
       TargetPlatform target = TargetPlatform.android,
     }) async {
       await pump(tester, target: target);
-      await openYouEntry(tester, l10n.settingsTitle);
+      await openSettingsSection(
+        tester,
+        l10n.settingsTitle,
+        SettingsSection.downloads,
+      );
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('settings-clear-image-cache')),
         200,

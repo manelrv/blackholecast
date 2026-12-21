@@ -1,3 +1,6 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -50,9 +53,10 @@ Future<FakeThemeChoiceRepository> open(
       ),
     ],
   );
-  await openYouEntry(
+  await openSettingsSection(
     tester,
     lookupAppLocalizations(Locale(locale)).settingsTitle,
+    SettingsSection.general,
   );
   return choice;
 }
@@ -82,7 +86,9 @@ void main() {
     );
     expect(
       tester.getTopLeft(find.text(l10n.settingsTheme)).dy,
-      lessThan(tester.getTopLeft(find.text(l10n.settingsPlayback)).dy),
+      lessThan(
+        tester.getTopLeft(find.text(l10n.settingsDefaultEpisodeSort)).dy,
+      ),
     );
     final radio = tester.widget<RadioListTile<String>>(
       find.byKey(const ValueKey('theme-standard')),
