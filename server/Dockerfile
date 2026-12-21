@@ -14,8 +14,14 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+# The version shown in the daily report: VERSION when set, else the short
+# commit Coolify passes as SOURCE_COMMIT ("Include Source Commit in Build" on
+# the application), else "dev".
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+ARG SOURCE_COMMIT=
+RUN v="${VERSION}"; \
+    if [ "$v" = dev ] && [ -n "${SOURCE_COMMIT}" ]; then v="$(printf %.7s "${SOURCE_COMMIT}")"; fi; \
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${v}" \
     -o /out/blackholecast-server ./cmd/blackholecast-server
 
 # distroless/static ships CA certificates and a nonroot user (uid 65532) but no

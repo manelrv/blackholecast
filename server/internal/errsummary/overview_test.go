@@ -510,3 +510,17 @@ func TestServerNameIsInTheSubjectAndTitle(t *testing.T) {
 		t.Errorf("key = %q", m.sent[0].IdempotencyKey)
 	}
 }
+
+func TestSharedURLNeedsTheShareHost(t *testing.T) {
+	now := time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)
+	c := errsummary.New(fixedClock(now.Add(-24 * time.Hour)))
+	m := &fakeMailer{}
+	r := fullReporter(c, m, now)
+	r.ShareHost = ""
+	if err := r.SendNow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(m.sent[0].Text, "  podcast: Pod\n    abc123\n") || strings.Contains(m.sent[0].Text, "https:///") {
+		t.Errorf("body = %s", m.sent[0].Text)
+	}
+}

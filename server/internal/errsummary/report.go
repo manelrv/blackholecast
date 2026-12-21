@@ -297,8 +297,11 @@ func (r *Reporter) SendNow(ctx context.Context) error {
 		if list, err := r.RecentShares(ctx, s.Since, maxShared); err == nil {
 			s.SharedOK = true
 			for _, x := range list {
-				s.Shared = append(s.Shared, SharedItem{Kind: x.Kind, Title: x.Title, PodcastTitle: x.PodcastTitle,
-					URL: "https://" + r.ShareHost + "/" + x.Code})
+				url := x.Code // without a share host only the code is known
+				if r.ShareHost != "" {
+					url = "https://" + r.ShareHost + "/" + x.Code
+				}
+				s.Shared = append(s.Shared, SharedItem{Kind: x.Kind, Title: x.Title, PodcastTitle: x.PodcastTitle, URL: url})
 			}
 		}
 	}

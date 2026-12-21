@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"blackholecast/server/internal/errsummary"
 	"blackholecast/server/internal/httpapi"
@@ -93,9 +94,7 @@ func run(addr string) error {
 
 	// Started after the store is open, so the report can read the share total.
 	if rep := newReporter(os.Getenv, stats, time.Now); rep != nil {
-		if ss, ok := st.(store.ShareStore); ok {
-			rep.ShareTotal = ss.CountShares
-		}
+		connectReport(rep, st, shareHost)
 		reported := make(chan struct{})
 		go func() { defer close(reported); rep.Run(ctx) }()
 		defer func() { stop(); <-reported }()
@@ -420,7 +419,55 @@ func newReporter(getenv func(string) string, stats *errsummary.Counters, now fun
 	slog.Info("server report enabled", "hour_utc", hour)
 	return &errsummary.Reporter{
 		Counters: stats, Mailer: newMailer(key, from), To: to, Hour: hour,
-		Version: version, Started: now(), Now: now,
+		Version: version, Name: serverName(getenv), Started: now(), Now: now,
+	}
+}
+
+// serverName is BLACKHOLECAST_SERVER_NAME: what tells the reports of the
+// production and the development server apart. Control characters are dropped
+// (it goes into the mail subject) and it is cut to 40 characters; "unnamed"
+// when it is unset or empty.
+func serverName(getenv func(string) string) string {
+	name := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, getenv("BLACKHOLECAST_SERVER_NAME"))
+	name = strings.TrimSpace(name)
+	if r := []rune(name); len(r) > 40 {
+		name = string(r[:40])
+	}
+	if name == "" {
+		return "unnamed"
+	}
+	return name
+}
+
+// connectReport gives the reporter what it reads from the store at send time.
+// A reader the store cannot serve stays nil and shows "unavailable".
+func connectReport(rep *errsummary.Reporter, st store.Store, shareHost string) {
+	if st == nil {
+		return
+	}
+	rep.ShareHost = shareHost
+	rep.ActiveAccounts = st.ActiveUsersSince
+	if sz, ok := st.(store.DatabaseSizer); ok {
+		rep.DatabaseSize = sz.DatabaseSize
+	}
+	if ss, ok := st.(store.ShareStore); ok {
+		rep.ShareTotal = ss.CountShares
+		rep.RecentShares = func(ctx context.Context, since time.Time, limit int) ([]errsummary.Shared, error) {
+			list, err := ss.ListSharesCreatedSince(ctx, since, limit)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]errsummary.Shared, len(list))
+			for i, x := range list {
+				out[i] = errsummary.Shared{Kind: x.Kind, Title: x.Title, PodcastTitle: x.PodcastTitle, Code: x.Code}
+			}
+			return out, nil
+		}
 	}
 }
 
