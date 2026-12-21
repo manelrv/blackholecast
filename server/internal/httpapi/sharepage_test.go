@@ -740,3 +740,40 @@ func TestShareCoverGIFAndWebPKeepTheDimensionCap(t *testing.T) {
 		t.Errorf("webp 600x600: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 }
+
+// The https button is a same-site link on the share page, which iOS does not
+// hand to the app; the small second link uses the custom scheme the app
+// accepts (share-links S5, S8).
+func TestSharePageHasTheCustomSchemeFallback(t *testing.T) {
+	h := shareSite(seeded(t, episodeShare(), podcastShare(), radioShare()))
+	for _, tc := range []struct{ target, lang, want string }{
+		{"/epiabc234", "en", `<a class="fallback" href="blackholecast://share/epiabc234">Didn&#39;t open? Open in the app</a>`},
+		{"/epiabc234?t=750", "en", `href="blackholecast://share/epiabc234?t=750"`},
+		{"/epiabc234", "es", `href="blackholecast://share/epiabc234">¿No se abrió? Abrir en la app</a>`},
+		{"/epiabc234", "ca", `href="blackholecast://share/epiabc234">No s&#39;ha obert? Obre a l&#39;app</a>`},
+		{"/podabc234", "en", `href="blackholecast://share/podabc234"`},
+		{"/radabc234", "en", `href="blackholecast://share/radabc234"`},
+	} {
+		rec := page(h, tc.target, tc.lang)
+		if !strings.Contains(rec.Body.String(), tc.want) {
+			t.Errorf("%s (%s) lacks %q", tc.target, tc.lang, tc.want)
+		}
+		// Following the link is a navigation: no CSP directive of the page
+		// limits it, and the scheme link needs no script.
+		csp := rec.Header().Get("Content-Security-Policy")
+		if strings.Contains(csp, "navigate-to") || strings.Contains(rec.Body.String(), "<script") {
+			t.Errorf("CSP %q or script blocks the scheme link", csp)
+		}
+	}
+	// A minute that is not digits, or on a podcast, never reaches the link.
+	for _, target := range []string{"/epiabc234?t=abc", "/epiabc234?t=1&t=2", "/epiabc234?t=%3Cx%3E", "/podabc234?t=750"} {
+		b := page(h, target, "").Body.String()
+		if !strings.Contains(b, `href="blackholecast://share/`) || strings.Contains(b, "blackholecast://share/epiabc234?") || strings.Contains(b, "blackholecast://share/podabc234?") {
+			t.Errorf("%s: %s", target, between(b, `href="blackholecast:`, `"`))
+		}
+	}
+	// Error pages have nothing to open.
+	if b := page(h, "/nosuchcode", "").Body.String(); strings.Contains(b, "blackholecast://") {
+		t.Error("the 404 page links to the app scheme")
+	}
+}

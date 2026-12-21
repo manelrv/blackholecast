@@ -194,6 +194,7 @@ func shareLang(header string) string {
 // shareStrings are the texts of the pages in one language.
 type shareStrings struct {
 	Open, GetApp, FeedLead, FeedLink, Hint          string
+	OpenFallback                                    string // the small link to the custom scheme
 	KindEpisode, KindPodcast, KindRadio             string
 	FallbackEpisode, FallbackPodcast, FallbackRadio string
 	From                                            string // before the podcast name of an episode
@@ -204,8 +205,9 @@ type shareStrings struct {
 var shareText = map[string]shareStrings{
 	"en": {
 		Open: "Open in BlackholeCast", GetApp: "Get the app", FeedLead: "Listen in any podcast app:", FeedLink: "RSS feed",
-		Hint:        "If you have BlackholeCast, the button opens it. If not, get the app first.",
-		KindEpisode: "Episode", KindPodcast: "Podcast", KindRadio: "Radio station",
+		Hint:         "If you have BlackholeCast, the button opens it. If not, get the app first.",
+		OpenFallback: "Didn't open? Open in the app",
+		KindEpisode:  "Episode", KindPodcast: "Podcast", KindRadio: "Radio station",
 		FallbackEpisode: "An episode shared with BlackholeCast", FallbackPodcast: "A podcast shared with BlackholeCast", FallbackRadio: "A radio station shared with BlackholeCast",
 		From:          "from",
 		NotFoundTitle: "Link not found", NotFoundText: "This link does not exist or is no longer available.",
@@ -213,8 +215,9 @@ var shareText = map[string]shareStrings{
 	},
 	"es": {
 		Open: "Abrir en BlackholeCast", GetApp: "Descargar la app", FeedLead: "Escúchalo en cualquier app de podcasts:", FeedLink: "feed RSS",
-		Hint:        "Si tienes BlackholeCast, el botón la abre. Si no, descarga primero la app.",
-		KindEpisode: "Episodio", KindPodcast: "Podcast", KindRadio: "Emisora de radio",
+		Hint:         "Si tienes BlackholeCast, el botón la abre. Si no, descarga primero la app.",
+		OpenFallback: "¿No se abrió? Abrir en la app",
+		KindEpisode:  "Episodio", KindPodcast: "Podcast", KindRadio: "Emisora de radio",
 		FallbackEpisode: "Un episodio compartido con BlackholeCast", FallbackPodcast: "Un podcast compartido con BlackholeCast", FallbackRadio: "Una emisora de radio compartida con BlackholeCast",
 		From:          "de",
 		NotFoundTitle: "Enlace no encontrado", NotFoundText: "Este enlace no existe o ya no está disponible.",
@@ -222,8 +225,9 @@ var shareText = map[string]shareStrings{
 	},
 	"ca": {
 		Open: "Obre a BlackholeCast", GetApp: "Descarrega l'app", FeedLead: "Escolta'l en qualsevol app de podcasts:", FeedLink: "feed RSS",
-		Hint:        "Si tens BlackholeCast, el botó l'obre. Si no, descarrega primer l'app.",
-		KindEpisode: "Episodi", KindPodcast: "Podcast", KindRadio: "Emissora de ràdio",
+		Hint:         "Si tens BlackholeCast, el botó l'obre. Si no, descarrega primer l'app.",
+		OpenFallback: "No s'ha obert? Obre a l'app",
+		KindEpisode:  "Episodi", KindPodcast: "Podcast", KindRadio: "Emissora de ràdio",
 		FallbackEpisode: "Un episodi compartit amb BlackholeCast", FallbackPodcast: "Un podcast compartit amb BlackholeCast", FallbackRadio: "Una emissora de ràdio compartida amb BlackholeCast",
 		From:          "de",
 		NotFoundTitle: "Enllaç no trobat", NotFoundText: "Aquest enllaç no existeix o ja no està disponible.",
@@ -243,7 +247,11 @@ type pageData struct {
 	// the item page
 	Title, Description, Kind, PodcastTitle, Feed string
 	URL, Image                                   string // absolute; Image empty without a cover
-	HasCover                                     bool
+	// AppURL is the `blackholecast://share/<code>` link (plus `?t=`): html/template
+	// only lets http, https and mailto through a plain string, and the code and
+	// the minute are validated characters (letters, digits).
+	AppURL   template.URL
+	HasCover bool
 	// the error page
 	Heading, Text string
 	NotFound      bool
@@ -284,6 +292,7 @@ var sharePage = template.Must(template.New("page").Parse(`<!doctype html>
 {{end}}{{if .DescriptionShown}}<p class="desc">{{.DescriptionShown}}</p>
 {{end}}<p class="actions"><a class="btn" href="{{.URL}}">{{.S.Open}}</a> <a class="btn alt" href="{{.Landing}}">{{.S.GetApp}}</a></p>
 <p class="hint">{{.S.Hint}}</p>
+<p class="hint"><a class="fallback" href="{{.AppURL}}">{{.S.OpenFallback}}</a></p>
 {{if .Feed}}<p class="feed">{{.S.FeedLead}} <a href="{{.Feed}}" rel="nofollow noopener">{{.S.FeedLink}}</a></p>
 {{end}}{{end}}</main>
 </body>
@@ -372,6 +381,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 		url += "?t=" + m[0] // digits only: nothing else of the query reaches the page
 	}
 	d := pageData{Lang: lang, Code: rec.Code, S: t, Landing: siteURL[lang], Title: rec.Title, URL: url, HasCover: rec.ImageURL != ""}
+	d.AppURL = template.URL("blackholecast://share/" + rec.Code + strings.TrimPrefix(url, s.cfg.shareURL(rec.Code)))
 	if d.HasCover {
 		d.Image = s.cfg.shareURL(rec.Code) + "/cover"
 	}
