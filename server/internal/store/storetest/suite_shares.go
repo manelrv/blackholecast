@@ -1,0 +1,139 @@
+package storetest
+
+import (
+	"context"
+	"errors"
+	"math/rand/v2"
+	"reflect"
+	"testing"
+	"time"
+
+	"blackholecast/server/internal/store"
+)
+
+func shareOf(kind, id string) store.Share {
+	s := store.Share{Code: kind[:3] + (id + "xxxxxx")[:6], Kind: kind, Title: "Title " + id, ImageURL: "https://img.example.com/" + id + ".jpg", Description: "About " + id}
+	switch kind {
+	case "episode":
+		s.FeedURL, s.EpisodeGUID, s.PodcastTitle = "https://feeds.example.com/"+id+".xml", "guid-"+id, "Show "+id
+	case "podcast":
+		s.FeedURL, s.PodcastGUID = "https://feeds.example.com/"+id+".xml", "pguid-"+id
+	case "radio":
+		s.StationID = "curated:" + id
+	}
+	return s
+}
+
+// RunShares executes the ShareStore contract against stores built by newStore
+// (each subtest gets an empty one). Both the fake and Postgres must pass it.
+func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
+	ctx := context.Background()
+	sub := func(name string, fn func(t *testing.T, s store.ShareStore)) {
+		t.Run("shares/"+name, func(t *testing.T) { fn(t, newStore(t)) })
+	}
+
+	sub("create round-trips every field", func(t *testing.T, s store.ShareStore) {
+		for _, kind := range []string{"episode", "podcast", "radio"} {
+			in := shareOf(kind, kind)
+			got, created, err := s.UpsertShare(ctx, in, t0)
+			if err != nil || !created {
+				t.Fatalf("%s: created=%v err=%v", kind, created, err)
+			}
+			in.CreatedAt, in.UpdatedAt = t0, t0
+			if !reflect.DeepEqual(got, in) {
+				t.Errorf("%s upsert\n got %+v\nwant %+v", kind, got, in)
+			}
+			read, err := s.GetShare(ctx, in.Code)
+			if err != nil || !reflect.DeepEqual(read, in) {
+				t.Errorf("%s get\n got %+v (%v)\nwant %+v", kind, read, err, in)
+			}
+		}
+	})
+	sub("same identity keeps its code and refreshes the metadata", func(t *testing.T, s store.ShareStore) {
+		first := shareOf("episode", "a")
+		if _, _, err := s.UpsertShare(ctx, first, t0); err != nil {
+			t.Fatal(err)
+		}
+		again := shareOf("episode", "a")
+		again.Code = "otherxxxx1"
+		again.Title, again.Description, again.ImageURL, again.PodcastTitle = "New", "New text", "https://img.example.com/new.png", "New show"
+		got, created, err := s.UpsertShare(ctx, again, t0.Add(time.Hour))
+		if err != nil || created {
+			t.Fatalf("created=%v err=%v", created, err)
+		}
+		if got.Code != first.Code || got.Title != "New" || got.Description != "New text" || got.ImageURL != again.ImageURL ||
+			got.PodcastTitle != "New show" || !got.CreatedAt.Equal(t0) || !got.UpdatedAt.Equal(t0.Add(time.Hour)) {
+			t.Errorf("refreshed = %+v", got)
+		}
+		if _, err := s.GetShare(ctx, "otherxxxx1"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("the unused candidate code must not exist: %v", err)
+		}
+	})
+	sub("identity is the kind plus what names the item", func(t *testing.T, s store.ShareStore) {
+		ep := shareOf("episode", "a")
+		pod := shareOf("podcast", "a") // same feed URL as the episode, other kind
+		pod.FeedURL = ep.FeedURL
+		ep2 := ep
+		ep2.Code, ep2.EpisodeGUID = "differenta", "guid-other"
+		for _, x := range []store.Share{ep, pod, ep2} {
+			if _, created, err := s.UpsertShare(ctx, x, t0); err != nil || !created {
+				t.Fatalf("%s %s: created=%v err=%v", x.Kind, x.Code, created, err)
+			}
+		}
+	})
+	sub("a podcast guid is metadata, not identity", func(t *testing.T, s store.ShareStore) {
+		a := shareOf("podcast", "a")
+		a.PodcastGUID = ""
+		if _, _, err := s.UpsertShare(ctx, a, t0); err != nil {
+			t.Fatal(err)
+		}
+		b := a
+		b.Code, b.PodcastGUID = "anotherco1", "now-known"
+		got, created, err := s.UpsertShare(ctx, b, t0)
+		if err != nil || created || got.Code != a.Code || got.PodcastGUID != "now-known" {
+			t.Errorf("got %+v created=%v err=%v", got, created, err)
+		}
+	})
+	sub("a code taken by another item is reported", func(t *testing.T, s store.ShareStore) {
+		a := shareOf("episode", "a")
+		if _, _, err := s.UpsertShare(ctx, a, t0); err != nil {
+			t.Fatal(err)
+		}
+		b := shareOf("episode", "b")
+		b.Code = a.Code
+		if _, _, err := s.UpsertShare(ctx, b, t0); !errors.Is(err, store.ErrCodeTaken) {
+			t.Fatalf("err = %v, want ErrCodeTaken", err)
+		}
+		b.Code = "freshcode9"
+		if _, created, err := s.UpsertShare(ctx, b, t0); err != nil || !created {
+			t.Errorf("retry with a new code: created=%v err=%v", created, err)
+		}
+	})
+	sub("an item at the length limits, hard to compress, can be stored and found again", func(t *testing.T, s store.ShareStore) {
+		rnd := rand.New(rand.NewPCG(1, 2))
+		noise := func(n int) string {
+			const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+			b := make([]byte, n)
+			for i := range b {
+				b[i] = alphabet[rnd.IntN(len(alphabet))]
+			}
+			return string(b)
+		}
+		const prefix = "https://f.example.com/"
+		in := store.Share{Code: "maxlength9", Kind: "episode", FeedURL: prefix + noise(2048-len(prefix)), EpisodeGUID: noise(1024), Title: "T"}
+		first, created, err := s.UpsertShare(ctx, in, t0)
+		if err != nil || !created {
+			t.Fatalf("created=%v err=%v", created, err)
+		}
+		in.Code, in.Title = "maxlength8", "Again"
+		again, created, err := s.UpsertShare(ctx, in, t0.Add(time.Hour))
+		if err != nil || created || again.Code != first.Code || again.Title != "Again" {
+			t.Errorf("repeat: %+v created=%v err=%v", again, created, err)
+		}
+	})
+	sub("unknown code", func(t *testing.T, s store.ShareStore) {
+		if _, err := s.GetShare(ctx, "nosuchcode"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+	})
+}

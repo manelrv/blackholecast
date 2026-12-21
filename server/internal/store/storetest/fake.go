@@ -49,6 +49,7 @@ type Fake struct {
 	sync          map[string]*syncData
 	blobs         map[string]map[blobKey]fakeBlob // user id -> (blob id, sha256)
 	announcements map[string]store.Announcement   // by id
+	shares        map[string]store.Share          // by code
 	fail          error
 	skip          int
 }

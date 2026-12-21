@@ -4303,6 +4303,22 @@
   "@podcastMarkAllUnplayed": {"description": "Podcast page overflow menu item: marks every episode of the podcast as unplayed."},
   "podcastMarkedAllUnplayed": "{count, plural, =1{1 episode marked as unplayed} other{{count} episodes marked as unplayed}}",
   "@podcastMarkedAllUnplayed": {"description": "Message after marking every episode of the podcast unplayed; the count is how many episodes changed.", "placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "shareAction": "Share",
+  "@shareAction": {"description": "Menu item and button: shares the episode, podcast or radio station as a text with a BlackholeCast link."},
+  "shareAtMinute": "Share at current minute",
+  "@shareAtMinute": {"description": "Player menu item: shares the episode with a link that starts at the current position."},
+  "shareCreating": "Creating link…",
+  "@shareCreating": {"description": "Progress message while the share link is created."},
+  "shareFailed": "Couldn’t create the link. Check your connection and try again.",
+  "@shareFailed": {"description": "Message when the share link could not be created (offline or server error); nothing is shared."},
+  "shareEpisodeText": "I listened to “{episode}” from {podcast} on BlackholeCast. Listen here: {link}\nDon’t have the app? {appUrl}",
+  "@shareEpisodeText": {"description": "Text shared for an episode. The link is followed by the localized landing page of the app for people who do not have it.", "placeholders": {"episode": {"type": "String"}, "podcast": {"type": "String"}, "link": {"type": "String"}, "appUrl": {"type": "String"}}},
+  "shareEpisodeAtText": "Listen to “{episode}” from {podcast} starting at {time} on BlackholeCast: {link}\nDon’t have the app? {appUrl}",
+  "@shareEpisodeAtText": {"description": "Text shared for an episode at a minute; time is like 12:30 or 1:05:09.", "placeholders": {"episode": {"type": "String"}, "podcast": {"type": "String"}, "time": {"type": "String"}, "link": {"type": "String"}, "appUrl": {"type": "String"}}},
+  "sharePodcastText": "I recommend {podcast} on BlackholeCast. Listen here: {link}\nDon’t have the app? {appUrl}",
+  "@sharePodcastText": {"description": "Text shared for a podcast.", "placeholders": {"podcast": {"type": "String"}, "link": {"type": "String"}, "appUrl": {"type": "String"}}},
+  "shareRadioText": "I’m listening to {station} on BlackholeCast. Tune in here: {link}\nDon’t have the app? {appUrl}",
+  "@shareRadioText": {"description": "Text shared for a live radio station.", "placeholders": {"station": {"type": "String"}, "link": {"type": "String"}, "appUrl": {"type": "String"}}},
   "widgetNothingPlaying": "Nothing playing",
   "@widgetNothingPlaying": {
     "description": "Home-screen and lock-screen widget (iOS) title when no episode is loaded."
@@ -4984,6 +5000,36 @@
       "count": {
         "type": "int",
         "format": "decimalPattern"
+      }
+    }
+  },
+  "incomingShareNotFound": "This link is not valid or no longer exists.",
+  "@incomingShareNotFound": {
+    "description": "Message when a share link opened with the app points to nothing (unknown or expired code, or a kind this version cannot open)."
+  },
+  "incomingShareFailed": "Couldn't open the link. Check your connection and try again.",
+  "@incomingShareFailed": {
+    "description": "Message when a share link opened with the app could not be resolved because the server could not be reached."
+  },
+  "incomingShareEpisodeMissing": "That episode is no longer in the podcast's feed.",
+  "@incomingShareEpisodeMissing": {
+    "description": "Message when a share link names an episode the podcast's feed no longer has; the podcast opens instead."
+  },
+  "incomingShareStartsAt": "This link starts at {time}.",
+  "@incomingShareStartsAt": {
+    "description": "Message shown with the play action when an episode share link carries a minute. {time} is like 12:30.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingSharePlayFrom": "Play from {time}",
+  "@incomingSharePlayFrom": {
+    "description": "Action that plays the shared episode from the minute of the link. {time} is like 12:30.",
+    "placeholders": {
+      "time": {
+        "type": "String"
       }
     }
   }

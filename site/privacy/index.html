@@ -38,7 +38,7 @@
 <main id="main"><article class="wrap legal">
 <p class="kicker">Legal</p>
 <h1>Privacy policy</h1>
-<p class="updated">Last updated: 6 December 2026</p>
+<p class="updated">Last updated: 21 December 2026</p>
 <p>BlackholeCast is a podcast player with no ads, no trackers and no analytics. You can use the whole app without an account. This policy explains what data the app and this website handle, where it goes and what you can do about it.</p>
 
 <nav class="onpage" aria-label="On this page"><p class="kicker">On this page</p><ul><li><a href="#who">Who is responsible</a></li><li><a href="#no-account">Without an account</a></li><li><a href="#account">With an account (sync)</a></li><li><a href="#logs">Logs and security</a></li><li><a href="#providers">Service providers</a></li><li><a href="#never">What we never do</a></li><li><a href="#permissions">Permissions</a></li><li><a href="#retention">How long we keep data</a></li><li><a href="#delete-account">Deleting your BlackholeCast account</a></li><li><a href="#rights">Your rights</a></li><li><a href="#children">Children</a></li><li><a href="#changes">Changes</a></li></ul></nav>
@@ -52,6 +52,7 @@
 <ul>
 <li><strong>Podcast hosts.</strong> The app downloads feeds, episodes and cover images straight from the servers of each podcast you follow. Some hosts measure their audience; that happens on their side and is outside our control.</li>
 <li><strong>Podcast search.</strong> Searches and recommendations go through our server, which asks the Podcast Index. The Podcast Index does not receive your IP address. Our server keeps recent searches and their results only in memory, for a few minutes, to answer repeated searches faster; it never writes them to disk or to logs. When that search is unavailable, the app asks Apple's public podcast directory (iTunes Search) directly, which receives your search and your IP address.</li>
+<li><strong>Share links.</strong> If you choose "Share" on an episode, a podcast or a radio station, the app asks our server to create a link; this needs no account. To make the link work, the server keeps a public record of the item: how to find it (the feed address and episode identifier, or the station identifier), its title, the podcast name, the address of its cover and a short description, all public information about the item. The record holds nothing about you or your device and is not linked to any account. Whoever opens the link in a browser gets a page with that information. Our server serves the cover itself, so the page makes no request to any other site, sets no cookies and runs no scripts; the visitor's IP address is used only in memory, to limit request rates.</li>
 <li><strong>Transcription model.</strong> If you turn on on-device transcription, the app downloads the Whisper model you choose from Hugging Face. You can delete a model and download it again later.</li>
 <li><strong>Block status.</strong> Only when the app cannot reach our server, it reads a small public status file from GitHub (raw.githubusercontent.com) to tell whether an internet provider block is the cause (see <a href="/blocks/">LaLiga blocks</a>). GitHub sees your IP address; the app sends no personal data and no account information in that request.</li>
 <li><strong>Report a problem.</strong> Only if you choose "Report a problem" in Settings, your email app opens a draft to us with a diagnostic block (app version, platform, language, sync state) that you can read and edit before sending; the app sends nothing by itself.</li>
@@ -91,7 +92,7 @@
 <p>The app asks only for permission to show notifications (new episodes and playback controls). It does not use your microphone, camera, location or contacts.</p>
 
 <h2 id="retention">How long we keep data</h2>
-<p>Account data is kept until you delete your account. Deleting it removes your account and everything synced from our server at once, and this cannot be undone. The data on your devices stays as it is. Our daily database backups keep a copy for at most 14 days, after which it is deleted too; backups are used only to recover from a failure.</p>
+<p>Account data is kept until you delete your account. Deleting it removes your account and everything synced from our server at once, and this cannot be undone. The data on your devices stays as it is. Our daily database backups keep a copy for at most 14 days, after which it is deleted too; backups are used only to recover from a failure. Share link records are kept as long as the service runs, because the links you sent must keep working; they hold only public information about the item, and you can ask us to remove one by writing to <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a> with its link.</p>
 
 <h2 id="delete-account">Deleting your BlackholeCast account</h2>
 <p>You can delete your BlackholeCast account and all the data synced to it at any time:</p>
@@ -99,7 +100,7 @@
 <li><strong>In the app:</strong> open Settings &gt; Account &gt; Delete account and confirm.</li>
 <li><strong>Without the app:</strong> write to <a href="mailto:hola@blackholecast.com?subject=Delete%20my%20BlackholeCast%20account">hola@blackholecast.com</a> from the address of your account and ask us to delete it. We delete it within 30 days and confirm by email.</li>
 </ul>
-<p>What is deleted: your email address, your sessions and everything synced (subscriptions, progress, queue, history, statistics, folders, lists, bookmarks, settings and generated transcripts). What stays: the data on your own devices, which you can remove by uninstalling the app.</p>
+<p>What is deleted: your email address, your sessions and everything synced (subscriptions, progress, queue, history, statistics, folders, lists, bookmarks, settings and generated transcripts). What stays: the data on your own devices, which you can remove by uninstalling the app. The public records of the links you shared also stay (they hold nothing about your account).</p>
 
 <h2 id="rights">Your rights</h2>
 <p>You can access, correct, export and delete your data, and object to or restrict its processing. Delete your account in the app under Settings &gt; Account &gt; Delete account, export your subscriptions as OPML, or write to <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a>. You can also complain to the Spanish Data Protection Agency (<a href="https://www.aepd.es">aepd.es</a>) or the authority where you live.</p>

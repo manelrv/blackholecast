@@ -30,6 +30,10 @@ class SharePlusFileSharer implements FileSharer {
   const SharePlusFileSharer();
 
   @override
+  Future<void> shareText(String text, {ShareOrigin? origin}) =>
+      _shareText(text, origin);
+
+  @override
   Future<void> shareFile({
     required String fileName,
     required List<int> bytes,
@@ -51,6 +55,17 @@ class SharePlusFileSharer implements FileSharer {
       ),
     );
   }
+}
+
+Future<void> _shareText(String text, ShareOrigin? origin) async {
+  await SharePlus.instance.share(
+    ShareParams(
+      text: text,
+      sharePositionOrigin: origin == null
+          ? null
+          : Rect.fromLTWH(origin.left, origin.top, origin.width, origin.height),
+    ),
+  );
 }
 
 /// Opens the system save dialog; returns where the file went, or null when
@@ -77,6 +92,12 @@ class SaveDialogFileSharer implements FileSharer {
   const SaveDialogFileSharer({this.saveFile = _filePickerSaveFile});
 
   final SaveFile saveFile;
+
+  /// Text goes to the platform's own share (macOS and Windows share sheets);
+  /// only files need the save dialog.
+  @override
+  Future<void> shareText(String text, {ShareOrigin? origin}) =>
+      _shareText(text, origin);
 
   @override
   Future<void> shareFile({

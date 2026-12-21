@@ -1136,6 +1136,14 @@
   "podcastFeedAddressCopied": "Adreça del feed copiada",
   "podcastMarkAllUnplayed": "Marca-ho tot com a no escoltat",
   "podcastMarkedAllUnplayed": "{count, plural, =1{1 episodi marcat com a no escoltat} other{{count} episodis marcats com a no escoltats}}",
+  "shareAction": "Comparteix",
+  "shareAtMinute": "Comparteix al minut actual",
+  "shareCreating": "Creant l’enllaç…",
+  "shareFailed": "No s’ha pogut crear l’enllaç. Comprova la connexió i torna-ho a provar.",
+  "shareEpisodeText": "He escoltat «{episode}» de {podcast} a BlackholeCast. Escolta’l aquí: {link}\nSi no tens l’app: {appUrl}",
+  "shareEpisodeAtText": "Escolta «{episode}» de {podcast} des del {time} a BlackholeCast: {link}\nSi no tens l’app: {appUrl}",
+  "sharePodcastText": "Et recomano {podcast} a BlackholeCast. Escolta’l aquí: {link}\nSi no tens l’app: {appUrl}",
+  "shareRadioText": "Estic escoltant {station} a BlackholeCast. Sintonitza-hi aquí: {link}\nSi no tens l’app: {appUrl}",
   "widgetNothingPlaying": "Res en reproducció",
   "widgetOpenApp": "Obre BlackholeCast",
   "widgetUpNext": "A continuació",
@@ -1282,5 +1290,10 @@
   "watchedFolderExistingBody": "{count, plural, =1{Ja hi ha 1 fitxer d'àudio a «{name}».} other{Ja hi ha {count} fitxers d'àudio a «{name}».}} Els afegeixes a Els meus fitxers (es copien, així que ocupen el doble) o només vigiles els nous a partir d'ara?",
   "watchedFolderAddAll": "Afegeix-ho tot",
   "watchedFolderOnlyNew": "Només els nous a partir d'ara",
-  "watchedFolderRefused": "{count, plural, =1{1 fitxer de la carpeta vigilada no s'ha afegit} other{{count} fitxers de la carpeta vigilada no s'han afegit}}. Mira el motiu a Els meus fitxers."
+  "watchedFolderRefused": "{count, plural, =1{1 fitxer de la carpeta vigilada no s'ha afegit} other{{count} fitxers de la carpeta vigilada no s'han afegit}}. Mira el motiu a Els meus fitxers.",
+  "incomingShareNotFound": "Aquest enllaç no és vàlid o ja no existeix.",
+  "incomingShareFailed": "No s'ha pogut obrir l'enllaç. Comprova la connexió i torna-ho a provar.",
+  "incomingShareEpisodeMissing": "Aquest episodi ja no és al feed del podcast.",
+  "incomingShareStartsAt": "Aquest enllaç comença a {time}.",
+  "incomingSharePlayFrom": "Reprodueix des de {time}"
 }

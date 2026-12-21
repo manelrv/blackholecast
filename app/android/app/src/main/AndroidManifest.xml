@@ -46,6 +46,24 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Share links (S8 of odd/tasks/share-links.md, lib/data/share):
+                 App Links for the share host, verified through the host's
+                 /.well-known/assetlinks.json, and the custom scheme the share
+                 page's "Open in BlackholeCast" button can fall back to. Both
+                 reach Dart through the blackholecast/share_open channel
+                 (ShareOpenBridge), not the router (deep linking is off). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="share.blackholecast.com"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="blackholecast" android:host="share"/>
+            </intent-filter>
             <!-- Opening .opml files (lib/data/opml/incoming_opml_source.dart):
                  file managers and mail apps send ACTION_VIEW with an OPML or
                  XML mime type, or a generic one for a name ending in .opml. -->

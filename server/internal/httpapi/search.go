@@ -64,6 +64,14 @@ type config struct {
 	reviewEmail      string
 	reviewCode       string
 
+	shares        store.ShareStore
+	shareHost     string // bare lower-case host of the share links
+	shareLimits   ShareLimits
+	shareImage    *http.Client // fetches covers; nil = the one that refuses private addresses
+	appleAppID    string       // "<team id>.<bundle id>"; empty = no apple-app-site-association
+	androidPkg    string
+	androidPrints []string // upper-case SHA-256 fingerprints; empty = no assetlinks.json
+
 	stats *errsummary.Counters
 }
 

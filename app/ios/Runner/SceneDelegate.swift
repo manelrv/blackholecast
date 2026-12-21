@@ -4,7 +4,11 @@ import UIKit
 class SceneDelegate: FlutterSceneDelegate {
   // An .opml file opened with the app: at launch (cold start) it comes in the
   // connection options, later in openURLContexts. Both go to OpmlOpenBridge
-  // (AppDelegate.swift), then to the Flutter plugins as usual.
+  // (AppDelegate.swift), then to the Flutter plugins as usual. A share link
+  // (https://share.blackholecast.com/<code>, an associated domain) arrives as
+  // a browsing-web user activity: at launch in the connection options, later in
+  // scene(_:continue:); the blackholecast://share/<code> fallback arrives like
+  // any URL. All go to ShareOpenBridge (AppDelegate.swift).
   override func scene(
     _ scene: UIScene,
     willConnectTo session: UISceneSession,
@@ -23,7 +27,21 @@ class SceneDelegate: FlutterSceneDelegate {
     for context in connectionOptions.urlContexts {
       OpmlOpenBridge.shared.open(url: context.url)
       WidgetLink.open(context.url)
+      ShareOpenBridge.shared.open(url: context.url)
     }
+    for activity in connectionOptions.userActivities
+    where activity.activityType == NSUserActivityTypeBrowsingWeb {
+      if let url = activity.webpageURL { ShareOpenBridge.shared.open(url: url) }
+    }
+  }
+
+  override func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+      let url = userActivity.webpageURL
+    {
+      ShareOpenBridge.shared.open(url: url)
+    }
+    super.scene(scene, continue: userActivity)
   }
 
   /// The Flutter view on the app's engine. `FlutterViewController(engine:)`
@@ -54,6 +72,7 @@ class SceneDelegate: FlutterSceneDelegate {
     for context in URLContexts {
       OpmlOpenBridge.shared.open(url: context.url)
       WidgetLink.open(context.url)
+      ShareOpenBridge.shared.open(url: context.url)
     }
     super.scene(scene, openURLContexts: URLContexts)
   }

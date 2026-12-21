@@ -47,6 +47,7 @@ import 'package:blackholecast/state/discover.dart';
 import 'package:blackholecast/state/my_files.dart';
 import 'package:blackholecast/state/my_files_auto_delete.dart';
 import 'package:blackholecast/state/radio.dart';
+import 'package:blackholecast/state/share.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/settings/settings_screen.dart'
     show SettingsSection;
@@ -65,6 +66,9 @@ import 'fake_auto_downloader.dart';
 import 'fake_auto_transcription_support.dart';
 import 'fake_bookmark_repository.dart';
 import 'fake_cover_cache_manager.dart';
+import 'fake_credential_store.dart';
+import 'fake_opml_files.dart' show FakeFileSharer;
+import 'fake_share_api.dart';
 import 'fake_discover.dart';
 import 'fake_discovery_repository.dart';
 import 'fake_download_manager.dart';
@@ -345,6 +349,14 @@ Future<void> pumpApp(
               const LibraryPreferences(view: LibraryView.folders),
             ),
           ),
+        // Sharing: no network, no keychain and no system share sheet unless a
+        // test brings its own.
+        if (!overrides.any((o) => o.origin == shareApiProvider))
+          shareApiProvider.overrideWithValue(FakeShareApi()),
+        if (!overrides.any((o) => o.origin == credentialStoreProvider))
+          credentialStoreProvider.overrideWithValue(FakeCredentialStore()),
+        if (!overrides.any((o) => o.origin == fileSharerProvider))
+          fileSharerProvider.overrideWithValue(FakeFileSharer()),
         ...overrides,
         if (onEpisodeTap != null)
           episodeTapProvider.overrideWithValue(onEpisodeTap),

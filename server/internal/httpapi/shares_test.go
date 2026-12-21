@@ -1,0 +1,519 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"blackholecast/server/internal/httpapi"
+	"blackholecast/server/internal/store"
+	"blackholecast/server/internal/store/storetest"
+)
+
+const shareHost = "share.example.test"
+
+var codeRE = regexp.MustCompile(`^[a-z0-9]{8,10}$`)
+
+// recShares counts the writes the handler makes and can refuse the first
+// proposed codes (ErrCodeTaken) or fail.
+type recShares struct {
+	store.ShareStore
+	upserts   atomic.Int32
+	taken     atomic.Int32 // the next n upserts of a new item answer ErrCodeTaken
+	err       error
+	proposals []string
+}
+
+func (r *recShares) UpsertShare(ctx context.Context, s store.Share, now time.Time) (store.Share, bool, error) {
+	r.upserts.Add(1)
+	r.proposals = append(r.proposals, s.Code)
+	if r.err != nil {
+		return store.Share{}, false, r.err
+	}
+	if r.taken.Load() > 0 {
+		r.taken.Add(-1)
+		return store.Share{}, false, store.ErrCodeTaken
+	}
+	return r.ShareStore.UpsertShare(ctx, s, now)
+}
+
+func newShares() *recShares { return &recShares{ShareStore: storetest.NewFake()} }
+
+func shareAPI(s store.ShareStore, opts ...httpapi.Option) http.Handler {
+	all := []httpapi.Option{
+		httpapi.WithShares(s), httpapi.WithShareHost(shareHost),
+		httpapi.WithRateLimit(1000, time.Minute),
+		httpapi.WithShareLimits(httpapi.ShareLimits{Create: 1000, CreateWindow: time.Hour, View: 1000, ViewWindow: time.Minute}),
+	}
+	return httpapi.NewHandler(append(all, opts...)...)
+}
+
+func postShare(h http.Handler, body, remote string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/v1/shares", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if remote != "" {
+		req.RemoteAddr = remote
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func episodeBody(mod func(m map[string]any)) string {
+	m := map[string]any{
+		"kind": "episode", "feedUrl": "https://feeds.example.com/show.xml", "episodeGuid": "ep-42",
+		"title": "The one about black holes", "podcastTitle": "Space Talk",
+		"imageUrl": "https://cdn.example.com/cover.jpg", "description": "A short plain-text summary.",
+	}
+	if mod != nil {
+		mod(m)
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func decodeShare(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+		t.Fatalf("body %q: %v", rec.Body, err)
+	}
+	return m
+}
+
+func TestShareCreateIsIdempotentAndRefreshesTheMetadata(t *testing.T) {
+	s := newShares()
+	h := shareAPI(s)
+
+	first := postShare(h, episodeBody(nil), "")
+	if first.Code != http.StatusCreated || first.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("first: %d %q %s", first.Code, first.Header().Get("Content-Type"), first.Body)
+	}
+	a := decodeShare(t, first)
+	code, _ := a["code"].(string)
+	if !codeRE.MatchString(code) || a["url"] != "https://"+shareHost+"/"+code {
+		t.Fatalf("code %q url %v", code, a["url"])
+	}
+
+	again := postShare(h, episodeBody(func(m map[string]any) {
+		m["title"], m["description"], m["imageUrl"] = "A new title", "New text", "https://cdn.example.com/new.png"
+	}), "")
+	if again.Code != http.StatusOK {
+		t.Fatalf("repeat: %d %s", again.Code, again.Body)
+	}
+	b := decodeShare(t, again)
+	if b["code"] != code || b["title"] != "A new title" || b["description"] != "New text" || b["imageUrl"] != "https://cdn.example.com/new.png" {
+		t.Errorf("repeat = %v", b)
+	}
+	got := decodeShare(t, do(h, "/v1/shares/"+code, ""))
+	if got["title"] != "A new title" {
+		t.Errorf("GET after refresh = %v", got)
+	}
+
+	other := decodeShare(t, postShare(h, episodeBody(func(m map[string]any) { m["episodeGuid"] = "ep-43" }), ""))
+	if other["code"] == code {
+		t.Error("another episode got the same code")
+	}
+}
+
+func TestShareCreatePodcastAndRadio(t *testing.T) {
+	h := shareAPI(newShares())
+	pod := postShare(h, `{"kind":"podcast","feedUrl":"https://feeds.example.com/show.xml","podcastGuid":"pg-1","title":"Space Talk"}`, "")
+	radio := postShare(h, `{"kind":"radio","stationId":"curated:rne","title":"RNE"}`, "")
+	uuid := postShare(h, `{"kind":"radio","stationId":"960e57c5-0601-11e8-ae97-52543be04c81","title":"Some FM"}`, "")
+	for name, rec := range map[string]*httptest.ResponseRecorder{"podcast": pod, "radio": radio, "uuid": uuid} {
+		if rec.Code != http.StatusCreated {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	p := decodeShare(t, pod)
+	if p["podcastGuid"] != "pg-1" || p["episodeGuid"] != nil || p["stationId"] != nil || p["imageUrl"] != nil {
+		t.Errorf("podcast = %v", p)
+	}
+	// A podcast and an episode of the same feed are different items.
+	ep := decodeShare(t, postShare(h, episodeBody(nil), ""))
+	if ep["code"] == p["code"] {
+		t.Error("episode and podcast of one feed share a code")
+	}
+}
+
+// The same body as the Dart model test (share_models_test.dart).
+func TestShareJSONShape(t *testing.T) {
+	h := shareAPI(newShares())
+	rec := postShare(h, `{"kind":"episode","feedUrl":"https://feeds.example.com/show.xml","episodeGuid":"ep-42","title":"The one about black holes","podcastTitle":"Space Talk","imageUrl":"https://cdn.example.com/cover.jpg"}`, "")
+	m := decodeShare(t, rec)
+	code := m["code"].(string)
+	want := `{"code":"` + code + `","url":"https://share.example.test/` + code + `","kind":"episode","feedUrl":"https://feeds.example.com/show.xml","episodeGuid":"ep-42","podcastGuid":null,"stationId":null,"title":"The one about black holes","podcastTitle":"Space Talk","imageUrl":"https://cdn.example.com/cover.jpg","description":null}`
+	if got := strings.TrimSpace(rec.Body.String()); got != want {
+		t.Errorf("POST body:\n got %s\nwant %s", got, want)
+	}
+	get := do(h, "/v1/shares/"+code, "")
+	if get.Code != 200 || get.Header().Get("Content-Type") != "application/json" || strings.TrimSpace(get.Body.String()) != want {
+		t.Errorf("GET: %d %q\n got %s\nwant %s", get.Code, get.Header().Get("Content-Type"), get.Body, want)
+	}
+}
+
+func TestShareCreateRejectsInvalidInput(t *testing.T) {
+	long := func(n int) string { return strings.Repeat("a", n) }
+	runes := func(n int) string { return strings.Repeat("é", n) }
+	set := func(k string, v any) func(map[string]any) { return func(m map[string]any) { m[k] = v } }
+	del := func(k string) func(map[string]any) { return func(m map[string]any) { delete(m, k) } }
+	for _, tc := range []struct {
+		name string
+		mod  func(map[string]any)
+	}{
+		{"unknown kind", set("kind", "playlist")},
+		{"empty kind", set("kind", "")},
+		{"missing kind", del("kind")},
+		{"missing title", del("title")},
+		{"blank title", set("title", "   ")},
+		{"title over 200 characters", set("title", runes(201))},
+		{"title with a control character", set("title", "a\x07b")},
+		{"title with NUL", set("title", "a\x00b")},
+		{"podcastTitle over 200 characters", set("podcastTitle", runes(201))},
+		{"description over 300 characters", set("description", runes(301))},
+		{"description with a control character", set("description", "a\x1bb")},
+		{"missing feedUrl", del("feedUrl")},
+		{"feedUrl not a URL", set("feedUrl", "feeds.example.com/show.xml")},
+		{"feedUrl ftp", set("feedUrl", "ftp://feeds.example.com/show.xml")},
+		{"feedUrl javascript", set("feedUrl", "javascript:alert(1)")},
+		{"feedUrl with userinfo", set("feedUrl", "https://user:pass@feeds.example.com/show.xml")},
+		{"feedUrl over 2048 bytes", set("feedUrl", "https://feeds.example.com/"+long(2048))},
+		{"feedUrl with a space", set("feedUrl", "https://feeds.example.com/a b.xml")},
+		{"feedUrl with token", set("feedUrl", "https://feeds.example.com/show.xml?token=abc")},
+		{"feedUrl with Token (case)", set("feedUrl", "https://feeds.example.com/show.xml?Token=abc")},
+		{"feedUrl with encoded secret name", set("feedUrl", "https://feeds.example.com/show.xml?%74oken=abc")},
+		{"feedUrl with a presigned signature", set("feedUrl", "https://b.s3.amazonaws.com/show.xml?X-Amz-Signature=abc&X-Amz-Expires=60")},
+		{"feedUrl with key and other params", set("feedUrl", "https://feeds.example.com/show.xml?a=1&key=abc")},
+		{"missing episodeGuid", del("episodeGuid")},
+		{"empty episodeGuid", set("episodeGuid", "")},
+		{"episodeGuid over 1024 bytes", set("episodeGuid", long(1025))},
+		{"imageUrl ftp", set("imageUrl", "ftp://cdn.example.com/c.jpg")},
+		{"imageUrl with userinfo", set("imageUrl", "https://u:p@cdn.example.com/c.jpg")},
+		{"imageUrl signed", set("imageUrl", "https://cdn.example.com/c.jpg?signature=abc")},
+		{"imageUrl over 2048 bytes", set("imageUrl", "https://cdn.example.com/"+long(2048))},
+		{"stationId on an episode", set("stationId", "curated:rne")},
+		{"podcastGuid on an episode", set("podcastGuid", "pg")},
+		{"episode title types", set("title", 5)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newShares()
+			rec := postShare(shareAPI(s), episodeBody(tc.mod), "")
+			if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" {
+				t.Fatalf("status = %d %s", rec.Code, rec.Body)
+			}
+			if n := s.upserts.Load(); n != 0 {
+				t.Errorf("a rejected request reached the store %d times", n)
+			}
+			// The answer never echoes what was sent.
+			if strings.Contains(rec.Body.String(), "feeds.example.com") || strings.Contains(rec.Body.String(), "abc") {
+				t.Errorf("the error repeats the input: %s", rec.Body)
+			}
+		})
+	}
+}
+
+func TestShareCreateAcceptsTheLimits(t *testing.T) {
+	h := shareAPI(newShares())
+	rec := postShare(h, episodeBody(func(m map[string]any) {
+		m["title"], m["podcastTitle"] = strings.Repeat("é", 200), strings.Repeat("é", 200)
+		m["description"] = strings.Repeat("é", 300)
+		m["episodeGuid"] = strings.Repeat("g", 1024)
+		m["feedUrl"] = "https://feeds.example.com/" + strings.Repeat("a", 2048-len("https://feeds.example.com/"))
+		m["imageUrl"] = "https://cdn.example.com/" + strings.Repeat("a", 2048-len("https://cdn.example.com/"))
+	}), "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShareCreateRejectsKindSpecificMistakes(t *testing.T) {
+	for name, body := range map[string]string{
+		"podcast without feedUrl":      `{"kind":"podcast","title":"T"}`,
+		"podcast with episodeGuid":     `{"kind":"podcast","feedUrl":"https://f.example.com/a.xml","episodeGuid":"x","title":"T"}`,
+		"podcast with podcastTitle":    `{"kind":"podcast","feedUrl":"https://f.example.com/a.xml","podcastTitle":"x","title":"T"}`,
+		"podcast with stationId":       `{"kind":"podcast","feedUrl":"https://f.example.com/a.xml","stationId":"curated:x","title":"T"}`,
+		"radio without stationId":      `{"kind":"radio","title":"T"}`,
+		"radio with feedUrl":           `{"kind":"radio","stationId":"curated:rne","feedUrl":"https://f.example.com/a.xml","title":"T"}`,
+		"radio with episodeGuid":       `{"kind":"radio","stationId":"curated:rne","episodeGuid":"x","title":"T"}`,
+		"radio upper-case uuid":        `{"kind":"radio","stationId":"960E57C5-0601-11E8-AE97-52543BE04C81","title":"T"}`,
+		"radio malformed curated slug": `{"kind":"radio","stationId":"curated:Bad Slug","title":"T"}`,
+		"radio stationId over 80":      `{"kind":"radio","stationId":"curated:` + strings.Repeat("a", 80) + `","title":"T"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newShares()
+			rec := postShare(shareAPI(s), body, "")
+			if rec.Code != http.StatusBadRequest || s.upserts.Load() != 0 {
+				t.Errorf("%d %s (store calls %d)", rec.Code, rec.Body, s.upserts.Load())
+			}
+		})
+	}
+}
+
+func TestShareCreateRejectsBadBodies(t *testing.T) {
+	for name, body := range map[string]string{
+		"not json":    `kind=episode`,
+		"an array":    `[]`,
+		"two objects": episodeBody(nil) + episodeBody(nil),
+		"empty":       ``,
+		"over 8 KiB":  episodeBody(func(m map[string]any) { m["description"] = strings.Repeat("a", 9<<10) }),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newShares()
+			rec := postShare(shareAPI(s), body, "")
+			if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" || s.upserts.Load() != 0 {
+				t.Errorf("%d %s", rec.Code, rec.Body)
+			}
+		})
+	}
+}
+
+func TestShareGetUnknownOrMalformedCodeIs404(t *testing.T) {
+	h := shareAPI(newShares())
+	for _, code := range []string{"nosuchcode", "short", "UPPERCASE9", "waytoolongcode1", "a%2Fb", "k7m2q9xw.", "k7m2-9xwd"} {
+		rec := do(h, "/v1/shares/"+code, "")
+		if rec.Code != http.StatusNotFound || errorCode(t, rec) != "not_found" {
+			t.Errorf("%s: %d %s", code, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestShareRoutesNeedTheAppToken(t *testing.T) {
+	h := shareAPI(newShares(), httpapi.WithAppToken("tok"))
+	if rec := postShare(h, episodeBody(nil), ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("POST without token: %d", rec.Code)
+	}
+	if rec := do(h, "/v1/shares/nosuchcode", ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("GET without token: %d", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/v1/shares", strings.NewReader(episodeBody(nil)))
+	req.Header.Set("X-App-Token", "tok")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Errorf("POST with the token and no account: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShareUnavailableWithoutStoreOrHost(t *testing.T) {
+	for name, h := range map[string]http.Handler{
+		"no store": httpapi.NewHandler(httpapi.WithShareHost(shareHost)),
+		"no host":  httpapi.NewHandler(httpapi.WithShares(newShares())),
+	} {
+		for _, rec := range []*httptest.ResponseRecorder{postShare(h, episodeBody(nil), ""), do(h, "/v1/shares/nosuchcode", "")} {
+			if rec.Code != http.StatusServiceUnavailable || errorCode(t, rec) != "shares_unavailable" {
+				t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+			}
+		}
+	}
+}
+
+func TestShareCreateRateLimitPerIP(t *testing.T) {
+	clock := &testClock{t: t0}
+	h := shareAPI(newShares(), httpapi.WithClock(clock.now),
+		httpapi.WithShareLimits(httpapi.ShareLimits{Create: 2, CreateWindow: time.Hour, View: 1000, ViewWindow: time.Minute}))
+	n := 0
+	body := func() string {
+		n++
+		return episodeBody(func(m map[string]any) { m["episodeGuid"] = "g" + string(rune('a'+n)) })
+	}
+	for i := 0; i < 2; i++ {
+		if rec := postShare(h, body(), "192.0.2.1:1000"); rec.Code != http.StatusCreated {
+			t.Fatalf("request %d: %d", i, rec.Code)
+		}
+	}
+	rec := postShare(h, body(), "192.0.2.1:1000")
+	if rec.Code != http.StatusTooManyRequests || errorCode(t, rec) != "rate_limited" || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("third: %d %q %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
+	}
+	if rec := postShare(h, body(), "192.0.2.2:1000"); rec.Code != http.StatusCreated {
+		t.Errorf("another IP: %d", rec.Code)
+	}
+	// Reading a record does not spend the creation budget.
+	if rec := do(h, "/v1/shares/nosuchcode", "192.0.2.1:1000"); rec.Code != http.StatusNotFound {
+		t.Errorf("GET from the limited IP: %d", rec.Code)
+	}
+	clock.advance(time.Hour)
+	if rec := postShare(h, body(), "192.0.2.1:1000"); rec.Code != http.StatusCreated {
+		t.Errorf("after the window: %d", rec.Code)
+	}
+}
+
+func TestShareRejectedRequestsStillCountForTheLimit(t *testing.T) {
+	h := shareAPI(newShares(), httpapi.WithShareLimits(httpapi.ShareLimits{Create: 2, CreateWindow: time.Hour, View: 1000, ViewWindow: time.Minute}))
+	for i := 0; i < 2; i++ {
+		postShare(h, `{}`, "192.0.2.1:1000")
+	}
+	if rec := postShare(h, episodeBody(nil), "192.0.2.1:1000"); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("after two invalid requests: %d", rec.Code)
+	}
+}
+
+func TestShareGetRateLimitPerIP(t *testing.T) {
+	h := shareAPI(newShares(), httpapi.WithRateLimit(2, time.Minute))
+	for i := 0; i < 2; i++ {
+		do(h, "/v1/shares/nosuchcode", "192.0.2.1:1000")
+	}
+	rec := do(h, "/v1/shares/nosuchcode", "192.0.2.1:1000")
+	if rec.Code != http.StatusTooManyRequests || errorCode(t, rec) != "rate_limited" || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShareCodeCollisionProposesAnotherCode(t *testing.T) {
+	s := newShares()
+	s.taken.Store(2)
+	rec := postShare(shareAPI(s), episodeBody(nil), "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if len(s.proposals) != 3 || s.proposals[0] == s.proposals[1] || s.proposals[1] == s.proposals[2] {
+		t.Errorf("proposals = %v, want three different codes", s.proposals)
+	}
+	for _, c := range s.proposals {
+		if !codeRE.MatchString(c) {
+			t.Errorf("proposed code %q", c)
+		}
+	}
+	if decodeShare(t, rec)["code"] != s.proposals[2] {
+		t.Error("the answer does not carry the code that was stored")
+	}
+
+	always := newShares()
+	always.taken.Store(1000)
+	if rec := postShare(shareAPI(always), episodeBody(nil), ""); rec.Code != http.StatusInternalServerError || errorCode(t, rec) != "internal_error" {
+		t.Errorf("endless collisions: %d %s", rec.Code, rec.Body)
+	}
+	if n := always.upserts.Load(); n > 10 {
+		t.Errorf("tried %d codes, want a small bound", n)
+	}
+}
+
+func TestShareCodesDifferBetweenItems(t *testing.T) {
+	h := shareAPI(newShares())
+	seen := map[string]bool{}
+	for i := 0; i < 200; i++ {
+		c := decodeShare(t, postShare(h, episodeBody(func(m map[string]any) { m["episodeGuid"] = "e" + strings.Repeat("x", i) }), ""))["code"].(string)
+		if seen[c] || !codeRE.MatchString(c) {
+			t.Fatalf("code %q repeated or malformed", c)
+		}
+		seen[c] = true
+	}
+}
+
+func TestShareStoreFailureIsAFixed500AndNothingIsLogged(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	s := newShares()
+	s.err = errors.New("pq: connection to host 10.0.0.5 failed for https://feeds.example.com/show.xml")
+	h := shareAPI(s, httpapi.WithLogger(logger))
+	rec := postShare(h, episodeBody(nil), "")
+	if rec.Code != http.StatusInternalServerError || errorCode(t, rec) != "internal_error" || strings.Contains(rec.Body.String(), "10.0.0.5") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	s.err = nil
+	good := decodeShare(t, postShare(h, episodeBody(nil), ""))
+	s.ShareStore.(*storetest.Fake).FailNext(errors.New("boom 10.0.0.5"))
+	rec = do(h, "/v1/shares/"+good["code"].(string), "")
+	if rec.Code != http.StatusInternalServerError || errorCode(t, rec) != "internal_error" {
+		t.Errorf("GET failure: %d %s", rec.Code, rec.Body)
+	}
+	for _, leak := range []string{"10.0.0.5", "feeds.example.com", "black holes", good["code"].(string)} {
+		if strings.Contains(logs.String(), leak) {
+			t.Errorf("log leaks %q: %s", leak, logs.String())
+		}
+	}
+	if logs.Len() == 0 {
+		t.Error("a store failure should leave a fixed log line")
+	}
+}
+
+func TestShareSuccessLogsNothing(t *testing.T) {
+	var logs bytes.Buffer
+	h := shareAPI(newShares(), httpapi.WithLogger(slog.New(slog.NewJSONHandler(&logs, nil))))
+	c := decodeShare(t, postShare(h, episodeBody(nil), "198.51.100.7:4000"))["code"].(string)
+	do(h, "/v1/shares/"+c, "198.51.100.7:4000")
+	do(h, "/v1/shares/nosuchcode", "198.51.100.7:4000")
+	if logs.Len() != 0 {
+		t.Errorf("log lines for normal requests: %s", logs.String())
+	}
+}
+
+func TestShareCreateRejectsNonPublicURLs(t *testing.T) {
+	hosts := []string{
+		"http://localhost/feed.xml", "http://LOCALHOST:8080/f", "http://localhost./f", "http://10.0.0.5/f.xml", "http://172.16.0.1/f", "http://192.168.1.1/f",
+		"http://127.0.0.1/f", "http://127.1/f", "http://[::1]/f", "http://[fe80::1]/f", "http://[fd00::1]/f", "http://[::ffff:10.0.0.1]/f",
+		"http://169.254.169.254/latest/meta-data", "http://100.64.0.1/f", "http://0.0.0.0/f", "http://2130706433/f", "http://0x7f.0.0.1/f",
+		"http://printer.local/f", "http://nas/f", "http://intranet/feed", "http://host.internal/f", "http://db.lan/f", "http://a.localhost/f",
+		"http://1.2.3.4.5/f", "https://example.invalid/f",
+	}
+	for _, field := range []string{"feedUrl", "imageUrl"} {
+		for _, u := range hosts {
+			s := newShares()
+			rec := postShare(shareAPI(s), episodeBody(func(m map[string]any) { m[field] = u }), "")
+			if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" || s.upserts.Load() != 0 {
+				t.Errorf("%s %s: %d (store calls %d)", field, u, rec.Code, s.upserts.Load())
+			}
+		}
+	}
+	for _, u := range []string{"https://feeds.example.com/a.xml", "http://93.184.216.34/f", "http://[2606:4700:4700::1111]/f", "https://xn--bcher-kva.example/f", "https://a.b.c.example.co.uk:8443/f", "https://feeds.example.test/show.xml"} {
+		if rec := postShare(shareAPI(newShares()), episodeBody(func(m map[string]any) { m["feedUrl"] = u }), ""); rec.Code != http.StatusCreated {
+			t.Errorf("%s: %d %s", u, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestShareCreateRejectsUnknownFieldsAndTrailingValues(t *testing.T) {
+	for name, body := range map[string]string{
+		"unknown field":   episodeBody(func(m map[string]any) { m["userId"] = "u1" }),
+		"misspelled key":  episodeBody(func(m map[string]any) { m["feedURL"] = "https://f.example.com/x" }),
+		"trailing value":  episodeBody(nil) + ` {}`,
+		"trailing garble": episodeBody(nil) + `x`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newShares()
+			rec := postShare(shareAPI(s), body, "")
+			if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" || s.upserts.Load() != 0 {
+				t.Errorf("%d %s (store calls %d)", rec.Code, rec.Body, s.upserts.Load())
+			}
+		})
+	}
+}
+
+func TestSharePodcastGuidLimitIs200BytesAndMatchesTheContract(t *testing.T) {
+	h := shareAPI(newShares())
+	body := func(n int) string {
+		return `{"kind":"podcast","feedUrl":"https://f.example.com/a.xml","title":"T","podcastGuid":"` + strings.Repeat("g", n) + `"}`
+	}
+	if rec := postShare(h, body(200), ""); rec.Code != http.StatusCreated {
+		t.Errorf("200 bytes: %d %s", rec.Code, rec.Body)
+	}
+	if rec := postShare(h, body(201), ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("201 bytes: %d", rec.Code)
+	}
+	raw, err := os.ReadFile("../../api/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := string(raw)
+	schema = schema[strings.Index(schema, "    CreateShareRequest:"):]
+	schema = schema[:strings.Index(schema, "    Share:")]
+	want := map[string]string{"feedUrl": "2048", "episodeGuid": "1024", "podcastGuid": "200", "stationId": "80", "title": "200", "podcastTitle": "200", "imageUrl": "2048", "description": "300"}
+	for field, n := range want {
+		block := schema[strings.Index(schema, "        "+field+":\n"):]
+		m := regexp.MustCompile(`maxLength: (\d+)`).FindStringSubmatch(block)
+		if m == nil || m[1] != n {
+			t.Errorf("openapi maxLength of %s = %v, the server enforces %s", field, m, n)
+		}
+	}
+}

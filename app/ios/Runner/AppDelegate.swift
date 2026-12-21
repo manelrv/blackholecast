@@ -107,6 +107,8 @@ import workmanager_apple
     // Opened .opml files; see OpmlOpenBridge below and SceneDelegate.swift.
     OpmlOpenBridge.shared.attach(messenger: messenger)
     OpmlOpenBridge.shared.purgeStaleAudio()
+    // Share links (S8 of share-links); see ShareOpenBridge below.
+    ShareOpenBridge.shared.attach(messenger: messenger)
     return engine
   }
 
@@ -379,6 +381,70 @@ final class OpmlOpenBridge {
       return ["name": name, "bytes": FlutterStandardTypedData(bytes: data)]
     } catch {
       return ["name": name, "error": "unreadable"]
+    }
+  }
+}
+
+/// Carries a share link the app was opened with to Dart
+/// (lib/data/share/incoming_share_source.dart): `https://share.blackholecast.com/<code>`
+/// (an associated domain, so it arrives as a browsing-web user activity) or
+/// `blackholecast://share/<code>` (the fallback of the share page's button).
+/// Kept in this file so the Xcode project needs no new source entry.
+///
+/// One method channel, `blackholecast/share_open`, as the other bridges:
+/// - Swift -> Dart `open(url)`: a link arrived while Dart listens.
+/// - Dart -> Swift `takePending`: returns (and clears) the links that arrived
+///   before Dart was ready (cold start) and marks Dart as listening.
+/// Each link goes through exactly one of the two paths. Only the host and
+/// scheme are checked here; Dart validates the code (`parseShareLink`).
+final class ShareOpenBridge {
+  static let shared = ShareOpenBridge()
+
+  /// Must equal `shareHost` in lib/domain/share_link.dart.
+  private static let host = "share.blackholecast.com"
+
+  private var channel: FlutterMethodChannel?
+  private var dartReady = false
+  private var pending: [String] = []
+
+  private init() {}
+
+  /// Registers the channel on the app's engine (AppDelegate.startEngine).
+  func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "blackholecast/share_open", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "takePending" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let self else { return result([String]()) }
+      self.dartReady = true
+      let urls = self.pending
+      self.pending = []
+      result(urls)
+    }
+    self.channel = channel
+  }
+
+  /// A URL was opened: a share link is sent now, or kept until Dart asks;
+  /// anything else is ignored.
+  func open(url: URL) {
+    guard ShareOpenBridge.isShareLink(url) else { return }
+    let text = url.absoluteString
+    if dartReady, let channel {
+      channel.invokeMethod("open", arguments: text)
+    } else {
+      pending.append(text)
+    }
+  }
+
+  private static func isShareLink(_ url: URL) -> Bool {
+    let host = url.host?.lowercased()
+    switch url.scheme?.lowercased() {
+    case "https": return host == ShareOpenBridge.host
+    case "blackholecast": return host == "share"
+    default: return false
     }
   }
 }

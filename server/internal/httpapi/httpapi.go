@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// NewHandler returns the root HTTP handler with every API route registered.
-func NewHandler(opts ...Option) http.Handler {
+// newConfig applies opts over the defaults.
+func newConfig(opts []Option) config {
 	cfg := config{
 		logger:     slog.Default(),
 		now:        time.Now,
@@ -24,10 +24,18 @@ func NewHandler(opts ...Option) http.Handler {
 		codePerEmail: defaultCodePerEmail,
 		codePerIP:    defaultCodePerIP,
 		codeRateWin:  defaultCodeRateWindow,
+
+		shareLimits: DefaultShareLimits(),
 	}
 	for _, o := range opts {
 		o(&cfg)
 	}
+	return cfg
+}
+
+// NewHandler returns the root HTTP handler with every API route registered.
+func NewHandler(opts ...Option) http.Handler {
+	cfg := newConfig(opts)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth)
 	mux.HandleFunc("GET /v1/search/podcasts", newSearchHandler(cfg).serve)
@@ -35,6 +43,7 @@ func NewHandler(opts ...Option) http.Handler {
 	registerRadioRoutes(mux, cfg)
 	registerAnnouncementRoutes(mux, cfg)
 	registerAccountRoutes(mux, cfg)
+	registerShareRoutes(mux, cfg)
 	h := requireToken(cfg, mux)
 	if cfg.stats != nil {
 		h = cfg.stats.Wrap(h)

@@ -27,6 +27,7 @@ import 'podcast_header.dart';
 import 'podcast_settings_screen.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_tokens.dart';
+import '../share/share_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/episode_selection.dart';
 import '../widgets/feed_error_message.dart';
@@ -641,8 +642,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                     ? Text(decodeHtmlEntities(podcast.title))
                     : null,
                 actions: preview
-                    ? null
+                    ? [SharePodcastButton(podcast: podcast)]
                     : [
+                        SharePodcastButton(podcast: podcast),
                         IconButton(
                           tooltip: l10n.episodeSelect,
                           icon: const Icon(Icons.checklist),

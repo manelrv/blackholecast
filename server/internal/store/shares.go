@@ -1,0 +1,76 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"time"
+)
+
+// Share is the public record behind an own share link (D55): the identity of
+// an episode, a podcast or a radio station and the display metadata of the
+// page and the preview card. Everything in it is public information about the
+// item; nothing identifies who shared it (no user, device or IP), so the table
+// has no link to the app's tables.
+//
+// Fields that do not belong to the kind are empty: an episode has FeedURL,
+// EpisodeGUID and optionally PodcastTitle; a podcast FeedURL and optionally
+// PodcastGUID; a radio StationID. Empty means absent everywhere (the API
+// answers null).
+type Share struct {
+	Code         string // short opaque id of the link, lower case letters and digits
+	Kind         string // one of ShareKinds
+	FeedURL      string
+	EpisodeGUID  string
+	PodcastGUID  string // metadata: a podcast is identified by its feed URL
+	StationID    string // stationuuid or "curated:<slug>"
+	Title        string // the episode, podcast or station name
+	PodcastTitle string // episodes only: the podcast the episode belongs to
+	ImageURL     string
+	Description  string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+// ShareKinds are the kinds of item that can be shared.
+var ShareKinds = []string{"episode", "podcast", "radio"}
+
+// Identity is what makes two shares the same item: the kind plus what names
+// the item (episode: feed URL and GUID; podcast: feed URL; radio: station id).
+// The same identity always has the same code. The separator is U+001F: feed
+// URLs and station ids never hold a control character, so the parts cannot run
+// into each other (and Postgres text cannot hold NUL).
+func (s Share) Identity() string {
+	switch s.Kind {
+	case "episode":
+		return "episode\x1f" + s.FeedURL + "\x1f" + s.EpisodeGUID
+	case "podcast":
+		return "podcast\x1f" + s.FeedURL
+	}
+	return s.Kind + "\x1f" + s.StationID
+}
+
+// IdentityHash is the SHA-256 of Identity: what the database keeps unique (the
+// identity itself can be longer than an index entry).
+func (s Share) IdentityHash() []byte {
+	h := sha256.Sum256([]byte(s.Identity()))
+	return h[:]
+}
+
+// ErrCodeTaken is returned by UpsertShare when the proposed code already
+// belongs to another item; the caller proposes another one.
+var ErrCodeTaken = errors.New("store: share code taken")
+
+// ShareStore keeps the share records.
+type ShareStore interface {
+	// UpsertShare stores s. When a record with the same identity exists it
+	// keeps its code and creation time and takes the metadata of s (title,
+	// podcast title, image, description, podcast guid) with UpdatedAt = now,
+	// and created is false; otherwise it is stored with s.Code and
+	// CreatedAt = UpdatedAt = now, and created is true. ErrCodeTaken when a
+	// new record's code belongs to another item (nothing stored). The caller
+	// validates s.
+	UpsertShare(ctx context.Context, s Share, now time.Time) (stored Share, created bool, err error)
+	// GetShare returns the record with the code; ErrNotFound when there is none.
+	GetShare(ctx context.Context, code string) (Share, error)
+}

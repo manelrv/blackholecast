@@ -17,3 +17,7 @@ func TestFakeSatisfiesBlobContract(t *testing.T) {
 func TestFakeSatisfiesAnnouncementContract(t *testing.T) {
 	RunAnnouncements(t, func(*testing.T) store.AnnouncementStore { return NewFake() })
 }
+
+func TestFakeSatisfiesShareContract(t *testing.T) {
+	RunShares(t, func(*testing.T) store.ShareStore { return NewFake() })
+}
