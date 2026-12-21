@@ -50,6 +50,7 @@ const coverDefaultCache = "public, max-age=300"
 type coverImage struct {
 	data  []byte
 	ctype string
+	tint  int // colour bucket of the cover, 0 to 11 (see share_tint.go)
 }
 
 // publicAddr reports whether ip is an address of the public internet: not
@@ -178,7 +179,13 @@ func processCover(data []byte) *coverImage {
 		if !ok || min(w, h) < coverMinSide || w*h > maxCoverPixels || len(data) > maxCoverOut {
 			return nil
 		}
-		return &coverImage{data: data, ctype: ctype}
+		tint := tintNeutral // WebP has no decoder here
+		if ctype == "image/gif" {
+			if img, _, err := image.Decode(bytes.NewReader(data)); err == nil {
+				tint = tintOf(img)
+			}
+		}
+		return &coverImage{data: data, ctype: ctype, tint: tint}
 	case "image/jpeg", "image/png":
 	default:
 		return nil
@@ -191,8 +198,9 @@ func processCover(data []byte) *coverImage {
 	if err != nil {
 		return nil
 	}
+	tint := tintOf(img)
 	if ctype == "image/jpeg" && max(cfg.Width, cfg.Height) <= coverMaxSide && len(data) <= maxCoverOut {
-		return &coverImage{data: data, ctype: ctype}
+		return &coverImage{data: data, ctype: ctype, tint: tint}
 	}
 	small := shrinkOnWhite(img, coverMaxSide)
 	for _, q := range []int{80, 60} {
@@ -201,7 +209,7 @@ func processCover(data []byte) *coverImage {
 			return nil
 		}
 		if buf.Len() <= maxCoverOut {
-			return &coverImage{data: buf.Bytes(), ctype: "image/jpeg"}
+			return &coverImage{data: buf.Bytes(), ctype: "image/jpeg", tint: tint}
 		}
 	}
 	return nil
@@ -262,6 +270,14 @@ func (s *shareSite) serveCover(w http.ResponseWriter, r *http.Request) {
 	}
 	if c == nil {
 		c, cache = &coverImage{data: defaultCover, ctype: "image/jpeg"}, coverDefaultCache
+	} else if rec.Tint == nil || *rec.Tint != c.tint {
+		// The page reads the tint from the record, never from the cover: it
+		// renders without touching the image. Best effort; the cover is served
+		// either way. Steady state writes nothing (the stored bucket matches).
+		if err := s.cfg.shares.SetShareTint(r.Context(), rec.Code, c.tint); err != nil && r.Context().Err() == nil {
+			s.cfg.stats.StoreError("set share tint")
+			s.cfg.logger.Error("store operation failed", "op", "set share tint")
+		}
 	}
 	h := w.Header()
 	h.Set("Content-Type", c.ctype)

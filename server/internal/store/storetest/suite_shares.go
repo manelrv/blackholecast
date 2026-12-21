@@ -94,6 +94,54 @@ func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
 			t.Errorf("unknown duration: %+v %v", got, err)
 		}
 	})
+	sub("the cover tint is unset on creation, set by SetShareTint and reset when the cover changes", func(t *testing.T, s store.ShareStore) {
+		first := shareOf("episode", "a")
+		got, _, err := s.UpsertShare(ctx, first, t0)
+		if err != nil || got.Tint != nil {
+			t.Fatalf("new record: %+v %v", got.Tint, err)
+		}
+		for _, tint := range []int{0, 7, 11} {
+			if err := s.SetShareTint(ctx, first.Code, tint); err != nil {
+				t.Fatalf("set %d: %v", tint, err)
+			}
+			read, err := s.GetShare(ctx, first.Code)
+			if err != nil || read.Tint == nil || *read.Tint != tint {
+				t.Fatalf("after set %d: %v %v", tint, read.Tint, err)
+			}
+		}
+		// A refresh with the same cover keeps the tint, even with other metadata.
+		same := first
+		same.Code, same.Title = "othercode1", "New title"
+		if got, _, err := s.UpsertShare(ctx, same, t0.Add(time.Hour)); err != nil || got.Tint == nil || *got.Tint != 11 {
+			t.Fatalf("same cover: %v %v", got.Tint, err)
+		}
+		// Another cover: the stored tint belonged to the old one.
+		other := first
+		other.Code, other.ImageURL = "othercode2", "https://img.example.com/other.jpg"
+		if got, _, err := s.UpsertShare(ctx, other, t0.Add(2*time.Hour)); err != nil || got.Tint != nil {
+			t.Fatalf("new cover: %v %v", got.Tint, err)
+		}
+		if read, err := s.GetShare(ctx, first.Code); err != nil || read.Tint != nil {
+			t.Errorf("stored after new cover: %v %v", read.Tint, err)
+		}
+	})
+	sub("SetShareTint refuses an unknown code and a bucket out of range", func(t *testing.T, s store.ShareStore) {
+		if err := s.SetShareTint(ctx, "nosuchcode", 3); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("unknown code: %v", err)
+		}
+		in := shareOf("podcast", "a")
+		if _, _, err := s.UpsertShare(ctx, in, t0); err != nil {
+			t.Fatal(err)
+		}
+		for _, bad := range []int{-1, 12} {
+			if err := s.SetShareTint(ctx, in.Code, bad); err == nil {
+				t.Errorf("tint %d accepted", bad)
+			}
+		}
+		if read, _ := s.GetShare(ctx, in.Code); read.Tint != nil {
+			t.Errorf("a refused tint was stored: %d", *read.Tint)
+		}
+	})
 	sub("identity is the kind plus what names the item", func(t *testing.T, s store.ShareStore) {
 		ep := shareOf("episode", "a")
 		pod := shareOf("podcast", "a") // same feed URL as the episode, other kind

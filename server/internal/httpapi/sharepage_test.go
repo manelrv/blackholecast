@@ -814,12 +814,12 @@ func TestShareCoverGIFAndWebPKeepTheDimensionCap(t *testing.T) {
 func TestSharePageButtonOpensTheAppScheme(t *testing.T) {
 	h := shareSite(seeded(t, episodeShare(), podcastShare(), radioShare()))
 	for _, tc := range []struct{ target, lang, want string }{
-		{"/epiabc234", "en", `<a class="btn" href="blackholecast://share/epiabc234">Open in BlackholeCast</a>`},
-		{"/epiabc234?t=750", "en", `<a class="btn" href="blackholecast://share/epiabc234?t=750">Open in BlackholeCast</a>`},
-		{"/epiabc234", "es", `href="blackholecast://share/epiabc234">Abrir en BlackholeCast</a>`},
-		{"/epiabc234", "ca", `href="blackholecast://share/epiabc234">Obre a BlackholeCast</a>`},
-		{"/podabc234", "en", `<a class="btn" href="blackholecast://share/podabc234">`},
-		{"/radabc234", "en", `<a class="btn" href="blackholecast://share/radabc234">`},
+		{"/epiabc234", "en", `<a class="btn primary" href="blackholecast://share/epiabc234">`},
+		{"/epiabc234?t=750", "en", `<a class="btn primary" href="blackholecast://share/epiabc234?t=750">`},
+		{"/epiabc234", "es", `href="blackholecast://share/epiabc234"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.5l9 5.5-9 5.5z"/></svg>Abrir en BlackholeCast</a>`},
+		{"/epiabc234", "ca", `href="blackholecast://share/epiabc234"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.5l9 5.5-9 5.5z"/></svg>Obre a BlackholeCast</a>`},
+		{"/podabc234", "en", `<a class="btn primary" href="blackholecast://share/podabc234">`},
+		{"/radabc234", "en", `<a class="btn primary" href="blackholecast://share/radabc234">`},
 	} {
 		rec := page(h, tc.target, tc.lang)
 		body := rec.Body.String()
@@ -832,7 +832,7 @@ func TestSharePageButtonOpensTheAppScheme(t *testing.T) {
 				t.Errorf("%s (%s) still has %q", tc.target, tc.lang, gone)
 			}
 		}
-		if !strings.Contains(body, `class="btn alt" href="https://blackholecast.com/`) {
+		if !strings.Contains(body, `class="btn" href="https://blackholecast.com/`) {
 			t.Errorf("%s (%s) lost the Get the app button", tc.target, tc.lang)
 		}
 		csp := rec.Header().Get("Content-Security-Policy")
@@ -843,7 +843,7 @@ func TestSharePageButtonOpensTheAppScheme(t *testing.T) {
 	// A minute that is not digits, or on a podcast, never reaches the link.
 	for _, target := range []string{"/epiabc234?t=abc", "/epiabc234?t=1&t=2", "/epiabc234?t=%3Cx%3E", "/podabc234?t=750"} {
 		b := page(h, target, "").Body.String()
-		if !strings.Contains(b, `class="btn" href="blackholecast://share/`) || strings.Contains(b, "blackholecast://share/epiabc234?") || strings.Contains(b, "blackholecast://share/podabc234?") {
+		if !strings.Contains(b, `class="btn primary" href="blackholecast://share/`) || strings.Contains(b, "blackholecast://share/epiabc234?") || strings.Contains(b, "blackholecast://share/podabc234?") {
 			t.Errorf("%s: %s", target, between(b, `href="blackholecast:`, `"`))
 		}
 	}

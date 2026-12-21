@@ -31,8 +31,12 @@ type Share struct {
 	// DurationSeconds is the episode length when the app knew it; 0 means
 	// unknown (episodes only; the API answers null).
 	DurationSeconds int
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// Tint is the colour bucket (0 to 11) of the cover, set by the share host
+	// when it processes the cover (SetShareTint); nil until then, and again
+	// when a refresh changes ImageURL.
+	Tint      *int
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // ShareKinds are the kinds of item that can be shared.
@@ -76,6 +80,10 @@ type ShareStore interface {
 	// new record's code belongs to another item (nothing stored). The caller
 	// validates s.
 	UpsertShare(ctx context.Context, s Share, now time.Time) (stored Share, created bool, err error)
+	// SetShareTint stores the colour bucket (0 to 11) of the record's cover;
+	// an error for a bucket out of range, ErrNotFound when there is no such
+	// record.
+	SetShareTint(ctx context.Context, code string, tint int) error
 	// GetShare returns the record with the code; ErrNotFound when there is none.
 	GetShare(ctx context.Context, code string) (Share, error)
 	// ListSharesCreatedSince returns up to limit records created at or after

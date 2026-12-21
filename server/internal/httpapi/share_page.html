@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex">
+{{if .NotFound}}<title>{{.Heading}} · BlackholeCast</title>
+{{else}}<title>{{.Title}} · BlackholeCast</title>
+<meta name="description" content="{{.Description}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BlackholeCast">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Description}}">
+<meta property="og:url" content="{{.URL}}">
+{{if .Image}}<meta property="og:image" content="{{.Image}}">
+{{end}}<meta name="twitter:card" content="{{if .Image}}summary_large_image{{else}}summary{{end}}">
+<meta name="twitter:title" content="{{.Title}}">
+<meta name="twitter:description" content="{{.Description}}">
+{{if .Image}}<meta name="twitter:image" content="{{.Image}}">
+{{end}}{{end}}<link rel="stylesheet" href="/static/share.css">
+</head>
+<body>
+<div class="page {{.Class}}" data-tint="{{.Tint}}">
+<header class="top"><a class="brand" href="{{.Landing}}"><svg class="mk" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="mk-ring" cx="50" cy="50" r="30"/><path class="mk-arc" d="M50 20 A30 30 0 1 1 24 35"/><circle class="mk-dot" cx="24" cy="35" r="9"/></svg>BlackholeCast</a></header>
+{{if .NotFound}}<main class="stage plain">
+<div class="col">
+<h1>{{.Heading}}</h1>
+<p class="desc">{{.Text}}</p>
+<div class="actions"><a class="btn primary" href="{{.Landing}}">{{.S.GetApp}}</a></div>
+</div>
+</main>
+{{else}}<main class="stage">
+<div class="ringbox">
+<svg class="ring" viewBox="-14 -14 128 128" aria-hidden="true" focusable="false">
+{{with .Ring}}{{if eq .Mode "arc"}}<circle class="track" cx="50" cy="50" r="46"/>
+<circle class="arc" cx="50" cy="50" r="46" pathLength="100" stroke-dasharray="{{.Dash}}" transform="rotate(-90 50 50)"/>
+<circle class="sat" cx="{{.SatX}}" cy="{{.SatY}}" r="3.8"/>
+<g class="tag" transform="translate({{.SatX}} {{.SatY}})"><rect x="{{.TagRectX}}" y="-13" width="{{.TagW}}" height="10" rx="5"/><text x="{{.TagTextX}}" y="-5.8">{{.TagLabel}}</text></g>
+{{else if eq .Mode "dash"}}<circle class="dash" cx="50" cy="50" r="46" pathLength="100" stroke-dasharray="1.1 1.2"/>
+<g class="orbit"><circle class="halo" cx="50" cy="50" r="46"/><circle class="sat" cx="50" cy="4" r="3.8"/></g>
+{{else if eq .Mode "pulse"}}<circle class="pulse" cx="50" cy="50" r="46"/><circle class="pulse p2" cx="50" cy="50" r="46"/><circle class="pulse p3" cx="50" cy="50" r="46"/>
+<circle class="track" cx="50" cy="50" r="46"/>
+<circle class="arc" cx="50" cy="50" r="46"/>
+<circle class="sat" cx="50" cy="4" r="3.8"/>
+{{else}}<circle class="track" cx="50" cy="50" r="46"/>
+<circle class="sat" cx="50" cy="4" r="3.8"/>
+{{end}}{{end}}</svg>
+<div class="disc"><img class="cover" src="/{{.Code}}/cover" alt="" width="240" height="240"></div>
+</div>
+<div class="col">
+{{if .IsRadio}}<p class="kind"><span class="live"><i></i>{{.S.OnAir}}</span> · {{.Kind}}</p>
+{{else}}<p class="kind">{{.Kind}}{{if .Since}} · <b>{{.Since}}</b>{{end}}</p>
+{{end}}<h1>{{.Title}}</h1>
+{{if .PodcastTitle}}<p class="from">{{.S.From}} <strong>{{.PodcastTitle}}</strong></p>
+{{end}}{{with .Seek}}<div class="seek"><b>{{.From}}</b><progress value="{{.Value}}" max="{{.Max}}" aria-label="{{.Label}}"></progress><span>{{.Total}}</span></div>
+{{end}}{{if .DescriptionShown}}<p class="desc">{{.DescriptionShown}}</p>
+{{end}}<div class="actions"><a class="btn primary" href="{{.AppURL}}"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.5l9 5.5-9 5.5z"/></svg>{{.S.Open}}</a><a class="btn" href="{{.Landing}}">{{.S.GetApp}}</a></div>
+<p class="hint">{{.S.Hint}}</p>
+{{if .Feed}}<p class="feed">{{.S.FeedLead}} <a href="{{.Feed}}" rel="nofollow noopener">{{.S.FeedLink}}</a></p>
+{{end}}</div>
+</main>
+{{end}}</div>
+</body>
+</html>
