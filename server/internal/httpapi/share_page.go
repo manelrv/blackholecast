@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -239,6 +241,18 @@ var shareText = map[string]shareStrings{
 
 //go:embed share.css
 var shareCSS []byte
+
+// shareCSSVersion is a short digest of share.css that the page adds to the
+// stylesheet URL (/static/share.css?v=…): the stylesheet is cached for a
+// day by browsers and by the CDN in front of the server, so a deploy that
+// changes it must change the URL, or pages render with the old styles.
+var shareCSSVersion = func() string {
+	sum := sha256.Sum256(shareCSS)
+	return hex.EncodeToString(sum[:6])
+}()
+
+// CSSVersion is shareCSSVersion for the page template.
+func (pageData) CSSVersion() string { return shareCSSVersion }
 
 // The self-hosted fonts (Space Grotesk, SIL Open Font License 1.1, with its
 // licence text), served under /static/fonts/: the page loads nothing from

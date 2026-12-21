@@ -3,7 +3,9 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -258,6 +260,27 @@ func TestSharePageIsPrivateAndSelfContained(t *testing.T) {
 	css := page(h, "/static/share.css", "")
 	if css.Code != 200 || !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") || strings.Contains(css.Body.String(), "url(http") || strings.Contains(css.Body.String(), "@import") {
 		t.Errorf("css: %d %q", css.Code, css.Header().Get("Content-Type"))
+	}
+}
+
+// The stylesheet is cached for a day by browsers and the CDN, so its URL
+// carries a digest of its content: a deploy that changes the styles
+// changes the URL the page asks for.
+func TestSharePageStylesheetURLCarriesTheStylesVersion(t *testing.T) {
+	h := shareSite(seeded(t))
+	for _, target := range []string{"/epiabc234", "/nosuchcode"} {
+		body := page(h, target, "es").Body.String()
+		m := regexp.MustCompile(`<link rel="stylesheet" href="(/static/share\.css\?v=([0-9a-f]{12}))">`).FindStringSubmatch(body)
+		if m == nil {
+			t.Fatalf("%s: no versioned stylesheet link in %s", target, body)
+		}
+		sum := sha256.Sum256(page(h, "/static/share.css", "").Body.Bytes())
+		if m[2] != hex.EncodeToString(sum[:6]) {
+			t.Errorf("%s: version %s is not the digest of the served stylesheet", target, m[2])
+		}
+		if css := page(h, m[1], ""); css.Code != 200 || !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") {
+			t.Errorf("%s: versioned stylesheet: %d %q", m[1], css.Code, css.Header().Get("Content-Type"))
+		}
 	}
 }
 
