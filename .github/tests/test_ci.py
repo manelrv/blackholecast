@@ -361,6 +361,17 @@ class AppTestShardTests(Base):
             seen += args[2:]
         self.assertEqual(sorted(seen), sorted(self.FILES))
 
+    def test_a_directory_named_like_a_test_is_not_passed(self):
+        # flutter test expands a directory argument, so its tests would run
+        # twice: once inside it and once on their own shard.
+        files = self.FILES + ["test/k_test.dart/nested_test.dart"]
+        seen = []
+        for i in range(self.shards()):
+            proc, args = self.run_shard(i, files)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            seen += args[2:]
+        self.assertEqual(sorted(seen), sorted(files))
+
     def test_a_shard_without_files_fails_instead_of_running_everything(self):
         proc, args = self.run_shard(3, self.FILES[:2])
         self.assertNotEqual(proc.returncode, 0)

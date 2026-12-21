@@ -222,7 +222,7 @@ jobs:
           SHARDS: 4
         run: |
           files=()
-          while IFS= read -r f; do files+=("$f"); done < <(find test -name '*_test.dart' | LC_ALL=C sort | awk -v n="$SHARDS" -v i="$SHARD" '(NR - 1) % n == i')
+          while IFS= read -r f; do files+=("$f"); done < <(find test -type f -name '*_test.dart' | LC_ALL=C sort | awk -v n="$SHARDS" -v i="$SHARD" '(NR - 1) % n == i')
           echo "Shard $SHARD of $SHARDS: ${#files[@]} test files"
           if [ "${#files[@]}" -eq 0 ]; then echo "No test files for shard $SHARD."; exit 1; fi
           flutter test --concurrency=4 "${files[@]}"
