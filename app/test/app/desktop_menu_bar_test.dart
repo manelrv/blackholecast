@@ -117,7 +117,7 @@ void main() {
         'Forward 30 seconds',
         const SingleActivator(LogicalKeyboardKey.arrowRight),
       );
-      expectKey('Restart episode', meta(LogicalKeyboardKey.arrowLeft));
+      expectKey('Previous episode', meta(LogicalKeyboardKey.arrowLeft));
       expectKey('Next episode', meta(LogicalKeyboardKey.arrowRight));
       expectKey('Player only mode', meta(LogicalKeyboardKey.keyM, shift: true));
       expectKey('Home', meta(LogicalKeyboardKey.digit1));
@@ -283,18 +283,35 @@ void main() {
       expect(player.pauseCalls, 1);
     });
 
-    testWidgets('skips seek by the settings and Restart goes to zero', (
+    testWidgets('skips seek by the settings and Previous restarts after 30 s', (
       tester,
     ) async {
       final (:menu, :player) = await open(tester);
       select(menu.item('Back 15 seconds'));
       select(menu.item('Forward 30 seconds'));
-      select(menu.item('Restart episode'));
+      select(menu.item('Previous episode'));
       expect(player.seekCalls, [
         const Duration(minutes: 4, seconds: 45),
         const Duration(minutes: 5, seconds: 15),
         Duration.zero,
       ]);
+    });
+
+    testWidgets('Previous right after a Next goes back to the episode', (
+      tester,
+    ) async {
+      final queue = FakeQueueRepository([(alpha, alpha.episodes.last)]);
+      final (:menu, :player) = await open(tester, queue: queue);
+      select(menu.item('Next episode'));
+      await tester.pumpAndSettle();
+      select(menu.item('Previous episode'));
+      await tester.pumpAndSettle();
+      expect(player.playCalls.map((e) => e.$2.guid), [
+        'two',
+        alpha.episodes.first.guid,
+      ]);
+      expect(player.seekCalls, isEmpty);
+      expect(queue.current.map((e) => e.episode.guid), ['two']);
     });
 
     testWidgets('Next episode plays the first queued episode', (tester) async {
@@ -313,7 +330,7 @@ void main() {
         'Play/Pause',
         'Back 15 seconds',
         'Forward 30 seconds',
-        'Restart episode',
+        'Previous episode',
         'Next episode',
         'Player only mode',
       ]) {
@@ -411,7 +428,7 @@ void main() {
         'Play/Pause',
         'Back 15 seconds',
         'Forward 30 seconds',
-        'Restart episode',
+        'Previous episode',
         'Next episode',
       ]) {
         menu.item(label).onSelected!();

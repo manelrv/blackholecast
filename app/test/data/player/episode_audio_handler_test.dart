@@ -784,7 +784,10 @@ void main() {
         expect(player.state.episode!.guid, 'next');
         expect(queued(), ['after']);
         await handler.skipToPrevious();
-        expect(player.seekCalls, [Duration.zero]);
+        await pumpEventQueue();
+        expect(player.state.episode!.guid, 'guid-1');
+        expect(player.seekCalls, isEmpty);
+        expect(queued(), ['next', 'after']);
       });
     });
 
@@ -825,12 +828,46 @@ void main() {
         expect(player.playCalls, hasLength(1));
       });
 
-      test('previous restarts the current episode at 0:00', () async {
+      test('previous restarts the current episode after 30 s', () async {
         await build(mode: HeadsetButtonsMode.episode);
         await handler.click(audio.MediaButton.previous);
         expect(player.seekCalls, [Duration.zero]);
         expect(queued(), ['next', 'after']);
       });
+
+      test('previous right after a next goes back and requeues it', () async {
+        await build(mode: HeadsetButtonsMode.episode);
+        await handler.click(audio.MediaButton.next);
+        await pumpEventQueue();
+        expect(player.state.episode!.guid, 'next');
+        await handler.click(audio.MediaButton.previous);
+        await pumpEventQueue();
+        expect(player.state.episode!.guid, 'guid-1');
+        expect(player.seekCalls, isEmpty);
+        expect(queued(), ['next', 'after']);
+      });
+
+      test('skipToPrevious (lock screen, car) goes back too', () async {
+        await build(mode: HeadsetButtonsMode.episode);
+        await handler.skipToNext();
+        await pumpEventQueue();
+        await handler.skipToPrevious();
+        await pumpEventQueue();
+        expect(player.state.episode!.guid, 'guid-1');
+        expect(queued(), ['next', 'after']);
+      });
+
+      test(
+        'skip mode: previous still rewinds, even right after a next',
+        () async {
+          await build();
+          await handler.customAction(nextEpisodeActionName);
+          await pumpEventQueue();
+          await handler.click(audio.MediaButton.previous);
+          expect(player.state.episode!.guid, 'next');
+          expect(player.seekCalls, [Duration.zero]);
+        },
+      );
 
       test(
         'skipToPrevious restarts; skipToNext with an empty queue does nothing',
@@ -846,15 +883,30 @@ void main() {
 
       test('previous with nothing loaded does nothing', () async {
         await build(mode: HeadsetButtonsMode.episode);
+        final idlePlayer = FakeEpisodePlayer();
+        final idleSleep = SleepTimer(idlePlayer, flush: () async {});
+        final idleAdvancer = QueueAdvancer(
+          player: idlePlayer,
+          queue: queue,
+          settings: settings,
+          sleepTimer: idleSleep,
+          podcasts: FakePodcastRepository.new,
+          states: FakeEpisodeStateRepository.new,
+        );
         final idle = EpisodeAudioHandler(
-          FakeEpisodePlayer(),
+          idlePlayer,
           flush: () async {},
           settings: settings,
-          queue: advancer,
+          queue: idleAdvancer,
         );
-        addTearDown(idle.dispose);
+        addTearDown(() async {
+          await idle.dispose();
+          await idleAdvancer.dispose();
+          await idleSleep.dispose();
+        });
         await idle.click(audio.MediaButton.previous);
-        expect(player.seekCalls, isEmpty);
+        expect(idlePlayer.seekCalls, isEmpty);
+        expect(idlePlayer.playCalls, isEmpty);
       });
 
       test('the mode is read at each press', () async {

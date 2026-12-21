@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../domain/clip_player.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
+import '../../domain/queue_advancer.dart' show previousRestartThreshold;
 
 /// How far playback must advance before the position is saved again.
 const saveInterval = Duration(seconds: 5);
@@ -16,6 +17,13 @@ const saveInterval = Duration(seconds: 5);
 /// An episode that is still loading is never saved: its position is not
 /// known yet, and saving would overwrite the stored one. [flush] saves the
 /// current position on demand under the same rules.
+///
+/// [holdPosition] protects a position across a "Previous" that restarts the
+/// item (previous-episode S4): from then on nothing is saved for that load (the
+/// stored position stays what it was before the restart: not on a pause, a
+/// switch, a flush or the app closing) until the user really keeps listening,
+/// that is, the position has moved [previousRestartThreshold] on from the
+/// restart or the user seeks. Then the usual saves resume.
 class ListeningProgressTracker {
   ListeningProgressTracker(this._player, this._states, {ClipActivity? clips})
     : _clips = clips {
@@ -51,6 +59,45 @@ class ListeningProgressTracker {
   var _finished = false;
   var _loadId = 0;
 
+  // The position held across a restart (see [holdPosition]); null when none.
+  Uri? _holdFeed;
+  String? _holdGuid;
+  var _holdLoadId = 0;
+  var _holdArmed = false;
+  var _holdAnchor = Duration.zero;
+
+  bool get _held =>
+      _holdGuid != null &&
+      _holdFeed == _feed &&
+      _holdGuid == _guid &&
+      _holdLoadId == _loadId;
+
+  void _release() {
+    _holdFeed = null;
+    _holdGuid = null;
+    _holdArmed = false;
+  }
+
+  /// A restart of the loaded episode ([feedUrl], [guid]) from [position] is
+  /// about to be asked: stores [position] exactly (the last tick may not have
+  /// been saved) and holds it until the user listens on from the restart. Does
+  /// nothing when that episode is not the one loaded, still loading or
+  /// finished.
+  void holdPosition(Uri feedUrl, String guid, Duration position) {
+    if (_disposed ||
+        !_playable ||
+        _finished ||
+        feedUrl != _feed ||
+        guid != _guid) {
+      return;
+    }
+    _save(position);
+    _holdFeed = feedUrl;
+    _holdGuid = guid;
+    _holdLoadId = _loadId;
+    _holdArmed = true;
+  }
+
   void _write(Future<void> Function() write) {
     _writes = _writes.then((_) => write()).catchError((Object _) {});
   }
@@ -62,12 +109,14 @@ class ListeningProgressTracker {
     _anchor = s.position;
     _playable = false;
     _finished = false;
+    _release();
   }
 
   void _save(Duration position) {
     final feed = _feed;
     final guid = _guid;
     if (feed == null || guid == null) return;
+    if (_held) return;
     _anchor = position;
     _write(() => _states.savePosition(feed, guid, position));
   }
@@ -104,6 +153,7 @@ class ListeningProgressTracker {
       }
       _feed = null;
       _guid = null;
+      _release();
       _loadId = s.loadId;
       _playable = false;
       _finished = false;
@@ -153,6 +203,25 @@ class ListeningProgressTracker {
       return;
     }
     _playable = true;
+
+    if (_held) {
+      if (s.seekCount != previous.seekCount) {
+        if (_holdArmed) {
+          // The restart itself.
+          _holdArmed = false;
+          _holdAnchor = s.position;
+          return;
+        }
+        // The user moved within the item: they are listening on their terms.
+        _release();
+      } else if (_holdArmed ||
+          !s.playing ||
+          s.position - _holdAnchor < previousRestartThreshold) {
+        return;
+      } else {
+        _release();
+      }
+    }
 
     final moved = (s.position - _anchor).abs() >= saveInterval;
     final paused = previous.playing && !s.playing;

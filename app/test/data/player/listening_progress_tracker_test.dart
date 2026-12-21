@@ -4,10 +4,15 @@ import 'package:blackholecast/data/player/listening_progress_tracker.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/queue_advancer.dart';
+import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_episode_player.dart';
 import '../../support/fake_episode_state_repository.dart';
+import '../../support/fake_playback_settings_repository.dart';
+import '../../support/fake_podcast_repository.dart';
+import '../../support/fake_queue_repository.dart';
 
 final feed = Uri.parse('https://x.test/f');
 final podcast = Podcast(feedUrl: feed, title: 'P');
@@ -99,6 +104,32 @@ void main() {
     await pumpEventQueue();
     expect(states.savePositionCalls.last, (feed, 'A', s(50)));
   });
+
+  test(
+    'an accidental next keeps the position and marks nothing played',
+    () async {
+      final advancer = QueueAdvancer(
+        player: player,
+        queue: FakeQueueRepository([(podcast, b)]),
+        settings: FakePlaybackSettingsRepository(),
+        sleepTimer: SleepTimer(player, flush: () async {}),
+        podcasts: FakePodcastRepository.new,
+        states: () => states,
+      );
+      addTearDown(advancer.dispose);
+      await start(a);
+      await moveTo(s(120));
+      expect(await advancer.playNext(), isTrue);
+      await pumpEventQueue();
+      expect(player.state.episode!.guid, 'B');
+      expect(states.savePositionCalls.map((c) => c.$3).toSet(), {s(120)});
+      expect(states.markPlayedCalls, isEmpty);
+      expect(
+        await states.get(feed, 'A'),
+        const EpisodeState(position: Duration(seconds: 120)),
+      );
+    },
+  );
 
   test('switching saves the last position of the previous episode', () async {
     await start(a);

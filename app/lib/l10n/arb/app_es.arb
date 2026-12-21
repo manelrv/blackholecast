@@ -142,7 +142,7 @@
   "queueUndo": "Deshacer",
   "queueReorder": "Arrastra para reordenar",
   "playerNextEpisode": "Episodio siguiente",
-  "playerRestartEpisode": "Volver al inicio del episodio",
+  "playerRestartEpisode": "Episodio anterior",
   "playerChapters": "Capítulos",
   "playerPreviousChapter": "Capítulo anterior",
   "playerNextChapter": "Capítulo siguiente",

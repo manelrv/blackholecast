@@ -331,7 +331,7 @@ Future<void> runDesktopCommand(
     case DesktopCommand.skipForward:
       skip(settings.skipForwardDuration);
     case DesktopCommand.restart:
-      unawaited(player.seek(Duration.zero));
+      unawaited(ref.read(queueAdvancerProvider).previous());
     case DesktopCommand.next:
       unawaited(ref.read(queueAdvancerProvider).playNext());
     case DesktopCommand.home:

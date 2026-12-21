@@ -334,6 +334,10 @@ Future<List<Override>> bootstrapAudio({
     // needs no downloads or credentials, and it shares the database.
     podcasts: () => podcasts,
     states: () => states,
+    // Read only, for a Previous right after a cold start.
+    history: () => history,
+    // A restart by Previous keeps the saved position for a while.
+    holdPosition: tracker.holdPosition,
   );
 
   WidgetPublisher? widgetPublisher;
