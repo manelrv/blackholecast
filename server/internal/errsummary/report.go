@@ -40,6 +40,9 @@ func Format(s Snapshot, version string, now, started time.Time) (subject, body s
 	}
 	fmt.Fprintf(&b, "Server: %s, up %s\n", version, uptime(now.Sub(started)))
 	fmt.Fprintf(&b, "Requests: %d\n", s.Requests)
+	if !s.Failed() {
+		b.WriteString("No errors in this window.\n")
+	}
 	if s.ShowShares {
 		fmt.Fprintf(&b, "Share links created: %d\n", s.SharesCreated)
 		if s.SharesTotal < 0 {
@@ -143,13 +146,10 @@ type Reporter struct {
 	Logger *slog.Logger
 }
 
-// SendNow snapshots and resets the counters and, if anything failed, mails
-// the report. It sends nothing when only successful requests happened.
+// SendNow snapshots and resets the counters and mails
+// the report: every day, also when the window holds no trigger.
 func (r *Reporter) SendNow(ctx context.Context) error {
 	s := r.Counters.SnapshotAndReset()
-	if !s.Failed() {
-		return nil
-	}
 	if r.ShareTotal != nil {
 		s.ShowShares = true
 		n, err := r.ShareTotal(ctx)

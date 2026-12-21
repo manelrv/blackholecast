@@ -181,7 +181,6 @@ type Snapshot struct {
 	StoreErrors     map[string]int
 	TokenRejections int
 	// SharesCreated is the share links created for new items in the window.
-	// Informational: it never triggers a report.
 	SharesCreated int
 	// ShowShares asks Format for the share link lines; SharesTotal is the
 	// number of stored share links, -1 when it could not be read. Both are

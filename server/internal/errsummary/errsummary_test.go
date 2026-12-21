@@ -347,7 +347,7 @@ func TestSendNowMailsTheReportAndResets(t *testing.T) {
 	}
 }
 
-func TestSendNowSendsNothingForPlain4xx(t *testing.T) {
+func TestSendNowStillSendsForPlain4xxOnly(t *testing.T) {
 	c := errsummary.New(fixedClock(t0))
 	serve(c, "/wp-login.php", 404)
 	serve(c, "/v1/auth/token", 400)
@@ -355,8 +355,11 @@ func TestSendNowSendsNothingForPlain4xx(t *testing.T) {
 	if err := newReporter(c, m, fixedClock(t0)).SendNow(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.sent) != 0 {
-		t.Errorf("sent %d emails for 404/400 only", len(m.sent))
+	if len(m.sent) != 1 || !strings.HasSuffix(m.sent[0].Subject, ": 0 errors") {
+		t.Fatalf("sent = %+v", m.sent)
+	}
+	if !strings.Contains(m.sent[0].Text, "No errors in this window.\n") || !strings.Contains(m.sent[0].Text, "HTTP errors by route group") {
+		t.Errorf("body = %s", m.sent[0].Text)
 	}
 }
 
@@ -376,7 +379,7 @@ func TestSendNowMailsAfterOne429AndKeepsOther4xxInTheBody(t *testing.T) {
 	}
 }
 
-func TestSendNowSendsNothingWhenNothingFailed(t *testing.T) {
+func TestSendNowSendsAQuietDayToo(t *testing.T) {
 	c := errsummary.New(fixedClock(t0))
 	for i := 0; i < 100; i++ {
 		serve(c, "/v1/sync", 200)
@@ -385,8 +388,18 @@ func TestSendNowSendsNothingWhenNothingFailed(t *testing.T) {
 	if err := newReporter(c, m, fixedClock(t0)).SendNow(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.sent) != 0 {
-		t.Errorf("sent %d emails with no failures", len(m.sent))
+	if len(m.sent) != 1 {
+		t.Fatalf("sent %d emails on a quiet day, want 1", len(m.sent))
+	}
+	want := `BlackholeCast server report 2026-12-06
+
+Window: since 2026-12-06 10:30 UTC (shorter than 24 h, the counters restart with the server)
+Server: v9, up 0h 0m
+Requests: 100
+No errors in this window.
+`
+	if got := m.sent[0]; got.Subject != "BlackholeCast server report 2026-12-06: 0 errors" || got.Text != want {
+		t.Errorf("subject %q body:\n%s", got.Subject, got.Text)
 	}
 }
 
@@ -472,7 +485,7 @@ func TestRunWaitsForTheNextHourSendsAndSchedulesTheNextDay(t *testing.T) {
 	if ft.waits[1] != 24*time.Hour {
 		t.Errorf("second wait = %v, want 24h", ft.waits[1])
 	}
-	// the next fire finds nothing failed: no second email
+	// the next fire finds nothing failed: a quiet-day email still goes out
 	set(time.Date(2026, 12, 8, 7, 0, 0, 0, time.UTC))
 	ft.ch <- now
 	<-ft.asked
@@ -480,8 +493,11 @@ func TestRunWaitsForTheNextHourSendsAndSchedulesTheNextDay(t *testing.T) {
 	<-done
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.sent) != 1 {
-		t.Fatalf("emails = %d, want 1", len(m.sent))
+	if len(m.sent) != 2 {
+		t.Fatalf("emails = %d, want 2 (one per day, quiet or not)", len(m.sent))
+	}
+	if !strings.HasSuffix(m.sent[1].Subject, ": 0 errors") || m.sent[1].IdempotencyKey != "server-report-2026-12-08" {
+		t.Errorf("quiet day email = %+v", m.sent[1])
 	}
 	if !strings.Contains(m.sent[0].Text, "since 2026-12-06 22:00 UTC") {
 		t.Errorf("first window should say since the start:\n%s", m.sent[0].Text)
@@ -672,34 +688,37 @@ func TestFormatShowsTheShareLinkLines(t *testing.T) {
 	}
 }
 
-func TestSendNowAddsTheShareLinesButShareLinksNeverTriggerTheSend(t *testing.T) {
+func TestSendNowAddsTheShareLinesAlsoOnAQuietDay(t *testing.T) {
 	now := time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)
 	c := errsummary.New(fixedClock(now.Add(-24 * time.Hour)))
 	c.ShareCreated()
 	m := &fakeMailer{}
 	r := newReporter(c, m, fixedClock(now))
 	r.ShareTotal = func(context.Context) (int, error) { return 9, nil }
-	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 0 {
+	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 1 {
 		t.Fatalf("quiet window: err=%v sent=%d", err, len(m.sent))
+	}
+	if !strings.Contains(m.sent[0].Text, "No errors in this window.\nShare links created: 1\nShare links stored: 9\n") {
+		t.Errorf("quiet body = %s", m.sent[0].Text)
 	}
 
 	c.ShareCreated()
 	c.ShareCreated()
 	serve(c, "/v1/sync", 500)
-	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 1 {
+	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 2 {
 		t.Fatalf("err=%v sent=%d", err, len(m.sent))
 	}
-	if !strings.Contains(m.sent[0].Text, "Share links created: 2\nShare links stored: 9\n") {
+	if !strings.Contains(m.sent[1].Text, "Share links created: 2\nShare links stored: 9\n") || strings.Contains(m.sent[1].Text, "No errors") {
 		t.Errorf("body = %s", m.sent[0].Text)
 	}
 
 	c.ShareCreated()
 	serve(c, "/v1/sync", 500)
 	r.ShareTotal = func(context.Context) (int, error) { return 0, errors.New("db down") }
-	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 2 {
+	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 3 {
 		t.Fatalf("err=%v sent=%d", err, len(m.sent))
 	}
-	if !strings.Contains(m.sent[1].Text, "Share links created: 1\nShare links stored: unavailable\n") || strings.Contains(m.sent[1].Text, "db down") {
-		t.Errorf("body = %s", m.sent[1].Text)
+	if !strings.Contains(m.sent[2].Text, "Share links created: 1\nShare links stored: unavailable\n") || strings.Contains(m.sent[2].Text, "db down") {
+		t.Errorf("body = %s", m.sent[2].Text)
 	}
 }
