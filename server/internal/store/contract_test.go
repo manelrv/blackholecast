@@ -48,3 +48,15 @@ func TestPostgresSatisfiesAnnouncementContract(t *testing.T) {
 		return p
 	})
 }
+
+func TestPostgresSatisfiesShareContract(t *testing.T) {
+	pgtest.SchemaURL(t) // skips without TEST_DATABASE_URL, before any subtest
+	storetest.RunShares(t, func(t *testing.T) store.ShareStore {
+		p, err := store.Open(context.Background(), pgtest.SchemaURL(t))
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		t.Cleanup(p.Close)
+		return p
+	})
+}
