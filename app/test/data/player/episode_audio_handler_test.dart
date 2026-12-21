@@ -103,8 +103,8 @@ void main() {
       test('the title is the current chapter and the episode', () {
         final item = mediaItemFor(at(const Duration(minutes: 2)))!;
         expect(item.title, 'Interview \u2014 Episode title');
-        expect(item.album, 'Podcast title');
-        expect(item.artist, 'Podcast author');
+        expect(item.artist, 'Podcast title');
+        expect(item.album, 'Podcast author');
         expect(item.id, browseEpisodeId(podcastWith().feedUrl, 'guid-1'));
       });
 
@@ -149,8 +149,8 @@ void main() {
       )!;
       expect(item.id, browseEpisodeId(podcastWith().feedUrl, 'guid-1'));
       expect(item.title, 'Episode title');
-      expect(item.album, 'Podcast title');
-      expect(item.artist, 'Podcast author');
+      expect(item.artist, 'Podcast title');
+      expect(item.album, 'Podcast author');
       expect(item.artUri, art);
       expect(item.duration, const Duration(minutes: 42));
     });
@@ -184,10 +184,12 @@ void main() {
           ),
         )!;
         expect(item.title, "T04E31 ('Vengadores...')");
-        expect(item.album, 'Batseñales');
+        expect(item.artist, 'Batseñales');
       });
 
-      test('the author shows as the artist when it differs', () {
+      // The iPhone lock screen shows only the title and the artist, so the
+      // artist is the podcast; the author goes to the album line.
+      test('the podcast is the artist and a different author the album', () {
         final item = mediaItemFor(
           show(
             podcastTitle: 'Batseñales',
@@ -195,8 +197,8 @@ void main() {
             episodeTitle: 'Batseñales - T04E31',
           ),
         )!;
-        expect(item.artist, 'Radio Nova');
-        expect(item.album, 'Batseñales');
+        expect(item.artist, 'Batseñales');
+        expect(item.album, 'Radio Nova');
       });
 
       test('an author equal to the podcast title is not repeated', () {
@@ -207,16 +209,17 @@ void main() {
             episodeTitle: 'T04E31',
           ),
         )!;
-        expect(item.artist, isNull);
-        expect(item.album, 'Batseñales');
+        expect(item.artist, 'Batseñales');
+        expect(item.album, isNull);
       });
 
-      test('an empty or missing author is no artist', () {
+      test('an empty or missing author is no album', () {
         for (final author in [null, '', '  ']) {
           final item = mediaItemFor(
             show(podcastTitle: 'Show', author: author, episodeTitle: 'E'),
           )!;
-          expect(item.artist, isNull, reason: 'author: "$author"');
+          expect(item.artist, 'Show');
+          expect(item.album, isNull, reason: 'author: "$author"');
         }
       });
 

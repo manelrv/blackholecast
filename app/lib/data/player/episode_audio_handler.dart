@@ -114,9 +114,11 @@ double nextSpeedPreset(double current) {
 /// The system media item for [state]; null while nothing is loaded.
 ///
 /// The id is the episode's browse id (`browseEpisodeId`: no URL, so no token
-/// reaches the system), the album the podcast title and the artist the
-/// podcast author, left out when it is empty or the podcast title again (the
-/// system shows album and artist on separate lines). The art is the episode
+/// reaches the system), the artist the podcast title and the album the
+/// podcast author, left out when it is empty or the podcast title again: the
+/// iPhone lock screen shows only the title and the artist, so the podcast must
+/// be the artist. A file of My files keeps its tags (its podcast's title is
+/// the album tag and its author the artist tag). The art is the episode
 /// image, else the podcast cover (`browseArtUri`: none when its URL carries a
 /// login or a token). The title is the episode's with a leading podcast name
 /// dropped, as in the lists (`displayEpisodeTitle`); while a chapter with a
@@ -148,6 +150,10 @@ audio.MediaItem? mediaItemFor(
   final repeatsPodcast =
       author != null &&
       author.toLowerCase() == podcast?.title.trim().toLowerCase();
+  final byline = author == null || author.isEmpty || repeatsPodcast
+      ? null
+      : author;
+  final localFile = isLocalFeedUrl(podcast?.feedUrl);
   return audio.MediaItem(
     // The browse id of the episode (Android Auto marks the playing item by
     // it), never the enclosure URL, which may carry a token.
@@ -155,8 +161,8 @@ audio.MediaItem? mediaItemFor(
     title: chapter == null || chapter.title.isEmpty
         ? title
         : '${chapter.title} \u2014 $title',
-    album: podcast?.title,
-    artist: author == null || author.isEmpty || repeatsPodcast ? null : author,
+    album: localFile ? podcast?.title : byline,
+    artist: localFile ? byline : podcast?.title,
     artUri: _artFor(episode.imageUrl ?? podcast?.imageUrl, podcast),
     duration: state.duration,
   );

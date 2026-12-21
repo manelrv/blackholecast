@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../../domain/episode_list.dart' show displayEpisodeTitle;
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart' show defaultSkipForward;
 import '../../l10n/generated/app_localizations.dart';
@@ -162,7 +163,9 @@ class WidgetPublisher {
       queue.listen((entries) {
         final head = entries.firstOrNull;
         _nextGuid = head?.episode.guid;
-        _nextTitle = head?.episode.title;
+        _nextTitle = head == null
+            ? null
+            : displayEpisodeTitle(head.podcast.title, head.episode.title);
         _changed();
       }, onError: (_) {}),
       skipForward.listen((s) {
@@ -281,7 +284,10 @@ class WidgetPublisher {
     }
     return {
       WidgetKeys.hasEpisode: true,
-      WidgetKeys.title: episode.title,
+      WidgetKeys.title: displayEpisodeTitle(
+        _state.podcast?.title ?? '',
+        episode.title,
+      ),
       WidgetKeys.podcast: _state.podcast?.title,
       WidgetKeys.playing: _state.playing,
       WidgetKeys.positionMs: _state.position.inMilliseconds,
