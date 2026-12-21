@@ -117,13 +117,13 @@ jobs:
           # (keyed on version and architecture); the pub cache has its own
           # step below, keyed on pubspec.lock.
           channel: master
-          flutter-version: 3.50.0
+          flutter-version: 3.50.3
           cache: true
           pub-cache: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.0-${{ hashFiles('app/pubspec.lock') }}
+          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.3-${{ hashFiles('app/pubspec.lock') }}
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Generated code is up to date
@@ -157,13 +157,13 @@ jobs:
           # (keyed on version and architecture); the pub cache has its own
           # step below, keyed on pubspec.lock.
           channel: master
-          flutter-version: 3.50.0
+          flutter-version: 3.50.3
           cache: true
           pub-cache: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.0-${{ hashFiles('app/pubspec.lock') }}
+          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.3-${{ hashFiles('app/pubspec.lock') }}
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Install audio engine package dependencies (analyzed with the app; pigeons/messages.dart imports pigeon)
@@ -194,13 +194,13 @@ jobs:
           # (keyed on version and architecture); the pub cache has its own
           # step below, keyed on pubspec.lock.
           channel: master
-          flutter-version: 3.50.0
+          flutter-version: 3.50.3
           cache: true
           pub-cache: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.0-${{ hashFiles('app/pubspec.lock') }}
+          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.3-${{ hashFiles('app/pubspec.lock') }}
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Test
@@ -236,13 +236,13 @@ jobs:
           # (keyed on version and architecture); the pub cache has its own
           # step below, keyed on pubspec.lock.
           channel: master
-          flutter-version: 3.50.0
+          flutter-version: 3.50.3
           cache: true
           pub-cache: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.0-${{ hashFiles('app/pubspec.lock') }}
+          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.3-${{ hashFiles('app/pubspec.lock') }}
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Build
@@ -280,13 +280,13 @@ jobs:
             exit 1
           fi
           echo "Clang tools found in $found"
-      - name: Install Flutter 3.50.0
+      - name: Install Flutter 3.50.3
         # Flutter publishes no Windows ARM64 archive (releases_windows.json
         # lists x64 only), so both architectures clone the release tag from
         # git: the same install on each.
         working-directory: ${{ github.workspace }}
         run: |
-          git clone --depth 1 --branch 3.50.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
