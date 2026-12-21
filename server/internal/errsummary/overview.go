@@ -158,8 +158,14 @@ const maxTitleRunes = 100
 
 var (
 	emailLike = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+`)
-	ipv4Like  = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
-	ipv6Like  = regexp.MustCompile(`(?i)(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?|::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})`)
+	// No \b: it treats "_" as a word character, so "_192.0.2.31_" would
+	// slip through. A digit run in a longer number is masked too (defence in
+	// depth, titles are public text).
+	ipv4Like = regexp.MustCompile(`\d{1,3}(?:\.\d{1,3}){3}`)
+	// An IPv6 address that ends in an embedded IPv4 one (::ffff:192.0.2.31)
+	// is replaced whole before the plain IPv6 and IPv4 patterns run.
+	ipv6v4Like = regexp.MustCompile(`(?i)(?:[0-9a-f]{0,4}:){2,6}\d{1,3}(?:\.\d{1,3}){3}`)
+	ipv6Like   = regexp.MustCompile(`(?i)(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?|::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})`)
 )
 
 // title cleans a public title for the report: control characters dropped,
@@ -168,6 +174,7 @@ var (
 func title(s string, max int) string {
 	s = strings.Map(noControl, s)
 	s = emailLike.ReplaceAllString(s, "[email]")
+	s = ipv6v4Like.ReplaceAllString(s, "[ip]")
 	s = ipv4Like.ReplaceAllString(s, "[ip]")
 	s = ipv6Like.ReplaceAllString(s, "[ip]")
 	return cut(strings.TrimSpace(s), max)

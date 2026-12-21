@@ -616,8 +616,11 @@ func TestSharedTitlesLoseEmailsAndIPAddresses(t *testing.T) {
 		{"Write to jane.doe+x@mail.example.com now", "Write to [email] now"},
 		{"Contact: a@b.co, c@d.org", "Contact: [email], [email]"},
 		{"Server 203.0.113.9 down", "Server [ip] down"},
+		{"Endpoint _192.0.2.31_", "Endpoint _[ip]_"},
+		{"at [::ffff:192.0.2.31]:443", "at [[ip]]:443"},
+		{"mapped ::ffff:192.0.2.31 here", "mapped [ip] here"},
 		{"v6 2001:db8::ff00:42:8329 and fe80::1 and ::1 and 2001:0db8:0000:0000:0000:ff00:0042:8329", "v6 [ip] and [ip] and [ip] and [ip]"},
-		{"Episode 12: 10:30 at 3.5 and 1.2.3 and v1.2.3.4x", "Episode 12: 10:30 at 3.5 and 1.2.3 and v1.2.3.4x"},
+		{"Episode 12: 10:30 at 3.5 and 1.2.3 and v1.2.3.4x", "Episode 12: 10:30 at 3.5 and 1.2.3 and v[ip]x"},
 		{"Café del Mar @ night, 99 problems", "Café del Mar @ night, 99 problems"},
 		{"Ti\ntle\x1b[31m\r\x00\u0085x", "Title[31mx"},
 	} {
