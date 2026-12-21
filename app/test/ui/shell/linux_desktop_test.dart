@@ -14,6 +14,7 @@ import '../../support/fake_episode_player.dart';
 import '../../support/fake_platform_menu_delegate.dart';
 import '../../support/fake_podcast_repository.dart';
 import '../../support/pump_app.dart';
+import '../../support/ax_tree_audit.dart';
 
 /// The Linux desktop of S4 of `odd/tasks/desktop-windows-linux.md`: the
 /// shell's own header bar with the window buttons, the ☰ menu, the Ctrl+K
@@ -98,6 +99,38 @@ Future<void> chord(
 }
 
 void main() {
+  testWidgets('root modals hide and restore sidebar semantics', (tester) async {
+    final watcher = AxTreeWatcher.start(tester);
+    await open(tester);
+    await tester.pumpAndSettle();
+    final collapse = find.semantics.byPredicate(
+      (node) => node.getSemanticsData().tooltip == l10n.shellSidebarCollapse,
+    );
+    expect(collapse, findsOneWidget);
+    await chord(tester, LogicalKeyboardKey.keyK);
+    expect(paletteField, findsOneWidget);
+    expect(collapse, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(paletteField, findsNothing);
+    expect(collapse, findsOneWidget);
+
+    final context = tester.element(barField);
+    final sheet = showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (_) => const Text('Root sheet probe'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.semantics.byLabel('Root sheet probe'), findsOneWidget);
+    expect(collapse, findsNothing);
+    Navigator.of(context, rootNavigator: true).pop();
+    await tester.pumpAndSettle();
+    await sheet;
+    expect(collapse, findsOneWidget);
+    watcher.expectValid();
+  });
+
   group('header bar', () {
     testWidgets('is the only top of the window: 56 dp, the field centred '
         '(at most 440 dp), the ☰ menu and the three buttons at the end, '
