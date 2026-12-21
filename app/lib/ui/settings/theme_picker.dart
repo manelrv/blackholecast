@@ -16,6 +16,9 @@ String themeName(AppLocalizations l10n, BhcThemeFile theme) =>
       _ => theme.name,
     };
 
+/// The painted size of a [Radio] circle, stroke included.
+const _radioCircleDiameter = 18.0;
+
 /// Settings > Appearance: the "Theme" label and one radio row per bundled
 /// theme. Choosing a row applies the theme at once and stores the id on this
 /// device only (S6).
@@ -29,6 +32,14 @@ class ThemePicker extends ConsumerWidget {
     if (themes.isEmpty) return const SizedBox.shrink();
     final selected = ref.watch(selectedThemeProvider).id;
     final brightness = Theme.of(context).brightness;
+    // The radio paints an 18 px circle (radius 8 plus half its stroke) in the
+    // middle of a box (tap target size plus density). Pull the box left by
+    // the empty space beside the circle so the circle itself starts on the
+    // edge; the row stays as tall and as tappable as before.
+    final box =
+        (kMinInteractiveDimension - 8) +
+        Theme.of(context).visualDensity.baseSizeAdjustment.dx;
+    final circleInset = (box - _radioCircleDiameter) / 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -57,6 +68,10 @@ class ThemePicker extends ConsumerWidget {
                 RadioListTile<String>(
                   key: ValueKey('theme-${theme.id}'),
                   value: theme.id,
+                  contentPadding: EdgeInsetsDirectional.only(
+                    start: BhcSpacing.edge - circleInset,
+                    end: BhcSpacing.edge,
+                  ),
                   title: Text(themeName(l10n, theme)),
                   secondary: _ThemePreview(
                     theme: theme,

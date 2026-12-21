@@ -20,6 +20,9 @@ import '../../support/pump_app.dart';
 
 final l10n = lookupAppLocalizations(const Locale('en'));
 
+/// The painted radio circle: radius 8 plus half its 2 px stroke.
+const radioInkRadius = 9.0;
+
 Finder sectionTile(SettingsSection s) =>
     find.byKey(ValueKey('settings-section-${s.name}'));
 
@@ -432,6 +435,53 @@ void main() {
             rights.add(tester.getRect(find.byWidget(sw.widget)).right);
           }
           expect(rights.length, lessThanOrEqualTo(1), reason: '$rights');
+
+          // What is seen, not the widget boxes: the painted radio circles
+          // start on the leading edge, the visible end of a text button
+          // (label) is on the switches' trailing edge.
+          final circles = [
+            for (final radio
+                in find
+                    .descendant(of: pane, matching: find.byType(Radio<String>))
+                    .evaluate())
+              tester
+                      .getCenter(
+                        find
+                            .descendant(
+                              of: find.byWidget(radio.widget),
+                              matching: find.byType(CustomPaint),
+                            )
+                            .first,
+                      )
+                      .dx -
+                  radioInkRadius,
+          ];
+          for (final left in circles) {
+            expect(left, closeTo(inset, 1), reason: 'radio circle');
+          }
+          if (rights.isNotEmpty) {
+            for (final button
+                in find
+                    .descendant(
+                      of: pane,
+                      matching: find.byWidgetPredicate(
+                        (w) =>
+                            w is ButtonStyleButton &&
+                            w.key.toString().contains('model-action'),
+                      ),
+                    )
+                    .evaluate()) {
+              final label = find.descendant(
+                of: find.byWidget(button.widget),
+                matching: find.byType(Text),
+              );
+              expect(
+                tester.getRect(label).right,
+                closeTo(rights.single, 1),
+                reason: 'model action label vs switch',
+              );
+            }
+          }
         });
       }
     }
