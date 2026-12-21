@@ -22,6 +22,9 @@ enum ShareKind { episode, podcast, radio }
 const _maxDescription = 300;
 const _maxTitle = 200;
 
+/// The longest episode length the server accepts: two days.
+const _maxDurationSeconds = 2 * 86400;
+
 /// Whether [feedUrl] may be shared as far as its URL says: not a My files
 /// item and [isSubmittableFeedUrl] (the server's own rule). Stored
 /// credentials are a separate check, against the credential store.
@@ -39,6 +42,7 @@ class ShareRequest {
     this.podcastTitle,
     this.imageUrl,
     this.description,
+    this.durationSeconds,
   });
 
   factory ShareRequest.episode(Podcast podcast, Episode episode) =>
@@ -50,6 +54,7 @@ class ShareRequest {
         podcastTitle: _cut(podcast.title, _maxTitle),
         imageUrl: _cover(episode.imageUrl ?? podcast.imageUrl),
         description: _description(episode.description),
+        durationSeconds: _durationSeconds(episode.duration),
       );
 
   factory ShareRequest.podcast(Podcast podcast) => ShareRequest(
@@ -78,6 +83,10 @@ class ShareRequest {
   final String? imageUrl;
   final String? description;
 
+  /// Episodes: the length in whole seconds, when the feed gives one the server
+  /// accepts; the share page draws the minute of a link on it.
+  final int? durationSeconds;
+
   /// The JSON body: fields that do not apply are left out.
   Map<String, Object?> toJson() => {
     'kind': kind.name,
@@ -88,7 +97,17 @@ class ShareRequest {
     'podcastTitle': ?podcastTitle,
     'imageUrl': ?imageUrl,
     'description': ?description,
+    'durationSeconds': ?durationSeconds,
   };
+
+  /// A length the server would refuse (none, under a second, over two days)
+  /// is left out rather than failing the whole share.
+  static int? _durationSeconds(Duration? d) {
+    final seconds = d?.inSeconds;
+    return seconds == null || seconds < 1 || seconds > _maxDurationSeconds
+        ? null
+        : seconds;
+  }
 
   /// A cover the server would refuse (secret-looking, userinfo...) is left out
   /// rather than failing the whole share.

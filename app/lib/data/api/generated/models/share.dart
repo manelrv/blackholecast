@@ -26,6 +26,9 @@ class Share {
     required this.podcastTitle,
     required this.imageUrl,
     required this.description,
+
+    /// Episodes only; the length in seconds when known, else null. Always present (null when unknown); not in `required` so that an older server that lacks it still decodes.
+    this.durationSeconds,
     this.additionalProperties = const {},
   });
 
@@ -66,6 +69,14 @@ class Share {
   @JsonKey(required: true)
   final String? description;
 
+  /// Episodes only; the length in seconds when known, else null. Always present (null when unknown); not in `required` so that an older server that lacks it still decodes.
+  @JsonKey(
+    includeIfNull: false,
+    fromJson: Share._read_durationSeconds,
+    toJson: Share._write_durationSeconds,
+  )
+  final int? durationSeconds;
+
   static const _knownKeys = <String>{
     "code",
     "url",
@@ -78,6 +89,7 @@ class Share {
     "podcastTitle",
     "imageUrl",
     "description",
+    "durationSeconds",
   };
 
   @JsonKey(
@@ -86,6 +98,10 @@ class Share {
     includeToJson: false,
   )
   final Map<String, Object?> additionalProperties;
+
+  static int? _read_durationSeconds(Object? value) => value as int?;
+
+  static Object? _write_durationSeconds(int? value) => value;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

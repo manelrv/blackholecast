@@ -19,6 +19,7 @@ CreateShareRequest _$CreateShareRequestFromJson(Map<String, dynamic> json) {
       'podcastTitle',
       'imageUrl',
       'description',
+      'durationSeconds',
     ],
     requiredKeys: const ['kind', 'title'],
     disallowNullValues: const ['kind', 'title'],
@@ -33,6 +34,9 @@ CreateShareRequest _$CreateShareRequestFromJson(Map<String, dynamic> json) {
     podcastTitle: json['podcastTitle'] as String?,
     imageUrl: json['imageUrl'] as String?,
     description: json['description'] as String?,
+    durationSeconds: CreateShareRequest._read_durationSeconds(
+      json['durationSeconds'],
+    ),
   );
 }
 
@@ -47,4 +51,7 @@ Map<String, dynamic> _$CreateShareRequestToJson(CreateShareRequest instance) =>
       'podcastTitle': ?instance.podcastTitle,
       'imageUrl': ?instance.imageUrl,
       'description': ?instance.description,
+      'durationSeconds': ?CreateShareRequest._write_durationSeconds(
+        instance.durationSeconds,
+      ),
     };

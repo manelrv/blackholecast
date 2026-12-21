@@ -36,6 +36,7 @@ Share _$ShareFromJson(Map<String, dynamic> json) {
     podcastTitle: json['podcastTitle'] as String?,
     imageUrl: json['imageUrl'] as String?,
     description: json['description'] as String?,
+    durationSeconds: Share._read_durationSeconds(json['durationSeconds']),
     additionalProperties: Share._extras(json, 'additionalProperties') == null
         ? const {}
         : Share._readExtras(Share._extras(json, 'additionalProperties')),
@@ -54,4 +55,5 @@ Map<String, dynamic> _$ShareToJson(Share instance) => <String, dynamic>{
   'podcastTitle': instance.podcastTitle,
   'imageUrl': instance.imageUrl,
   'description': instance.description,
+  'durationSeconds': ?Share._write_durationSeconds(instance.durationSeconds),
 };

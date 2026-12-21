@@ -11,13 +11,14 @@ const _episode =
     '"kind":"episode","feedUrl":"https://feeds.example.com/show.xml",'
     '"episodeGuid":"ep-42","podcastGuid":null,"stationId":null,'
     '"title":"The one about black holes","podcastTitle":"Space Talk",'
-    '"imageUrl":"https://cdn.example.com/cover.jpg","description":null}';
+    '"imageUrl":"https://cdn.example.com/cover.jpg","description":null,'
+    '"durationSeconds":null}';
 
 const _radio =
     '{"code":"r8d4h6vnc","url":"https://share.blackholecast.com/r8d4h6vnc",'
     '"kind":"radio","feedUrl":null,"episodeGuid":null,"podcastGuid":null,'
     '"stationId":"curated:rne","title":"RNE","podcastTitle":null,'
-    '"imageUrl":null,"description":null}';
+    '"imageUrl":null,"description":null,"durationSeconds":null}';
 
 void main() {
   test('decodes an episode share with null optional fields', () {
@@ -32,6 +33,19 @@ void main() {
     expect(s.title, 'The one about black holes');
     expect(s.podcastTitle, 'Space Talk');
     expect(s.description, isNull);
+    expect(s.durationSeconds, isNull);
+  });
+
+  test('decodes the episode length', () {
+    final s = Share.fromJson(
+      jsonDecode(
+        _episode.replaceFirst(
+          '"durationSeconds":null',
+          '"durationSeconds":3504',
+        ),
+      ) as Map<String, Object?>,
+    );
+    expect(s.durationSeconds, 3504);
   });
 
   test('decodes a radio share and keeps an unknown kind readable', () {
@@ -51,11 +65,13 @@ void main() {
       title: 'T',
       feedUrl: 'https://feeds.example.com/show.xml',
       episodeGuid: 'ep-42',
+      durationSeconds: 3504,
     ).toJson();
 
     expect(json['kind'], 'episode');
     expect(json['title'], 'T');
     expect(json['feedUrl'], 'https://feeds.example.com/show.xml');
     expect(json['episodeGuid'], 'ep-42');
+    expect(json['durationSeconds'], 3504);
   });
 }

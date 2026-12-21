@@ -38,6 +38,9 @@ class CreateShareRequest {
 
     /// Plain text, at most 300 characters.
     this.description,
+
+    /// Episodes only, optional. The episode length in whole seconds when the app knows it (at most two days). The share page draws the minute of a `?t=` link on it; without it the page shows a decorative ring. A repeat of the same episode replaces it when sent and keeps the stored one when absent.
+    this.durationSeconds,
   });
 
   factory CreateShareRequest.fromJson(Map<String, Object?> json) =>
@@ -83,10 +86,22 @@ class CreateShareRequest {
   @JsonKey(includeIfNull: false)
   final String? description;
 
+  /// Episodes only, optional. The episode length in whole seconds when the app knows it (at most two days). The share page draws the minute of a `?t=` link on it; without it the page shows a decorative ring. A repeat of the same episode replaces it when sent and keeps the stored one when absent.
+  @JsonKey(
+    includeIfNull: false,
+    fromJson: CreateShareRequest._read_durationSeconds,
+    toJson: CreateShareRequest._write_durationSeconds,
+  )
+  final int? durationSeconds;
+
   static CreateShareRequestKind _read_kind(Object? value) =>
       CreateShareRequestKind.fromJson(value);
 
   static Object? _write_kind(CreateShareRequestKind value) => value.toJson();
+
+  static int? _read_durationSeconds(Object? value) => value as int?;
+
+  static Object? _write_durationSeconds(int? value) => value;
 
   Map<String, Object?> toJson() => _$CreateShareRequestToJson(this);
 }
