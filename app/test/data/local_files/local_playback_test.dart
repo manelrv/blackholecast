@@ -23,6 +23,15 @@ import '../player/just_audio_episode_player_test.dart' show ControlledAudio;
 /// S1, S7 (progress): a file of My files plays through the normal player,
 /// from its copy, and its position is saved and restored like an episode's,
 /// without a row in `podcasts` or `episodes`.
+/// Resolving a file of My files checks the copy on disk (real I/O), which can
+/// take longer than [pumpEventQueue]'s turns on a slow CI runner: poll.
+Future<void> untilFilePlayed(ControlledAudio audio) async {
+  final stop = DateTime.now().add(const Duration(seconds: 10));
+  while (audio.setFilePathCalls.isEmpty && DateTime.now().isBefore(stop)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 void main() {
   late Directory scratch;
   late AppDatabase db;
@@ -81,7 +90,7 @@ void main() {
 
   test('plays the copy with setFilePath, never the network', () async {
     unawaited(player.play(file.podcast, file.episode));
-    await pumpEventQueue();
+    await untilFilePlayed(audio);
 
     expect(audio.setFilePathCalls, [file.path]);
     expect(audio.setUrlCalls, isEmpty);
@@ -115,7 +124,7 @@ void main() {
     expect(rows.single.guid, file.id);
 
     unawaited(player.play(file.podcast, file.episode));
-    await pumpEventQueue();
+    await untilFilePlayed(audio);
     expect(audio.setFilePathCalls, [file.path]);
     expect(audio.filePositions.single, const Duration(seconds: 65));
   });
@@ -132,7 +141,7 @@ void main() {
         ),
       ),
     );
-    await pumpEventQueue();
+    await untilFilePlayed(audio);
     expect(audio.setFilePathCalls, ['/private/dl/a.mp3']);
     expect(downloads.pinCalls.map((c) => c.$1), ['pin']);
   });

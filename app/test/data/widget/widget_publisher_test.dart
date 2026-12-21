@@ -234,6 +234,20 @@ void main() {
     expect(sink.refreshes, n);
   });
 
+  test('the titles drop a leading podcast name, as in the player', () async {
+    Episode prefixed(String id) => Episode(
+      guid: id,
+      title: 'POD - 0$id - Topic',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.test/$id.mp3')),
+    );
+    await player.play(podcast, prefixed('4'));
+    queue.add([QueueEntry(podcast: podcast, episode: prefixed('5'))]);
+    await settle();
+    expect(sink.current[WidgetKeys.title], '04 - Topic');
+    expect(sink.current[WidgetKeys.nextTitle], '05 - Topic');
+    expect(sink.current[WidgetKeys.podcast], 'Pod');
+  });
+
   test('a new queue head or skip setting publishes at once', () async {
     await player.play(podcast, episode('A'));
     await settle();
