@@ -9,10 +9,32 @@ class AppDelegate: FlutterAppDelegate {
 
   // An .opml file opened with the app (Finder, Open With, the Dock icon): at
   // launch or while running. OpmlOpenBridge keeps it until Dart listens.
+  // A `blackholecast://share/<code>` URL (the registered scheme) arrives here
+  // too: AppKit's own handler of the get-URL Apple event calls this method,
+  // so no handler of ours is installed and the file path above is untouched.
+  // Each bridge ignores what is not its own kind.
   override func application(_ application: NSApplication, open urls: [URL]) {
     for url in urls {
       OpmlOpenBridge.shared.open(url: url)
+      ShareOpenBridge.shared.open(url: url)
     }
+  }
+
+  // A tap on `https://share.blackholecast.com/<code>` (an associated domain)
+  // arrives as a browsing-web user activity, at launch or while running.
+  // Other activities go on to Flutter's plugins as before.
+  override func application(
+    _ application: NSApplication,
+    continue userActivity: NSUserActivity,
+    restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void
+  ) -> Bool {
+    if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+      let url = userActivity.webpageURL
+    {
+      return ShareOpenBridge.shared.open(url: url)
+    }
+    return super.application(
+      application, continue: userActivity, restorationHandler: restorationHandler)
   }
 
   override func applicationWillTerminate(_ notification: Notification) {
@@ -126,6 +148,83 @@ final class OpmlOpenBridge {
       return ["name": name, "bytes": FlutterStandardTypedData(bytes: data)]
     } catch {
       return ["name": name, "error": "unreadable"]
+    }
+  }
+}
+
+/// Carries a share link the app was opened with to Dart
+/// (lib/data/share/incoming_share_source.dart): `https://share.blackholecast.com/<code>`
+/// (an associated domain, so it arrives as a browsing-web user activity) or
+/// `blackholecast://share/<code>` (the registered URL scheme, the fallback of
+/// the share page's button). Kept in this file so the Xcode project needs no
+/// new source entry.
+///
+/// One method channel, `blackholecast/share_open`, the same contract as iOS
+/// and Android:
+/// - Swift -> Dart `open(url)`: a link arrived while Dart listens.
+/// - Dart -> Swift `takePending`: returns (and clears) the links that arrived
+///   before Dart was ready (cold start) and marks Dart as listening.
+/// Each link goes through exactly one of the two paths. Only the scheme and
+/// host are checked here (any other URL, including other `blackholecast://`
+/// hosts, is ignored); Dart validates the code (`parseShareLink`).
+final class ShareOpenBridge {
+  static let shared = ShareOpenBridge()
+
+  /// Must equal `shareHost` in lib/domain/share_link.dart.
+  private static let host = "share.blackholecast.com"
+
+  /// Sends one link to Dart. Set by `attach`; tests set their own.
+  var send: ((String) -> Void)?
+
+  private var channel: FlutterMethodChannel?
+  private var dartReady = false
+  private(set) var pending: [String] = []
+
+  init() {}
+
+  /// Registers the channel on the main window's engine (MainFlutterWindow).
+  func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "blackholecast/share_open", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "takePending" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(self?.takePending() ?? [String]())
+    }
+    self.channel = channel
+    send = { [weak channel] link in channel?.invokeMethod("open", arguments: link) }
+  }
+
+  /// Dart starts listening: the links that waited, once.
+  func takePending() -> [String] {
+    dartReady = true
+    let links = pending
+    pending = []
+    return links
+  }
+
+  /// A URL was opened: a share link is sent now or kept until Dart asks;
+  /// anything else is ignored. Returns whether it was a share link.
+  @discardableResult
+  func open(url: URL) -> Bool {
+    guard ShareOpenBridge.isShareLink(url) else { return false }
+    let text = url.absoluteString
+    if dartReady, let send {
+      send(text)
+    } else {
+      pending.append(text)
+    }
+    return true
+  }
+
+  static func isShareLink(_ url: URL) -> Bool {
+    let host = url.host?.lowercased()
+    switch url.scheme?.lowercased() {
+    case "https": return host == ShareOpenBridge.host
+    case "blackholecast": return host == "share"
+    default: return false
     }
   }
 }

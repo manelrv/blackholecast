@@ -8,7 +8,7 @@ List<String> _entries(String path) {
   final plist = XmlDocument.parse(File(path).readAsStringSync());
   return [
     for (final e in plist.rootElement.getElement('dict')!.childElements)
-      '${e.name.local}:${e.innerText}',
+      '${e.name.local}:${e.innerText.trim()}',
   ];
 }
 
@@ -23,6 +23,8 @@ void main() {
         'true:',
         'key:com.apple.security.files.user-selected.read-write',
         'true:',
+        'key:com.apple.developer.associated-domains',
+        'array:applinks:share.blackholecast.com',
       ]),
     );
   });

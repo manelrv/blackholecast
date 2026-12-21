@@ -138,6 +138,8 @@ class MainFlutterWindow: NSWindow {
     // `blackholecast/opml_open`: .opml files opened with the app
     // (AppDelegate.swift, lib/data/opml/incoming_opml_source.dart).
     OpmlOpenBridge.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
+    // Share links (S8 of share-links); see ShareOpenBridge in AppDelegate.swift.
+    ShareOpenBridge.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
 
     // `blackholecast/file_drop`: the other files dropped on the window
     // (audio for My files), see FileDropBridge in AppDelegate.swift.
