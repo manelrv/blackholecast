@@ -2155,6 +2155,181 @@ paths:
                 error:
                   code: announcements_unavailable
                   message: announcements are not available on this server
+  /v1/shares:
+    post:
+      operationId: createShare
+      summary: Create (or find) the share link of an episode, podcast or radio station
+      description: >
+        Returns the own share link (`https://share.blackholecast.com/<code>`)
+        of an item, creating the public record behind it when there is none.
+        The same item always gets the same `code` (idempotent): a repeat keeps
+        the code and refreshes the display metadata with the values sent. The
+        item is identified by `kind` plus: for an `episode`, `feedUrl` and
+        `episodeGuid`; for a `podcast`, `feedUrl` (`podcastGuid` is optional
+        metadata); for a `radio`, `stationId` (a radio-browser `stationuuid` or
+        `curated:<slug>`, as in `/v1/radio`). A field that does not belong to
+        the kind is refused. `podcastTitle` (the show an episode belongs to) is
+        for episodes only.
+
+
+        Only public information goes in: the record holds the identity and
+        the display metadata (title, podcast name, cover URL, a plain-text
+        description of at most 300 characters) and nothing about who shared it
+        (no account, device or IP is stored with it). No account is needed: the
+        app token is enough, like `/v1/discover/*`. A feed with stored
+        credentials is never shared: the app refuses before calling, and the
+        server refuses a `feedUrl` or `imageUrl` that is not an http or https
+        URL of at most 2048 bytes with a host, has userinfo, or has a query
+        parameter whose name suggests a secret (the same list as
+        `/v1/podcasts/submit`).
+
+
+        Limits: bodies up to 8 KiB; `title` and `podcastTitle` 200 characters,
+        `description` 300, GUIDs 1024 bytes, `stationId` 80. At most 30 links
+        per hour per client IP (`429 rate_limited` with `Retry-After`). The
+        page and the cover are served by the share host, not by this API.
+      tags: [shares]
+      security:
+        - AppToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateShareRequest"
+            example:
+              kind: episode
+              feedUrl: https://feeds.example.com/show.xml
+              episodeGuid: ep-42
+              title: The one about black holes
+              podcastTitle: Space Talk
+              imageUrl: https://cdn.example.com/cover.jpg
+              description: A short plain-text summary.
+      responses:
+        "200":
+          description: The item already had a link; its metadata was refreshed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Share"
+        "201":
+          description: A new link was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Share"
+              example:
+                code: k7m2q9xwd
+                url: https://share.blackholecast.com/k7m2q9xwd
+                kind: episode
+                feedUrl: https://feeds.example.com/show.xml
+                episodeGuid: ep-42
+                podcastGuid: null
+                stationId: null
+                title: The one about black holes
+                podcastTitle: Space Talk
+                imageUrl: https://cdn.example.com/cover.jpg
+                description: A short plain-text summary.
+        "400":
+          description: Malformed JSON, an unknown `kind`, a missing or too long field, or a URL the rules above refuse (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_request
+                  message: feedUrl must be an http or https URL without credentials
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "500":
+          description: Unexpected database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: >
+            Code `shares_unavailable`: no database (`DATABASE_URL`) or no share
+            host (`BLACKHOLECAST_SHARE_HOST`) is configured on this server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: shares_unavailable
+                  message: share links are not available on this server
+  /v1/shares/{code}:
+    get:
+      operationId: getShare
+      summary: The record behind a share link
+      description: >
+        Returns the item a share link points to, so the app that opened the
+        link can open the episode, podcast or radio station. The `t` of an
+        episode link (`?t=<seconds>`) is not part of the record: it only lives
+        in the URL. A code that is malformed or unknown answers `404 not_found`.
+        Rate limited per client IP like the other read endpoints; the code is
+        never logged.
+      tags: [shares]
+      security:
+        - AppToken: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: The code of the link (8 to 10 lower-case letters and digits).
+          schema:
+            type: string
+            pattern: "^[a-z0-9]{8,10}$"
+          example: k7m2q9xwd
+      responses:
+        "200":
+          description: The record.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Share"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "404":
+          description: Unknown or malformed code (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: not_found
+                  message: unknown share link
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "500":
+          description: Unexpected database failure (code `internal_error`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: Code `shares_unavailable`, as for the creation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: shares_unavailable
+                  message: share links are not available on this server
 components:
   responses:
     DiscoverInvalidRequest:
@@ -3529,6 +3704,80 @@ components:
           type: string
           enum: [known, submitted]
           description: "`known`: already in Podcast Index. `submitted`: added now."
+    CreateShareRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, title]
+      properties:
+        kind:
+          type: string
+          enum: [episode, podcast, radio]
+        feedUrl:
+          type: [string, "null"]
+          maxLength: 2048
+          description: Episodes and podcasts. Public http or https feed URL, no userinfo, no secret-looking query parameter.
+        episodeGuid:
+          type: [string, "null"]
+          maxLength: 1024
+          description: Episodes only.
+        podcastGuid:
+          type: [string, "null"]
+          maxLength: 1024
+          description: Podcasts only, optional (metadata; a podcast is identified by its feed URL).
+        stationId:
+          type: [string, "null"]
+          maxLength: 80
+          description: Radio only. A radio-browser `stationuuid` (lower case) or `curated:<slug>`.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The episode, podcast or station name.
+        podcastTitle:
+          type: [string, "null"]
+          maxLength: 200
+          description: Episodes only, optional. The podcast the episode belongs to.
+        imageUrl:
+          type: [string, "null"]
+          maxLength: 2048
+          description: Cover. http or https, same rules as `feedUrl`.
+        description:
+          type: [string, "null"]
+          maxLength: 300
+          description: Plain text, at most 300 characters.
+    Share:
+      type: object
+      additionalProperties: true
+      required: [code, url, kind, feedUrl, episodeGuid, podcastGuid, stationId, title, podcastTitle, imageUrl, description]
+      properties:
+        code:
+          type: string
+          pattern: "^[a-z0-9]{8,10}$"
+        url:
+          type: string
+          description: The link to share, `https://<share host>/<code>`; an episode at a minute adds `?t=<seconds>`.
+        kind:
+          type: string
+          description: >
+            `episode`, `podcast` or `radio`; an open string so that a kind added
+            later does not break an older app (treat an unknown one as not
+            openable).
+        feedUrl:
+          type: [string, "null"]
+        episodeGuid:
+          type: [string, "null"]
+        podcastGuid:
+          type: [string, "null"]
+        stationId:
+          type: [string, "null"]
+        title:
+          type: string
+        podcastTitle:
+          type: [string, "null"]
+        imageUrl:
+          type: [string, "null"]
+        description:
+          type: [string, "null"]
     ErrorResponse:
       type: object
       additionalProperties: true
