@@ -7,16 +7,18 @@
 -- The table holds public information about the item and nothing about who
 -- shared it: no user, device or IP, and no foreign key to users or to any sync
 -- table (deleting an account leaves it alone, because it holds nothing of the
--- account). identity is the kind plus what names the item (episode: feed URL and
--- GUID; podcast: feed URL; radio: station id, as store.Share.Identity says): the
--- same item always has the same code, and a second share only refreshes the
--- metadata. Empty text means "not applicable to this kind". The lengths are
+-- account). identity_hash is the SHA-256 of the identity, the kind plus what
+-- names the item (episode: feed URL and GUID; podcast: feed URL; radio: station
+-- id, as store.Share.Identity says): the same item always has the same code, and
+-- a second share only refreshes the metadata. It is the digest, not the text,
+-- that is unique: an episode at the legal limits has an identity of about 3 KB,
+-- more than a btree index entry can hold (about 2.7 KB). Empty text means "not applicable to this kind". The lengths are
 -- those the API validates (title and podcast_title 200 characters, description
 -- 300, URLs 2048 bytes, GUIDs 1024 bytes), as a second line of defence.
 
 CREATE TABLE IF NOT EXISTS shares (
     code          text PRIMARY KEY CHECK (code ~ '^[a-z0-9]{8,10}$'),
-    identity      text NOT NULL UNIQUE CHECK (octet_length(identity) <= 4200),
+    identity_hash bytea NOT NULL UNIQUE CHECK (octet_length(identity_hash) = 32),
     kind          text NOT NULL CHECK (kind IN ('episode', 'podcast', 'radio')),
     feed_url      text NOT NULL DEFAULT '' CHECK (octet_length(feed_url) <= 2048),
     episode_guid  text NOT NULL DEFAULT '' CHECK (octet_length(episode_guid) <= 1024),

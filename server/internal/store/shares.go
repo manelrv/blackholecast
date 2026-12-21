@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"time"
 )
@@ -47,6 +48,13 @@ func (s Share) Identity() string {
 		return "podcast\x1f" + s.FeedURL
 	}
 	return s.Kind + "\x1f" + s.StationID
+}
+
+// IdentityHash is the SHA-256 of Identity: what the database keeps unique (the
+// identity itself can be longer than an index entry).
+func (s Share) IdentityHash() []byte {
+	h := sha256.Sum256([]byte(s.Identity()))
+	return h[:]
 }
 
 // ErrCodeTaken is returned by UpsertShare when the proposed code already

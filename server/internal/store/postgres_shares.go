@@ -26,18 +26,18 @@ func scanShare(row pgx.Row) (Share, error) {
 // UpsertShare is one statement: a new identity inserts, a known one refreshes
 // the metadata and keeps its code and creation time (xmax is 0 only on a
 // fresh insert). A code that belongs to another item violates the primary
-// key, not the identity's unique index, which is how ErrCodeTaken is told
+// key, not the identity hash's unique index, which is how ErrCodeTaken is told
 // apart.
 func (p *Postgres) UpsertShare(ctx context.Context, s Share, now time.Time) (Share, bool, error) {
 	var created bool
-	row := p.pool.QueryRow(ctx, `INSERT INTO shares (code, identity, kind, feed_url, episode_guid, podcast_guid, station_id,
+	row := p.pool.QueryRow(ctx, `INSERT INTO shares (code, identity_hash, kind, feed_url, episode_guid, podcast_guid, station_id,
 			title, podcast_title, image_url, description, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
-		ON CONFLICT (identity) DO UPDATE SET title = EXCLUDED.title, podcast_title = EXCLUDED.podcast_title,
+		ON CONFLICT (identity_hash) DO UPDATE SET title = EXCLUDED.title, podcast_title = EXCLUDED.podcast_title,
 			image_url = EXCLUDED.image_url, description = EXCLUDED.description, podcast_guid = EXCLUDED.podcast_guid,
 			updated_at = EXCLUDED.updated_at
 		RETURNING `+shareColumns+`, (xmax = 0)`,
-		s.Code, s.Identity(), s.Kind, s.FeedURL, s.EpisodeGUID, s.PodcastGUID, s.StationID,
+		s.Code, s.IdentityHash(), s.Kind, s.FeedURL, s.EpisodeGUID, s.PodcastGUID, s.StationID,
 		s.Title, s.PodcastTitle, s.ImageURL, s.Description, now)
 	var out Share
 	err := row.Scan(&out.Code, &out.Kind, &out.FeedURL, &out.EpisodeGUID, &out.PodcastGUID, &out.StationID, &out.Title,

@@ -3,6 +3,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"reflect"
 	"testing"
 	"time"
@@ -106,6 +107,28 @@ func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
 		b.Code = "freshcode9"
 		if _, created, err := s.UpsertShare(ctx, b, t0); err != nil || !created {
 			t.Errorf("retry with a new code: created=%v err=%v", created, err)
+		}
+	})
+	sub("an item at the length limits, hard to compress, can be stored and found again", func(t *testing.T, s store.ShareStore) {
+		rnd := rand.New(rand.NewPCG(1, 2))
+		noise := func(n int) string {
+			const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+			b := make([]byte, n)
+			for i := range b {
+				b[i] = alphabet[rnd.IntN(len(alphabet))]
+			}
+			return string(b)
+		}
+		const prefix = "https://f.example.com/"
+		in := store.Share{Code: "maxlength9", Kind: "episode", FeedURL: prefix + noise(2048-len(prefix)), EpisodeGUID: noise(1024), Title: "T"}
+		first, created, err := s.UpsertShare(ctx, in, t0)
+		if err != nil || !created {
+			t.Fatalf("created=%v err=%v", created, err)
+		}
+		in.Code, in.Title = "maxlength8", "Again"
+		again, created, err := s.UpsertShare(ctx, in, t0.Add(time.Hour))
+		if err != nil || created || again.Code != first.Code || again.Title != "Again" {
+			t.Errorf("repeat: %+v created=%v err=%v", again, created, err)
 		}
 	})
 	sub("unknown code", func(t *testing.T, s store.ShareStore) {
