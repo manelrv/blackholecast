@@ -75,7 +75,7 @@ type shareSite struct {
 }
 
 // NewShareHandler returns the handler of the share host: the page of a link
-// (GET /{code}), its cover (GET /{code}/cover), the stylesheet and the two
+// (GET /{code}), its public record (GET /{code}.json), its cover (GET /{code}/cover), the stylesheet and the two
 // app-association files. Any other path is a 404 page. It takes the same
 // options as NewHandler; the caller sends only the share host's requests to
 // it.
@@ -122,7 +122,7 @@ func (s *shareSite) limited(next http.HandlerFunc) http.HandlerFunc {
 // record loads the record of the request's code. When there is none (or the
 // code is malformed, which never reaches the store) it has already answered:
 // the 404 page when html, a bare 404 otherwise.
-func (s *shareSite) record(w http.ResponseWriter, r *http.Request, html bool) (store.Share, bool) {
+func (s *shareSite) record(w http.ResponseWriter, r *http.Request, code string, html bool) (store.Share, bool) {
 	fail := func(status int) (store.Share, bool) {
 		switch {
 		case html:
@@ -134,7 +134,6 @@ func (s *shareSite) record(w http.ResponseWriter, r *http.Request, html bool) (s
 		}
 		return store.Share{}, false
 	}
-	code := r.PathValue("code")
 	if s.cfg.shares == nil || s.cfg.shareHost == "" {
 		return fail(http.StatusNotFound)
 	}
@@ -194,7 +193,6 @@ func shareLang(header string) string {
 // shareStrings are the texts of the pages in one language.
 type shareStrings struct {
 	Open, GetApp, FeedLead, FeedLink, Hint          string
-	OpenFallback                                    string // the small link to the custom scheme
 	KindEpisode, KindPodcast, KindRadio             string
 	FallbackEpisode, FallbackPodcast, FallbackRadio string
 	From                                            string // before the podcast name of an episode
@@ -205,9 +203,8 @@ type shareStrings struct {
 var shareText = map[string]shareStrings{
 	"en": {
 		Open: "Open in BlackholeCast", GetApp: "Get the app", FeedLead: "Listen in any podcast app:", FeedLink: "RSS feed",
-		Hint:         "If you have BlackholeCast, the button opens it. If not, get the app first.",
-		OpenFallback: "Didn't open? Open in the app",
-		KindEpisode:  "Episode", KindPodcast: "Podcast", KindRadio: "Radio station",
+		Hint:        "If you have BlackholeCast, the button opens it. If not, get the app first.",
+		KindEpisode: "Episode", KindPodcast: "Podcast", KindRadio: "Radio station",
 		FallbackEpisode: "An episode shared with BlackholeCast", FallbackPodcast: "A podcast shared with BlackholeCast", FallbackRadio: "A radio station shared with BlackholeCast",
 		From:          "from",
 		NotFoundTitle: "Link not found", NotFoundText: "This link does not exist or is no longer available.",
@@ -215,9 +212,8 @@ var shareText = map[string]shareStrings{
 	},
 	"es": {
 		Open: "Abrir en BlackholeCast", GetApp: "Descargar la app", FeedLead: "Escúchalo en cualquier app de podcasts:", FeedLink: "feed RSS",
-		Hint:         "Si tienes BlackholeCast, el botón la abre. Si no, descarga primero la app.",
-		OpenFallback: "¿No se abrió? Abrir en la app",
-		KindEpisode:  "Episodio", KindPodcast: "Podcast", KindRadio: "Emisora de radio",
+		Hint:        "Si tienes BlackholeCast, el botón la abre. Si no, descarga primero la app.",
+		KindEpisode: "Episodio", KindPodcast: "Podcast", KindRadio: "Emisora de radio",
 		FallbackEpisode: "Un episodio compartido con BlackholeCast", FallbackPodcast: "Un podcast compartido con BlackholeCast", FallbackRadio: "Una emisora de radio compartida con BlackholeCast",
 		From:          "de",
 		NotFoundTitle: "Enlace no encontrado", NotFoundText: "Este enlace no existe o ya no está disponible.",
@@ -225,9 +221,8 @@ var shareText = map[string]shareStrings{
 	},
 	"ca": {
 		Open: "Obre a BlackholeCast", GetApp: "Descarrega l'app", FeedLead: "Escolta'l en qualsevol app de podcasts:", FeedLink: "feed RSS",
-		Hint:         "Si tens BlackholeCast, el botó l'obre. Si no, descarrega primer l'app.",
-		OpenFallback: "No s'ha obert? Obre a l'app",
-		KindEpisode:  "Episodi", KindPodcast: "Podcast", KindRadio: "Emissora de ràdio",
+		Hint:        "Si tens BlackholeCast, el botó l'obre. Si no, descarrega primer l'app.",
+		KindEpisode: "Episodi", KindPodcast: "Podcast", KindRadio: "Emissora de ràdio",
 		FallbackEpisode: "Un episodi compartit amb BlackholeCast", FallbackPodcast: "Un podcast compartit amb BlackholeCast", FallbackRadio: "Una emissora de ràdio compartida amb BlackholeCast",
 		From:          "de",
 		NotFoundTitle: "Enllaç no trobat", NotFoundText: "Aquest enllaç no existeix o ja no està disponible.",
@@ -247,7 +242,9 @@ type pageData struct {
 	// the item page
 	Title, Description, Kind, PodcastTitle, Feed string
 	URL, Image                                   string // absolute; Image empty without a cover
-	// AppURL is the `blackholecast://share/<code>` link (plus `?t=`): html/template
+	// AppURL is the `blackholecast://share/<code>` link (plus `?t=`) the "Open"
+	// button uses (the page's own https URL is same-site, which no platform
+	// hands to the app): html/template
 	// only lets http, https and mailto through a plain string, and the code and
 	// the minute are validated characters (letters, digits).
 	AppURL   template.URL
@@ -290,9 +287,8 @@ var sharePage = template.Must(template.New("page").Parse(`<!doctype html>
 <h1>{{.Title}}</h1>
 {{if .PodcastTitle}}<p class="from">{{.S.From}} {{.PodcastTitle}}</p>
 {{end}}{{if .DescriptionShown}}<p class="desc">{{.DescriptionShown}}</p>
-{{end}}<p class="actions"><a class="btn" href="{{.URL}}">{{.S.Open}}</a> <a class="btn alt" href="{{.Landing}}">{{.S.GetApp}}</a></p>
+{{end}}<p class="actions"><a class="btn" href="{{.AppURL}}">{{.S.Open}}</a> <a class="btn alt" href="{{.Landing}}">{{.S.GetApp}}</a></p>
 <p class="hint">{{.S.Hint}}</p>
-<p class="hint"><a class="fallback" href="{{.AppURL}}">{{.S.OpenFallback}}</a></p>
 {{if .Feed}}<p class="feed">{{.S.FeedLead}} <a href="{{.Feed}}" rel="nofollow noopener">{{.S.FeedLink}}</a></p>
 {{end}}{{end}}</main>
 </body>
@@ -370,7 +366,12 @@ func (s *shareSite) serveCSS(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
-	rec, ok := s.record(w, r, true)
+	code := r.PathValue("code")
+	if base, ok := strings.CutSuffix(code, ".json"); ok {
+		s.serveJSON(w, r, base)
+		return
+	}
+	rec, ok := s.record(w, r, code, true)
 	if !ok {
 		return
 	}
@@ -397,6 +398,17 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 		d.Description = d.fallback()
 	}
 	s.render(w, http.StatusOK, "public, max-age=300", d)
+}
+
+// serveJSON is the public read of a code for the app (GET /{code}.json): the
+// Share schema of GET /v1/shares/{code}, with no app token, under the page
+// rate limit and logging nothing per visit.
+func (s *shareSite) serveJSON(w http.ResponseWriter, r *http.Request, code string) {
+	rec, ok := s.record(w, r, code, false)
+	if !ok {
+		return
+	}
+	writeNoStore(w, http.StatusOK, toShareJSON(s.cfg, rec))
 }
 
 // ---- app association files ----

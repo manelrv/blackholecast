@@ -546,3 +546,15 @@ func TestShareCreationsAreCountedForTheReport(t *testing.T) {
 		t.Errorf("SharesCreated = %d after a 500, want 0", got)
 	}
 }
+
+// The public read of a code is on the share host only (T7).
+func TestShareAPIHostDoesNotServeDotJSON(t *testing.T) {
+	h := shareAPI(newShares())
+	rec := postShare(h, episodeBody(nil), "")
+	code := decodeShare(t, rec)["code"].(string)
+	for _, target := range []string{"/" + code + ".json", "/v1/shares/" + code + ".json"} {
+		if r := do(h, target, ""); r.Code != http.StatusNotFound {
+			t.Errorf("%s on the API host: %d %s", target, r.Code, r.Body)
+		}
+	}
+}
