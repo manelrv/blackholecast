@@ -187,3 +187,18 @@ func TestShareInvalidSettingsAreIgnoredWithAWarningThatNamesTheVariable(t *testi
 		})
 	}
 }
+
+// The root of the share host is a documented route: a redirect to the landing
+// page in the visitor's language. On the API host it is not a route.
+func TestShareHostRootRedirectsToTheLocalizedLanding(t *testing.T) {
+	h := shareServer(shareEnv(nil), seededStore(t))
+	for accept, want := range map[string]string{"": "https://blackholecast.com/", "es-ES,es;q=0.9": "https://blackholecast.com/es/", "ca": "https://blackholecast.com/ca/"} {
+		rec := sendHost(h, "GET", testShareHost, "/", "", map[string]string{"Accept-Language": accept})
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != want {
+			t.Errorf("%q: %d %q, want 302 %s", accept, rec.Code, rec.Header().Get("Location"), want)
+		}
+	}
+	if rec := sendHost(h, "GET", testAPIHost, "/", "", nil); rec.Code != 404 {
+		t.Errorf("API host root: %d", rec.Code)
+	}
+}
