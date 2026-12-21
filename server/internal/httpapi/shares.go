@@ -1,9 +1,14 @@
 package httpapi
 
 import (
+	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -164,7 +169,7 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req createShareRequest
-	if !decodeBodyLimit(w, r, &req, maxShareBody) {
+	if !decodeStrictBody(w, r, &req, maxShareBody) {
 		return
 	}
 	s, msg := validateShare(req)
@@ -275,7 +280,7 @@ func validateShare(req createShareRequest) (store.Share, string) {
 	switch req.Kind {
 	case "episode":
 		msg = firstMessage(absent("podcastGuid", req.PodcastGUID), absent("stationId", req.StationID))
-		if msg == "" && !validSubmitURL(s.FeedURL) {
+		if msg == "" && !validShareURL(s.FeedURL) {
 			msg = "feedUrl must be an http or https URL without credentials"
 		}
 		if msg == "" && !validGUID(s.EpisodeGUID) {
@@ -283,7 +288,7 @@ func validateShare(req createShareRequest) (store.Share, string) {
 		}
 	case "podcast":
 		msg = firstMessage(absent("episodeGuid", req.EpisodeGUID), absent("podcastTitle", req.PodcastTitle), absent("stationId", req.StationID))
-		if msg == "" && !validSubmitURL(s.FeedURL) {
+		if msg == "" && !validShareURL(s.FeedURL) {
 			msg = "feedUrl must be an http or https URL without credentials"
 		}
 		if msg == "" && s.PodcastGUID != "" && (!validGUID(s.PodcastGUID) || len(s.PodcastGUID) > maxGUIDRunes) {
@@ -304,7 +309,7 @@ func validateShare(req createShareRequest) (store.Share, string) {
 		return s, "podcastTitle must be at most 200 characters of plain text"
 	case !plainText(s.Description, maxShareDescRunes, true):
 		return s, "description must be at most 300 characters of plain text"
-	case s.ImageURL != "" && !validSubmitURL(s.ImageURL):
+	case s.ImageURL != "" && !validShareURL(s.ImageURL):
 		return s, "imageUrl must be an http or https URL without credentials"
 	}
 	return s, ""
@@ -343,4 +348,91 @@ func firstMessage(msgs ...string) string {
 		}
 	}
 	return ""
+}
+
+// shareFields are the exact (case-sensitive) names of createShareRequest.
+var shareFields = map[string]bool{
+	"kind": true, "feedUrl": true, "episodeGuid": true, "podcastGuid": true, "stationId": true,
+	"title": true, "podcastTitle": true, "imageUrl": true, "description": true,
+}
+
+// decodeStrictBody is decodeBodyLimit that also refuses a field the schema does
+// not have: an app that sends one (a user id, say) has the wrong idea of what
+// is stored, and nothing may be written on that basis. The names are compared
+// exactly: encoding/json would accept "feedURL" for "feedUrl" even with
+// DisallowUnknownFields. Used by the share endpoint only; the other endpoints
+// keep ignoring unknown fields.
+func decodeStrictBody(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if err != nil {
+		badRequest(w, "body must be a JSON object")
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var fields map[string]json.RawMessage
+	if err := dec.Decode(&fields); err != nil || fields == nil {
+		badRequest(w, "body must be a JSON object")
+		return false
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		badRequest(w, "body must be a single JSON object")
+		return false
+	}
+	for name := range fields {
+		if !shareFields[name] {
+			badRequest(w, "body has a field that is not in the documented schema")
+			return false
+		}
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		badRequest(w, "a field has the wrong type")
+		return false
+	}
+	return true
+}
+
+// validShareURL is validSubmitURL (http or https, no userinfo, no secret-looking
+// query parameter) plus: the host is public. A share record is shown on a public
+// page and its cover is fetched by the server, so a name or address that only
+// means something inside a network (localhost, a single-label name, .local,
+// private, loopback, link-local or shared addresses) is refused.
+func validShareURL(s string) bool {
+	if !validSubmitURL(s) {
+		return false
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return publicAddr(ip)
+	}
+	return publicHostName(host)
+}
+
+var (
+	hostLabel   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	hostTLD     = regexp.MustCompile(`^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$`)
+	privateTLDs = map[string]bool{"local": true, "localhost": true, "internal": true, "lan": true, "home": true, "corp": true, "intranet": true, "invalid": true, "arpa": true}
+)
+
+// publicHostName reports whether host looks like a name of the public DNS: at
+// least two labels, letters, digits and hyphens, a top-level label of letters
+// (so 127.1 or 0x7f.0.0.1 are not names) that is not reserved for private use.
+func publicHostName(host string) bool {
+	if len(host) > 253 {
+		return false
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, l := range labels {
+		if !hostLabel.MatchString(l) {
+			return false
+		}
+	}
+	tld := labels[len(labels)-1]
+	return hostTLD.MatchString(tld) && !privateTLDs[tld]
 }

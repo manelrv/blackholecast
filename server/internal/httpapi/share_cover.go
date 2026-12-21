@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	_ "image/gif" // registers the GIF decoder (its size is read, the image is not served decoded)
 	"image/jpeg"
 	_ "image/png" // registers the PNG decoder
 	"io"
@@ -159,10 +160,13 @@ func processCover(data []byte) *coverImage {
 	ctype := http.DetectContentType(data)
 	switch ctype {
 	case "image/gif", "image/webp":
-		if len(data) <= maxCoverOut {
-			return &coverImage{data: data, ctype: ctype}
+		// Served as they are, so the size limits that decoding gives JPEG and
+		// PNG are checked on the declared dimensions.
+		w, h, ok := declaredSize(ctype, data)
+		if !ok || w < 1 || h < 1 || w*h > maxCoverPixels || len(data) > maxCoverOut {
+			return nil
 		}
-		return nil
+		return &coverImage{data: data, ctype: ctype}
 	case "image/jpeg", "image/png":
 	default:
 		return nil
@@ -252,4 +256,34 @@ func (s *shareSite) serveCover(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'")
 	h.Set("Referrer-Policy", "no-referrer")
 	_, _ = w.Write(c.data)
+}
+
+// declaredSize reads the width and height a GIF or WebP file declares in its
+// header, without decoding it. WebP: the RIFF container's first chunk, VP8
+// (lossy), VP8L (lossless) or VP8X (extended); anything else is not accepted.
+func declaredSize(ctype string, data []byte) (w, h int, ok bool) {
+	if ctype == "image/gif" {
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+		return cfg.Width, cfg.Height, err == nil
+	}
+	if len(data) < 30 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return 0, 0, false
+	}
+	le24 := func(b []byte) int { return int(b[0]) | int(b[1])<<8 | int(b[2])<<16 }
+	switch string(data[12:16]) {
+	case "VP8X":
+		return le24(data[24:27]) + 1, le24(data[27:30]) + 1, true
+	case "VP8 ": // frame tag (3 bytes), start code 9d 01 2a, then 14-bit sizes
+		if len(data) < 30 || data[23] != 0x9d || data[24] != 0x01 || data[25] != 0x2a {
+			return 0, 0, false
+		}
+		return int(data[26]) | int(data[27]&0x3f)<<8, int(data[28]) | int(data[29]&0x3f)<<8, true
+	case "VP8L": // signature 0x2f, then 14-bit width-1 and height-1
+		if data[20] != 0x2f {
+			return 0, 0, false
+		}
+		bits := uint32(data[21]) | uint32(data[22])<<8 | uint32(data[23])<<16 | uint32(data[24])<<24
+		return int(bits&0x3fff) + 1, int(bits>>14&0x3fff) + 1, true
+	}
+	return 0, 0, false
 }

@@ -707,3 +707,36 @@ func TestShareCoverUnknownCodeOrNoImage(t *testing.T) {
 		}
 	}
 }
+
+// webpHeader is a RIFF/WEBP VP8X header that declares w by h pixels.
+func webpHeader(w, h int) []byte {
+	b := []byte("RIFF\x16\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00")
+	b = append(b, byte(w-1), byte((w-1)>>8), byte((w-1)>>16), byte(h-1), byte((h-1)>>8), byte((h-1)>>16))
+	return b
+}
+
+func gifHeader(w, h uint16) []byte {
+	b := []byte("GIF89a")
+	b = binary.LittleEndian.AppendUint16(b, w)
+	b = binary.LittleEndian.AppendUint16(b, h)
+	return append(b, 0x00, 0x00, 0x00, ';')
+}
+
+func TestShareCoverGIFAndWebPKeepTheDimensionCap(t *testing.T) {
+	for name, data := range map[string][]byte{
+		"gif 20000x20000":  gifHeader(20000, 20000),
+		"gif 4000x4000":    gifHeader(4000, 4000),
+		"webp 20000x20000": webpHeader(20000, 20000),
+		"webp 4000x4000":   webpHeader(4000, 4000),
+		"webp truncated":   []byte("RIFF\x04\x00\x00\x00WEBPVP8X"),
+	} {
+		up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(data) })
+		if rec := page(coverSite(t, up.srv.URL+"/c"), "/podabc234/cover", ""); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", name, rec.Code)
+		}
+	}
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(webpHeader(600, 600)) })
+	if rec := page(coverSite(t, up.srv.URL+"/c"), "/podabc234/cover", ""); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/webp" {
+		t.Errorf("webp 600x600: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}

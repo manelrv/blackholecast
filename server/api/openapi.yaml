@@ -3722,7 +3722,7 @@ components:
           description: Episodes only.
         podcastGuid:
           type: [string, "null"]
-          maxLength: 1024
+          maxLength: 200
           description: Podcasts only, optional (metadata; a podcast is identified by its feed URL).
         stationId:
           type: [string, "null"]

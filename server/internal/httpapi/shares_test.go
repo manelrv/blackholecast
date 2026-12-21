@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -445,5 +446,74 @@ func TestShareSuccessLogsNothing(t *testing.T) {
 	do(h, "/v1/shares/nosuchcode", "198.51.100.7:4000")
 	if logs.Len() != 0 {
 		t.Errorf("log lines for normal requests: %s", logs.String())
+	}
+}
+
+func TestShareCreateRejectsNonPublicURLs(t *testing.T) {
+	hosts := []string{
+		"http://localhost/feed.xml", "http://LOCALHOST:8080/f", "http://localhost./f", "http://10.0.0.5/f.xml", "http://172.16.0.1/f", "http://192.168.1.1/f",
+		"http://127.0.0.1/f", "http://127.1/f", "http://[::1]/f", "http://[fe80::1]/f", "http://[fd00::1]/f", "http://[::ffff:10.0.0.1]/f",
+		"http://169.254.169.254/latest/meta-data", "http://100.64.0.1/f", "http://0.0.0.0/f", "http://2130706433/f", "http://0x7f.0.0.1/f",
+		"http://printer.local/f", "http://nas/f", "http://intranet/feed", "http://host.internal/f", "http://db.lan/f", "http://a.localhost/f",
+		"http://1.2.3.4.5/f", "https://example.invalid/f",
+	}
+	for _, field := range []string{"feedUrl", "imageUrl"} {
+		for _, u := range hosts {
+			s := newShares()
+			rec := postShare(shareAPI(s), episodeBody(func(m map[string]any) { m[field] = u }), "")
+			if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" || s.upserts.Load() != 0 {
+				t.Errorf("%s %s: %d (store calls %d)", field, u, rec.Code, s.upserts.Load())
+			}
+		}
+	}
+	for _, u := range []string{"https://feeds.example.com/a.xml", "http://93.184.216.34/f", "http://[2606:4700:4700::1111]/f", "https://xn--bcher-kva.example/f", "https://a.b.c.example.co.uk:8443/f", "https://feeds.example.test/show.xml"} {
+		if rec := postShare(shareAPI(newShares()), episodeBody(func(m map[string]any) { m["feedUrl"] = u }), ""); rec.Code != http.StatusCreated {
+			t.Errorf("%s: %d %s", u, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestShareCreateRejectsUnknownFieldsAndTrailingValues(t *testing.T) {
+	for name, body := range map[string]string{
+		"unknown field":   episodeBody(func(m map[string]any) { m["userId"] = "u1" }),
+		"misspelled key":  episodeBody(func(m map[string]any) { m["feedURL"] = "https://f.example.com/x" }),
+		"trailing value":  episodeBody(nil) + ` {}`,
+		"trailing garble": episodeBody(nil) + `x`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newShares()
+			rec := postShare(shareAPI(s), body, "")
+			if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" || s.upserts.Load() != 0 {
+				t.Errorf("%d %s (store calls %d)", rec.Code, rec.Body, s.upserts.Load())
+			}
+		})
+	}
+}
+
+func TestSharePodcastGuidLimitIs200BytesAndMatchesTheContract(t *testing.T) {
+	h := shareAPI(newShares())
+	body := func(n int) string {
+		return `{"kind":"podcast","feedUrl":"https://f.example.com/a.xml","title":"T","podcastGuid":"` + strings.Repeat("g", n) + `"}`
+	}
+	if rec := postShare(h, body(200), ""); rec.Code != http.StatusCreated {
+		t.Errorf("200 bytes: %d %s", rec.Code, rec.Body)
+	}
+	if rec := postShare(h, body(201), ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("201 bytes: %d", rec.Code)
+	}
+	raw, err := os.ReadFile("../../api/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := string(raw)
+	schema = schema[strings.Index(schema, "    CreateShareRequest:"):]
+	schema = schema[:strings.Index(schema, "    Share:")]
+	want := map[string]string{"feedUrl": "2048", "episodeGuid": "1024", "podcastGuid": "200", "stationId": "80", "title": "200", "podcastTitle": "200", "imageUrl": "2048", "description": "300"}
+	for field, n := range want {
+		block := schema[strings.Index(schema, "        "+field+":\n"):]
+		m := regexp.MustCompile(`maxLength: (\d+)`).FindStringSubmatch(block)
+		if m == nil || m[1] != n {
+			t.Errorf("openapi maxLength of %s = %v, the server enforces %s", field, m, n)
+		}
 	}
 }
