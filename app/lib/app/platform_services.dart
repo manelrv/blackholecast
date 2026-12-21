@@ -28,6 +28,7 @@ class PlatformServices {
     this.clientDecorations = false,
     this.ctrlShortcuts = false,
     this.openedFiles = false,
+    this.shareLinks = false,
     this.fileDrop = false,
     this.shareIntake = false,
     this.watchedFolder = false,
@@ -105,6 +106,12 @@ class PlatformServices {
   /// macOS, Android).
   final bool openedFiles;
 
+  /// Share links (`https://share.blackholecast.com/<code>`, and
+  /// `blackholecast://share/<code>`) opened with the app reach it through the
+  /// `blackholecast/share_open` channel (iOS, Android). macOS has no URL
+  /// scheme registered yet.
+  final bool shareLinks;
+
   /// Audio files dragged onto the window reach My files through the
   /// `blackholecast/file_drop` channel, and My files shows its drop zone
   /// (T6 of `odd/tasks/i42-local-audio.md`). macOS only: Windows and Linux
@@ -146,13 +153,14 @@ class PlatformServices {
       other.clientDecorations == clientDecorations &&
       other.ctrlShortcuts == ctrlShortcuts &&
       other.openedFiles == openedFiles &&
+      other.shareLinks == shareLinks &&
       other.fileDrop == fileDrop &&
       other.shareIntake == shareIntake &&
       other.watchedFolder == watchedFolder &&
       other.carPlay == carPlay;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     nativeAudioEngine,
     androidEffects,
     backgroundRefresh,
@@ -169,11 +177,12 @@ class PlatformServices {
     clientDecorations,
     ctrlShortcuts,
     openedFiles,
+    shareLinks,
     fileDrop,
     shareIntake,
     watchedFolder,
     carPlay,
-  );
+  ]);
 }
 
 /// The services of [platform].
@@ -202,6 +211,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     clientDecorations: pcDesktop,
     ctrlShortcuts: pcDesktop,
     openedFiles: ios || android || platform == TargetPlatform.macOS,
+    shareLinks: ios || android,
     fileDrop: platform == TargetPlatform.macOS,
     shareIntake: ios || android,
     watchedFolder: android,

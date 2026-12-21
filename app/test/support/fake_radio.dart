@@ -53,8 +53,14 @@ class FakeRadioApi implements RadioApi {
     return searchBy[query] ?? const [];
   }
 
+  /// Stations by id for [station] (an id not listed is unknown).
+  final stationsById = <String, RadioStation>{};
+
   @override
-  Future<RadioStation?> station(String id) async => null;
+  Future<RadioStation?> station(String id) async {
+    if (failure != null) throw failure!;
+    return stationsById[id];
+  }
 }
 
 /// In-memory [RadioCountryStore].

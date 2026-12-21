@@ -4930,5 +4930,35 @@
         "format": "decimalPattern"
       }
     }
+  },
+  "incomingShareNotFound": "This link is not valid or no longer exists.",
+  "@incomingShareNotFound": {
+    "description": "Message when a share link opened with the app points to nothing (unknown or expired code, or a kind this version cannot open)."
+  },
+  "incomingShareFailed": "Couldn't open the link. Check your connection and try again.",
+  "@incomingShareFailed": {
+    "description": "Message when a share link opened with the app could not be resolved because the server could not be reached."
+  },
+  "incomingShareEpisodeMissing": "That episode is no longer in the podcast's feed.",
+  "@incomingShareEpisodeMissing": {
+    "description": "Message when a share link names an episode the podcast's feed no longer has; the podcast opens instead."
+  },
+  "incomingShareStartsAt": "This link starts at {time}.",
+  "@incomingShareStartsAt": {
+    "description": "Message shown with the play action when an episode share link carries a minute. {time} is like 12:30.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingSharePlayFrom": "Play from {time}",
+  "@incomingSharePlayFrom": {
+    "description": "Action that plays the shared episode from the minute of the link. {time} is like 12:30.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
   }
 }

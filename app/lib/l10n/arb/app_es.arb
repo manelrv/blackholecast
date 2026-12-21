@@ -1268,5 +1268,10 @@
   "watchedFolderExistingBody": "{count, plural, =1{Ya hay 1 archivo de audio en «{name}».} other{Ya hay {count} archivos de audio en «{name}».}} ¿Los añades a Mis archivos (se copian, así que ocupan el doble) o solo vigilas los nuevos desde ahora?",
   "watchedFolderAddAll": "Añadir todo",
   "watchedFolderOnlyNew": "Solo los nuevos desde ahora",
-  "watchedFolderRefused": "{count, plural, =1{1 archivo de la carpeta vigilada no se añadió} other{{count} archivos de la carpeta vigilada no se añadieron}}. Mira el motivo en Mis archivos."
+  "watchedFolderRefused": "{count, plural, =1{1 archivo de la carpeta vigilada no se añadió} other{{count} archivos de la carpeta vigilada no se añadieron}}. Mira el motivo en Mis archivos.",
+  "incomingShareNotFound": "Este enlace no es válido o ya no existe.",
+  "incomingShareFailed": "No se pudo abrir el enlace. Comprueba tu conexión e inténtalo de nuevo.",
+  "incomingShareEpisodeMissing": "Ese episodio ya no está en el feed del podcast.",
+  "incomingShareStartsAt": "Este enlace empieza en {time}.",
+  "incomingSharePlayFrom": "Reproducir desde {time}"
 }

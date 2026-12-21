@@ -38,6 +38,12 @@ class MainActivity : AudioServiceActivity() {
 
     private fun handleOpenedFile(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        // A share link (App Link or blackholecast://share/...) is a route to
+        // Dart, not a file: never offered to the file intake below.
+        ShareLinkRouting.accept(intent.action, intent.dataString)?.let {
+            ShareOpenBridge.open(it)
+            return
+        }
         val streamed: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(streamExtra(intent))
@@ -76,6 +82,7 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         OpmlOpenBridge.attach(flutterEngine)
+        ShareOpenBridge.attach(flutterEngine)
         AudioIntake.purgeStale(this)
         watchedFolder.attach(flutterEngine)
         // Free space for the on-device transcription models
