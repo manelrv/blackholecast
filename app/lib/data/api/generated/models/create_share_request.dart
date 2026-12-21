@@ -21,7 +21,7 @@ class CreateShareRequest {
     /// Episodes only.
     this.episodeGuid,
 
-    /// Podcasts only, optional (metadata; a podcast is identified by its feed URL).
+    /// Podcasts only, optional (metadata; a podcast is identified by its feed URL). At most 200 bytes of UTF-8 (the server counts bytes).
     this.podcastGuid,
 
     /// Radio only. A radio-browser `stationuuid` (lower case) or `curated:<slug>`.
@@ -59,7 +59,7 @@ class CreateShareRequest {
   @JsonKey(includeIfNull: false)
   final String? episodeGuid;
 
-  /// Podcasts only, optional (metadata; a podcast is identified by its feed URL).
+  /// Podcasts only, optional (metadata; a podcast is identified by its feed URL). At most 200 bytes of UTF-8 (the server counts bytes).
   @JsonKey(includeIfNull: false)
   final String? podcastGuid;
 

@@ -2185,7 +2185,8 @@ paths:
 
 
         Limits: bodies up to 8 KiB; `title` and `podcastTitle` 200 characters,
-        `description` 300, GUIDs 1024 bytes, `stationId` 80. At most 30 links
+        `description` 300, `episodeGuid` 1024 bytes, `podcastGuid` 200 bytes
+        (UTF-8), `stationId` 80. At most 30 links
         per hour per client IP (`429 rate_limited` with `Retry-After`). The
         page and the cover are served by the share host, not by this API.
       tags: [shares]
@@ -3723,7 +3724,7 @@ components:
         podcastGuid:
           type: [string, "null"]
           maxLength: 200
-          description: Podcasts only, optional (metadata; a podcast is identified by its feed URL).
+          description: Podcasts only, optional (metadata; a podcast is identified by its feed URL). At most 200 bytes of UTF-8 (the server counts bytes).
         stationId:
           type: [string, "null"]
           maxLength: 80

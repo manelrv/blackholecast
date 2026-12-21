@@ -14,7 +14,7 @@
 -- that is unique: an episode at the legal limits has an identity of about 3 KB,
 -- more than a btree index entry can hold (about 2.7 KB). Empty text means "not applicable to this kind". The lengths are
 -- those the API validates (title and podcast_title 200 characters, description
--- 300, URLs 2048 bytes, GUIDs 1024 bytes), as a second line of defence.
+-- 300, URLs 2048 bytes, episode GUID 1024 bytes, podcast GUID 200 bytes), as a second line of defence.
 
 CREATE TABLE IF NOT EXISTS shares (
     code          text PRIMARY KEY CHECK (code ~ '^[a-z0-9]{8,10}$'),
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS shares (
     kind          text NOT NULL CHECK (kind IN ('episode', 'podcast', 'radio')),
     feed_url      text NOT NULL DEFAULT '' CHECK (octet_length(feed_url) <= 2048),
     episode_guid  text NOT NULL DEFAULT '' CHECK (octet_length(episode_guid) <= 1024),
-    podcast_guid  text NOT NULL DEFAULT '' CHECK (octet_length(podcast_guid) <= 1024),
+    podcast_guid  text NOT NULL DEFAULT '' CHECK (octet_length(podcast_guid) <= 200),
     station_id    text NOT NULL DEFAULT '' CHECK (char_length(station_id) <= 80),
     title         text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
     podcast_title text NOT NULL DEFAULT '' CHECK (char_length(podcast_title) <= 200),
