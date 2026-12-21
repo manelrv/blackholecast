@@ -210,6 +210,11 @@ class TranscriptionModelsSection extends ConsumerWidget {
                 excludeSemantics: true,
                 child: TextButton.icon(
                   key: ValueKey('model-action-${id.name}'),
+                  // No padding after the label: its end is the trailing edge
+                  // the switches end on. The tap target stays 48 dp high.
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsetsDirectional.only(start: 12),
+                  ),
                   onPressed: onPressed,
                   icon: Icon(icon, size: 18),
                   label: Text(label),
