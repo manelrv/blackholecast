@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	_ "embed" // share_default_cover.jpg
 	"errors"
 	"fmt"
 	"image"
@@ -26,6 +27,7 @@ const (
 	maxCoverFetch  = 5 << 20   // bytes read from the origin
 	maxCoverOut    = 300 << 10 // bytes served; chat apps drop larger preview images
 	coverMaxSide   = 600       // pixels, the size the app's own image cache uses (D28)
+	coverMinSide   = 64        // pixels; anything smaller (a favicon) is no card image
 	maxCoverPixels = 10_000_000
 	maxShareCovers = 200 // entries; at most about 60 MB with maxCoverOut each
 	coverDecoders  = 2   // images decoded at once (a 10-megapixel RGBA is 40 MB)
@@ -34,6 +36,16 @@ const (
 	coverRedirects = 3
 	coverTimeout   = 6 * time.Second
 )
+
+// defaultCover is what the cover route serves when the record's own cover
+// cannot be (BlackholeCast app icon, 600x600 JPEG; the project's own artwork).
+//
+//go:embed share_default_cover.jpg
+var defaultCover []byte
+
+// coverDefaultMaxAge is short, so a source that is fixed later can replace the
+// default in chat caches and browsers.
+const coverDefaultCache = "public, max-age=300"
 
 type coverImage struct {
 	data  []byte
@@ -163,7 +175,7 @@ func processCover(data []byte) *coverImage {
 		// Served as they are, so the size limits that decoding gives JPEG and
 		// PNG are checked on the declared dimensions.
 		w, h, ok := declaredSize(ctype, data)
-		if !ok || w < 1 || h < 1 || w*h > maxCoverPixels || len(data) > maxCoverOut {
+		if !ok || min(w, h) < coverMinSide || w*h > maxCoverPixels || len(data) > maxCoverOut {
 			return nil
 		}
 		return &coverImage{data: data, ctype: ctype}
@@ -172,7 +184,7 @@ func processCover(data []byte) *coverImage {
 		return nil
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxCoverPixels {
+	if err != nil || min(cfg.Width, cfg.Height) < coverMinSide || cfg.Width*cfg.Height > maxCoverPixels {
 		return nil
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
@@ -231,27 +243,30 @@ func (s *shareSite) serveCover(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if rec.ImageURL == "" {
-		http.NotFound(w, r)
-		return
-	}
-	c, _, err := s.covers.do(r.Context(), rec.ImageURL, func(ctx context.Context) (*coverImage, time.Duration, error) {
-		return s.fetchCover(ctx, rec.ImageURL)
-	})
-	if err != nil {
-		if r.Context().Err() == nil {
-			http.Error(w, "cover temporarily unavailable", http.StatusServiceUnavailable)
+	// Whatever the reason a cover is unusable (none, refused, too small or
+	// large, fetch failure, busy), the page never shows a broken image: the
+	// BlackholeCast default is served, with a short cache.
+	cache := "public, max-age=86400"
+	var c *coverImage
+	if rec.ImageURL != "" {
+		var err error
+		c, _, err = s.covers.do(r.Context(), rec.ImageURL, func(ctx context.Context) (*coverImage, time.Duration, error) {
+			return s.fetchCover(ctx, rec.ImageURL)
+		})
+		if err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
+			c = nil
 		}
-		return
 	}
 	if c == nil {
-		http.NotFound(w, r)
-		return
+		c, cache = &coverImage{data: defaultCover, ctype: "image/jpeg"}, coverDefaultCache
 	}
 	h := w.Header()
 	h.Set("Content-Type", c.ctype)
 	h.Set("Content-Length", fmt.Sprint(len(c.data)))
-	h.Set("Cache-Control", "public, max-age=86400")
+	h.Set("Cache-Control", cache)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'")
 	h.Set("Referrer-Policy", "no-referrer")

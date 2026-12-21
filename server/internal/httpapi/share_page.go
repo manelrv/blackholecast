@@ -241,14 +241,13 @@ type pageData struct {
 	Landing    string
 	// the item page
 	Title, Description, Kind, PodcastTitle, Feed string
-	URL, Image                                   string // absolute; Image empty without a cover
+	URL, Image                                   string // absolute
 	// AppURL is the `blackholecast://share/<code>` link (plus `?t=`) the "Open"
 	// button uses (the page's own https URL is same-site, which no platform
 	// hands to the app): html/template
 	// only lets http, https and mailto through a plain string, and the code and
 	// the minute are validated characters (letters, digits).
-	AppURL   template.URL
-	HasCover bool
+	AppURL template.URL
 	// the error page
 	Heading, Text string
 	NotFound      bool
@@ -282,8 +281,8 @@ var sharePage = template.Must(template.New("page").Parse(`<!doctype html>
 {{if .NotFound}}<h1>{{.Heading}}</h1>
 <p>{{.Text}}</p>
 <p class="actions"><a class="btn" href="{{.Landing}}">{{.S.GetApp}}</a></p>
-{{else}}{{if .HasCover}}<img class="cover" src="/{{.Code}}/cover" alt="" width="240" height="240">
-{{end}}<p class="kind">{{.Kind}}</p>
+{{else}}<img class="cover" src="/{{.Code}}/cover" alt="" width="240" height="240">
+<p class="kind">{{.Kind}}</p>
 <h1>{{.Title}}</h1>
 {{if .PodcastTitle}}<p class="from">{{.S.From}} {{.PodcastTitle}}</p>
 {{end}}{{if .DescriptionShown}}<p class="desc">{{.DescriptionShown}}</p>
@@ -381,11 +380,9 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	if m := r.URL.Query()["t"]; len(m) == 1 && rec.Kind == "episode" && shareMinute.MatchString(m[0]) {
 		url += "?t=" + m[0] // digits only: nothing else of the query reaches the page
 	}
-	d := pageData{Lang: lang, Code: rec.Code, S: t, Landing: siteURL[lang], Title: rec.Title, URL: url, HasCover: rec.ImageURL != ""}
+	d := pageData{Lang: lang, Code: rec.Code, S: t, Landing: siteURL[lang], Title: rec.Title, URL: url}
 	d.AppURL = template.URL("blackholecast://share/" + rec.Code + strings.TrimPrefix(url, s.cfg.shareURL(rec.Code)))
-	if d.HasCover {
-		d.Image = s.cfg.shareURL(rec.Code) + "/cover"
-	}
+	d.Image = s.cfg.shareURL(rec.Code) + "/cover" // always: the route serves the default when the cover is unusable
 	switch rec.Kind {
 	case "episode":
 		d.Kind, d.PodcastTitle, d.Feed, d.Description = t.KindEpisode, rec.PodcastTitle, rec.FeedURL, rec.Description

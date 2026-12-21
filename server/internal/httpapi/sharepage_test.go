@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -196,12 +197,13 @@ func TestSharePageByKind(t *testing.T) {
 		t.Error("podcast page lacks the public RSS link")
 	}
 	radio := page(h, "/radabc234", "").Body.String()
-	if strings.Contains(radio, "RSS") || strings.Contains(radio, "<img") || strings.Contains(radio, "og:image") || !strings.Contains(radio, `content="summary"`) {
+	if strings.Contains(radio, "RSS") || !strings.Contains(radio, `src="/radabc234/cover"`) || !strings.Contains(radio, `og:image" content="https://share.example.test/radabc234/cover"`) || !strings.Contains(radio, `content="summary_large_image"`) {
 		t.Errorf("radio page: %s", radio)
 	}
 	noimg := page(h, "/noimg2345", "").Body.String()
-	if strings.Contains(noimg, "og:image") || strings.Contains(noimg, "twitter:image") || strings.Contains(noimg, "<img") {
-		t.Error("a record without a cover must not advertise one")
+	// A record without a cover shows the BlackholeCast default through the same route.
+	if !strings.Contains(noimg, `og:image" content="https://share.example.test/noimg2345/cover"`) || !strings.Contains(noimg, `twitter:image" content="https://share.example.test/noimg2345/cover"`) || !strings.Contains(noimg, `src="/noimg2345/cover"`) {
+		t.Errorf("a record without a cover must advertise the default: %s", noimg)
 	}
 	if !strings.Contains(pod, `<img`) || !strings.Contains(pod, `src="/podabc234/cover"`) {
 		t.Errorf("the cover is shown through the share host: %s", between(pod, "<img", ">"))
@@ -611,9 +613,7 @@ func TestShareCoverRefusesWhatIsNotASmallImage(t *testing.T) {
 			h := coverSite(t, up.srv.URL+"/c", httpapi.WithShareImageClient(&http.Client{Timeout: 300 * time.Millisecond}))
 			start := time.Now()
 			rec := page(h, "/podabc234/cover", "")
-			if rec.Code != http.StatusNotFound || strings.Contains(rec.Header().Get("Content-Type"), "image") {
-				t.Errorf("%d %q (%d bytes)", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Len())
-			}
+			assertDefaultCover(t, rec)
 			if d := time.Since(start); d > 3*time.Second {
 				t.Errorf("took %v", d)
 			}
@@ -628,7 +628,7 @@ func TestShareCoverRefusesWhatIsNotASmallImage(t *testing.T) {
 }
 
 func TestShareCoverNonImageSmallFormatsAreLimited(t *testing.T) {
-	gifSmall := []byte("GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
+	gifSmall := []byte("GIF89a\x40\x00\x40\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
 	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(gifSmall) })
 	rec := page(coverSite(t, up.srv.URL+"/c.gif"), "/podabc234/cover", "")
 	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/gif" {
@@ -636,8 +636,8 @@ func TestShareCoverNonImageSmallFormatsAreLimited(t *testing.T) {
 	}
 	bigGIF := append(append([]byte{}, gifSmall[:len(gifSmall)-1]...), append(make([]byte, 400<<10), ';')...)
 	up2 := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(bigGIF) })
-	if rec := page(coverSite(t, up2.srv.URL+"/c.gif"), "/podabc234/cover", ""); rec.Code != 404 {
-		t.Errorf("big gif: %d, want 404 (it cannot be resized)", rec.Code)
+	if rec := page(coverSite(t, up2.srv.URL+"/c.gif"), "/podabc234/cover", ""); !isDefaultCover(rec) {
+		t.Errorf("big gif: %d, want the default (it cannot be resized)", rec.Code)
 	}
 }
 
@@ -665,9 +665,7 @@ func TestShareCoverNeverFetchesPrivateAddresses(t *testing.T) {
 	s.ImageURL = up.srv.URL + "/c.jpg"
 	h := httpapi.NewShareHandler(httpapi.WithShares(seeded(t, s)), httpapi.WithShareHost(shareHost))
 	rec := page(h, "/podabc234/cover", "")
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("%d, want 404", rec.Code)
-	}
+	assertDefaultCover(t, rec)
 	if up.hits.Load() != 0 {
 		t.Errorf("the server connected to a loopback address (%d requests)", up.hits.Load())
 	}
@@ -699,12 +697,81 @@ func TestShareCoverCacheIsBounded(t *testing.T) {
 	}
 }
 
-func TestShareCoverUnknownCodeOrNoImage(t *testing.T) {
+func TestShareCoverUnknownCodeIs404(t *testing.T) {
 	h := coverSite(t, "")
-	for _, target := range []string{"/nosuchcode/cover", "/podabc234/cover", "/BAD/cover"} {
+	for _, target := range []string{"/nosuchcode/cover", "/BAD/cover"} {
 		if rec := page(h, target, ""); rec.Code != 404 {
 			t.Errorf("%s: %d", target, rec.Code)
 		}
+	}
+}
+
+// defaultCoverBytes is what a record without a cover is served.
+func defaultCoverBytes(t *testing.T) []byte {
+	t.Helper()
+	rec := page(coverSite(t, ""), "/podabc234/cover", "")
+	if rec.Code != 200 {
+		t.Fatalf("default cover: %d", rec.Code)
+	}
+	return rec.Body.Bytes()
+}
+
+func isDefaultCover(rec *httptest.ResponseRecorder) bool {
+	return rec.Code == 200 && strings.HasPrefix(rec.Header().Get("Content-Type"), "image/") && rec.Header().Get("Cache-Control") == "public, max-age=300"
+}
+
+func assertDefaultCover(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if !isDefaultCover(rec) {
+		t.Fatalf("want the default cover, got %d %q cache %q (%d bytes)", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"), rec.Body.Len())
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil || cfg.Width != 600 || cfg.Height != 600 || rec.Body.Len() > 100<<10 {
+		t.Errorf("default cover: %v %dx%d %d bytes", err, cfg.Width, cfg.Height, rec.Body.Len())
+	}
+	if rec.Header().Get("Content-Length") != fmt.Sprint(rec.Body.Len()) || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("headers: %v", rec.Header())
+	}
+}
+
+func TestShareCoverNoImageIsTheDefault(t *testing.T) {
+	assertDefaultCover(t, page(coverSite(t, ""), "/podabc234/cover", ""))
+}
+
+func TestShareCoverUnusableImagesAreTheDefault(t *testing.T) {
+	want := defaultCoverBytes(t)
+	ico := append([]byte{0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0}, make([]byte, 200)...)
+	for name, body := range map[string][]byte{
+		"ico":          ico,
+		"tiny png":     pngBytes(t, 16, 16, 255),
+		"thin jpeg":    jpegBytes(t, 600, 63),
+		"tiny gif":     gifHeader(32, 32),
+		"tiny webp":    webpHeader(16, 16),
+		"not an image": []byte("<html></html>"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(body) })
+			rec := page(coverSite(t, up.srv.URL+"/c"), "/podabc234/cover", "")
+			assertDefaultCover(t, rec)
+			if !bytes.Equal(rec.Body.Bytes(), want) {
+				t.Error("not the default image")
+			}
+		})
+	}
+}
+
+func TestShareCoverFetchErrorIsTheDefault(t *testing.T) {
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {})
+	url := up.srv.URL + "/c"
+	up.srv.Close() // connection refused
+	assertDefaultCover(t, page(coverSite(t, url), "/podabc234/cover", ""))
+}
+
+func TestShareCoverSmallestAllowedImageIsServed(t *testing.T) {
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(jpegBytes(t, 64, 64)) })
+	rec := page(coverSite(t, up.srv.URL+"/c"), "/podabc234/cover", "")
+	if rec.Code != 200 || rec.Header().Get("Cache-Control") != "public, max-age=86400" {
+		t.Errorf("%d %q", rec.Code, rec.Header().Get("Cache-Control"))
 	}
 }
 
@@ -731,7 +798,7 @@ func TestShareCoverGIFAndWebPKeepTheDimensionCap(t *testing.T) {
 		"webp truncated":   []byte("RIFF\x04\x00\x00\x00WEBPVP8X"),
 	} {
 		up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(data) })
-		if rec := page(coverSite(t, up.srv.URL+"/c"), "/podabc234/cover", ""); rec.Code != http.StatusNotFound {
+		if rec := page(coverSite(t, up.srv.URL+"/c"), "/podabc234/cover", ""); !isDefaultCover(rec) {
 			t.Errorf("%s: %d, want 404", name, rec.Code)
 		}
 	}
