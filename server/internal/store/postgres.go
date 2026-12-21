@@ -214,7 +214,7 @@ func (p *Postgres) SignIn(ctx context.Context, in SignInParams) (User, error) {
 		if err := tx.QueryRow(ctx,
 			`INSERT INTO users (email, created_at) VALUES ($1, $2)
 			 ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
-			 RETURNING id, email, created_at`, in.Email, in.Now).Scan(&u.ID, &u.Email, &u.CreatedAt); err != nil {
+			 RETURNING id, email, created_at, (xmax = 0)`, in.Email, in.Now).Scan(&u.ID, &u.Email, &u.CreatedAt, &u.Created); err != nil {
 			return false, fail("sign in", err)
 		}
 		u.CreatedAt = u.CreatedAt.UTC()
@@ -339,6 +339,25 @@ func (p *Postgres) Authenticate(ctx context.Context, access []byte, now time.Tim
 		}
 	}
 	return s, nil
+}
+
+func (p *Postgres) ActiveUsersSince(ctx context.Context, since time.Time) (int, error) {
+	var n int
+	if err := p.pool.QueryRow(ctx, "SELECT count(DISTINCT user_id) FROM sessions WHERE last_used_at >= $1", since).Scan(&n); err != nil {
+		return 0, fail("count active users", err)
+	}
+	return n, nil
+}
+
+var _ DatabaseSizer = (*Postgres)(nil)
+
+// DatabaseSize is pg_database_size of the connected database.
+func (p *Postgres) DatabaseSize(ctx context.Context) (int64, error) {
+	var n int64
+	if err := p.pool.QueryRow(ctx, "SELECT pg_database_size(current_database())").Scan(&n); err != nil {
+		return 0, fail("database size", err)
+	}
+	return n, nil
 }
 
 func (p *Postgres) Logout(ctx context.Context, sessionID string) error {

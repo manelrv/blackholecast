@@ -15,6 +15,8 @@ type User struct {
 	ID        string
 	Email     string // normalized: trimmed, lower-cased
 	CreatedAt time.Time
+	// Created is true only in the result of the SignIn that created the user.
+	Created bool
 }
 
 // Session is an authenticated device session.
@@ -114,6 +116,10 @@ type Store interface {
 	// Authenticate resolves an access token hash; ErrInvalidToken when unknown,
 	// expired or revoked.
 	Authenticate(ctx context.Context, accessHash []byte, now time.Time) (Session, error)
+	// ActiveUsersSince counts the distinct users with a session used at or
+	// after since (sign in, refresh, or an authenticated request: the last use
+	// is coarse, see Authenticate). Sessions that were revoked are gone.
+	ActiveUsersSince(ctx context.Context, since time.Time) (int, error)
 	// Logout revokes a session.
 	Logout(ctx context.Context, sessionID string) error
 	// GetUser returns an account; ErrNotFound when it does not exist.
@@ -130,4 +136,11 @@ type Store interface {
 	// ErrInvalidCursor (cursor beyond the user's last sequence number; nothing
 	// is applied).
 	Sync(ctx context.Context, p SyncParams) (SyncResult, error)
+}
+
+// DatabaseSizer is implemented by stores that can tell how big their database
+// is (Postgres); the in-memory fake cannot.
+type DatabaseSizer interface {
+	// DatabaseSize is the size of the database in bytes.
+	DatabaseSize(ctx context.Context) (int64, error)
 }

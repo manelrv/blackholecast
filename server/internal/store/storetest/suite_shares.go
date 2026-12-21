@@ -136,4 +136,54 @@ func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
 			t.Errorf("err = %v, want ErrNotFound", err)
 		}
 	})
+	sub("count is the number of stored records, repeats included once", func(t *testing.T, s store.ShareStore) {
+		if n, err := s.CountShares(ctx); err != nil || n != 0 {
+			t.Fatalf("empty: n=%d err=%v", n, err)
+		}
+		for _, in := range []store.Share{shareOf("episode", "a"), shareOf("podcast", "b"), shareOf("radio", "c")} {
+			if _, _, err := s.UpsertShare(ctx, in, t0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, created, err := s.UpsertShare(ctx, shareOf("episode", "a"), t0.Add(time.Hour)); err != nil || created {
+			t.Fatalf("repeat: created=%v err=%v", created, err)
+		}
+		if n, err := s.CountShares(ctx); err != nil || n != 3 {
+			t.Errorf("n=%d err=%v, want 3", n, err)
+		}
+	})
+	sub("list created since: newest first, limited, by creation not refresh", func(t *testing.T, s store.ShareStore) {
+		if got, err := s.ListSharesCreatedSince(ctx, t0, 5); err != nil || len(got) != 0 {
+			t.Fatalf("empty: %v, %v", got, err)
+		}
+		old, mid, newest := shareOf("episode", "old"), shareOf("podcast", "mid"), shareOf("radio", "new")
+		for i, x := range []store.Share{old, mid, newest} {
+			if _, _, err := s.UpsertShare(ctx, x, t0.Add(time.Duration(i)*time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// A refresh moves updated_at only: the item is still the old one.
+		if _, _, err := s.UpsertShare(ctx, old, t0.Add(5*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.ListSharesCreatedSince(ctx, t0.Add(time.Hour), 5)
+		if err != nil || len(got) != 2 || got[0].Code != newest.Code || got[1].Code != mid.Code {
+			t.Fatalf("since t0+1h = %+v, %v", got, err)
+		}
+		if got[0].Kind != "radio" || got[0].Title != newest.Title || !got[0].CreatedAt.Equal(t0.Add(2*time.Hour)) {
+			t.Errorf("fields = %+v", got[0])
+		}
+		if ep, _ := s.ListSharesCreatedSince(ctx, t0, 5); len(ep) != 3 || ep[2].PodcastTitle != old.PodcastTitle {
+			t.Errorf("all = %+v", ep)
+		}
+		if got, _ := s.ListSharesCreatedSince(ctx, t0, 1); len(got) != 1 || got[0].Code != newest.Code {
+			t.Errorf("limit 1 = %+v", got)
+		}
+		if got, _ := s.ListSharesCreatedSince(ctx, t0.Add(3*time.Hour), 5); len(got) != 0 {
+			t.Errorf("after all = %+v", got)
+		}
+		if got, _ := s.ListSharesCreatedSince(ctx, t0, 0); len(got) != 0 {
+			t.Errorf("limit 0 = %+v", got)
+		}
+	})
 }

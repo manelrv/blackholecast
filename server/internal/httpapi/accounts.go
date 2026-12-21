@@ -414,6 +414,9 @@ func (a *accounts) exchangeCode(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.internal(w, r, "sign in")
 	default:
+		if user.Created {
+			a.cfg.stats.AccountCreated()
+		}
 		writeNoStore(w, http.StatusOK, tokenResponse{
 			AccessToken: access, AccessExpiresAt: tokens.AccessExpires.UTC(), RefreshToken: refresh, User: toAccount(user),
 		})
@@ -483,6 +486,7 @@ func (a *accounts) deleteAccount(w http.ResponseWriter, r *http.Request, s store
 	case err != nil:
 		a.internal(w, r, "delete user")
 	default:
+		a.cfg.stats.AccountDeleted()
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

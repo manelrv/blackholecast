@@ -50,7 +50,17 @@ type Counters struct {
 	mail     map[string]int
 	store    map[string]int
 	rejected int
+	shares   int
+
+	newAccounts, deletedAccounts, syncRequests int
+	usage                                      map[string]int
+	submissions                                map[string]int
+	latency                                    map[string]*Histogram
+	routes                                     map[string]int
 }
+
+// maxRouteKeys bounds the distinct routes kept per window.
+const maxRouteKeys = 50
 
 // New returns counters whose window starts now.
 func New(now func() time.Time) *Counters {
@@ -67,6 +77,12 @@ func (c *Counters) reset() {
 	c.mail = map[string]int{}
 	c.store = map[string]int{}
 	c.rejected = 0
+	c.shares = 0
+	c.newAccounts, c.deletedAccounts, c.syncRequests = 0, 0, 0
+	c.usage = map[string]int{}
+	c.submissions = map[string]int{}
+	c.latency = map[string]*Histogram{}
+	c.routes = map[string]int{}
 }
 
 // MailFailure counts a failed mail send by its fixed category.
@@ -99,10 +115,106 @@ func (c *Counters) TokenRejected() {
 	c.mu.Unlock()
 }
 
-func (c *Counters) record(p string, code int) {
+// ShareCreated counts a share link created for a new item (not a repeat).
+func (c *Counters) ShareCreated() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.shares++
+	c.mu.Unlock()
+}
+
+// AccountCreated counts an account created by a first sign in.
+func (c *Counters) AccountCreated() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.newAccounts++
+	c.mu.Unlock()
+}
+
+// AccountDeleted counts an account deleted by its owner.
+func (c *Counters) AccountDeleted() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.deletedAccounts++
+	c.mu.Unlock()
+}
+
+// Submission counts a podcast submission outcome (Submitted, Added or
+// Refused); any other value is ignored.
+func (c *Counters) Submission(kind string) {
+	if c == nil {
+		return
+	}
+	for _, k := range submissionKinds {
+		if k == kind {
+			c.mu.Lock()
+			c.submissions[kind]++
+			c.mu.Unlock()
+			return
+		}
+	}
+}
+
+// addRoute counts a 5xx or 429 under the route template that served it (the
+// mux pattern, never the path), so no id or query is kept; c.mu must be held.
+func (c *Counters) addRoute(code int, pattern string) {
+	if pattern == "" {
+		pattern = "(no route)"
+	}
+	c.addRouteKey(strconv.Itoa(code)+" "+pattern, 1)
+}
+
+// addRouteKey adds n to a "<code> <pattern>" key. Past maxRouteKeys distinct
+// keys the count goes to one bucket per class ("5xx (other routes)" or
+// "429 (other routes)"), which are kept apart so the total never passes the
+// cap; c.mu must be held.
+func (c *Counters) addRouteKey(key string, n int) {
+	if _, ok := c.routes[key]; !ok && len(c.routes) >= maxRouteKeys-2 && !strings.HasSuffix(key, otherRoutes) {
+		if strings.HasPrefix(key, "429 ") {
+			key = "429 " + otherRoutes
+		} else {
+			key = "5xx " + otherRoutes
+		}
+	}
+	c.routes[key] += n
+}
+
+const otherRoutes = "(other routes)"
+
+// observe records one response time in an endpoint group; c.mu must be held.
+func (c *Counters) observe(group string, d time.Duration) {
+	h := c.latency[group]
+	if h == nil {
+		h = &Histogram{}
+		c.latency[group] = h
+	}
+	h.observe(d)
+}
+
+// record counts one request. latencyGroup "" means the group of the path.
+func (c *Counters) record(p, pattern string, code int, took time.Duration, latencyGroup string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.requests++
+	if latencyGroup == "" {
+		latencyGroup = latencyGroupOf(p)
+		if k := usageOf(pattern); k != "" {
+			c.usage[k]++
+		}
+		if strings.HasSuffix(pattern, " /v1/sync") || pattern == "/v1/sync" {
+			c.syncRequests++
+		}
+	}
+	c.observe(latencyGroup, took)
+	if code >= 500 || code == http.StatusTooManyRequests {
+		c.addRoute(code, pattern)
+	}
 	if code < 400 {
 		return
 	}
@@ -118,16 +230,24 @@ func (c *Counters) record(p string, code int) {
 	}
 }
 
-// Wrap counts every request and its response status around next.
-func (c *Counters) Wrap(next http.Handler) http.Handler {
+// Wrap counts every request, its response status and its response time around
+// next.
+func (c *Counters) Wrap(next http.Handler) http.Handler { return c.wrap(next, "") }
+
+// WrapShareHost is Wrap for the share link host: its requests are timed in
+// the "shares" group, whatever their path.
+func (c *Counters) WrapShareHost(next http.Handler) http.Handler { return c.wrap(next, "shares") }
+
+func (c *Counters) wrap(next http.Handler, latencyGroup string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := c.now()
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 		defer func() {
 			p := recover()
 			if p != nil && !sw.written {
 				sw.code = http.StatusInternalServerError // net/http will drop the connection
 			}
-			c.record(r.URL.Path, sw.code)
+			c.record(r.URL.Path, r.Pattern, sw.code, c.now().Sub(start), latencyGroup)
 			if p != nil {
 				panic(p)
 			}
@@ -168,14 +288,47 @@ type Snapshot struct {
 	MailFailures    map[string]int
 	StoreErrors     map[string]int
 	TokenRejections int
+	// SharesCreated is the share links created for new items in the window.
+	SharesCreated int
+
+	// The overview counts of the window: accounts created and deleted, sync
+	// requests, requests per counted group (Usage, keys as usageKeys),
+	// podcast submissions (keys Submitted, Added, Refused) and response times
+	// per endpoint group.
+	NewAccounts, DeletedAccounts, SyncRequests int
+	Usage                                      map[string]int
+	Submissions                                map[string]int
+	Latency                                    map[string]Histogram
+	// Routes counts the 5xx and 429 responses per "<code> <route template>".
+	Routes map[string]int
+
+	// Read from the store by the Reporter at send time (the zero value means
+	// unavailable): distinct accounts with a session used in the window, the
+	// database size in bytes, and the share links created in the window.
+	Active, DBSize Reading
+	// ServerName is set by the Reporter; empty leaves it out of the title.
+	ServerName string
+	Shared     []SharedItem
+	SharedOK   bool
+	// ShowShares asks Format for the share link lines; SharesTotal is the
+	// number of stored share links, -1 when it could not be read. Both are
+	// filled by the Reporter, not by the counters.
+	ShowShares  bool
+	SharesTotal int
 }
 
 // SnapshotAndReset returns the counts so far and starts a new window.
 func (c *Counters) SnapshotAndReset() Snapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	lat := make(map[string]Histogram, len(c.latency))
+	for g, h := range c.latency {
+		lat[g] = *h
+	}
 	s := Snapshot{Since: c.since, Requests: c.requests, Status: c.status,
-		MailFailures: c.mail, StoreErrors: c.store, TokenRejections: c.rejected}
+		MailFailures: c.mail, StoreErrors: c.store, TokenRejections: c.rejected, SharesCreated: c.shares,
+		NewAccounts: c.newAccounts, DeletedAccounts: c.deletedAccounts, SyncRequests: c.syncRequests,
+		Usage: c.usage, Submissions: c.submissions, Latency: lat, Routes: c.routes}
 	c.reset()
 	return s
 }
@@ -225,4 +378,23 @@ func (c *Counters) Merge(s Snapshot) {
 		c.store[k] += v
 	}
 	c.rejected += s.TokenRejections
+	c.shares += s.SharesCreated
+	c.newAccounts += s.NewAccounts
+	c.deletedAccounts += s.DeletedAccounts
+	c.syncRequests += s.SyncRequests
+	for k, v := range s.Usage {
+		c.usage[k] += v
+	}
+	for k, v := range s.Submissions {
+		c.submissions[k] += v
+	}
+	for k, v := range s.Routes {
+		c.addRouteKey(k, v)
+	}
+	for g, h := range s.Latency {
+		if c.latency[g] == nil {
+			c.latency[g] = &Histogram{}
+		}
+		c.latency[g].add(h)
+	}
 }

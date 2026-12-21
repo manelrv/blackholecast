@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"blackholecast/server/internal/errsummary"
 	"blackholecast/server/internal/podcastindex"
 	"blackholecast/server/internal/store"
 )
@@ -338,6 +339,7 @@ func (a *accounts) submitPodcast(w http.ResponseWriter, r *http.Request, sess st
 		return
 	}
 	now := a.cfg.now
+	a.cfg.stats.Submission(errsummary.Submitted)
 	var out outcome
 	for {
 		if status, ok := a.subs.cached(body.FeedURL, now()); ok {
@@ -365,10 +367,12 @@ func (a *accounts) submitPodcast(w http.ResponseWriter, r *http.Request, sess st
 	case outOK:
 		writeJSON(w, http.StatusOK, submitResponse{Status: out.status})
 	case outLimited:
+		a.cfg.stats.Submission(errsummary.Refused)
 		writeRetry(w, out.retry)
 	case outAborted:
 		// the client is gone: nothing to write
 	default: // outFailed, outFull
+		a.cfg.stats.Submission(errsummary.Refused)
 		// 503, not 502: Cloudflare replaces 502 bodies.
 		writeError(w, http.StatusServiceUnavailable, "submission_unavailable", "podcast submission failed")
 	}
@@ -422,5 +426,6 @@ func (a *accounts) leadSubmission(ctx context.Context, sub Submitter, f *flight,
 		return failed("add", err)
 	}
 	a.subs.remember(feedURL, "submitted", now())
+	a.cfg.stats.Submission(errsummary.Added)
 	return outcome{kind: outOK, status: "submitted"}
 }

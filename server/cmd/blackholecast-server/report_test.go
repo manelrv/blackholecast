@@ -1,6 +1,9 @@
 package main
 
 import (
+	"blackholecast/server/internal/store"
+	"blackholecast/server/internal/store/storetest"
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -98,5 +101,66 @@ func TestServerReportFromEnv(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestServerReportName(t *testing.T) {
+	now := func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) }
+	for name, tc := range map[string]struct{ env, want string }{
+		"default":         {"", "unnamed"},
+		"blank":           {" \n", "unnamed"},
+		"set":             {"api.blackholecast.com", "api.blackholecast.com"},
+		"trimmed":         {"  api-dev \n", "api-dev"},
+		"control chars":   {"api\r\nBcc: x@example.org\x00", "apiBcc: x@example.org"},
+		"only controls":   {"\r\n\t", "unnamed"},
+		"cut to 40 runes": {strings.Repeat("é", 60), strings.Repeat("é", 40)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			captureLogs(t)
+			stubMailer(t)
+			env := map[string]string{"RESEND_API_KEY": "re_fake_test_value", "BLACKHOLECAST_REPORT_EMAIL": "ops@example.org", "BLACKHOLECAST_SERVER_NAME": tc.env}
+			r := newReporter(func(k string) string { return env[k] }, errsummary.New(now), now)
+			if r == nil || r.Name != tc.want {
+				t.Fatalf("reporter = %+v, want name %q", r, tc.want)
+			}
+		})
+	}
+}
+
+func TestConnectReportReadsFromTheStore(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.NewFake()
+	t0 := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	for i, s := range []store.Share{
+		{Code: "abc123", Kind: "episode", FeedURL: "https://f.example/a.xml", EpisodeGUID: "g", Title: "Ep", PodcastTitle: "Show"},
+		{Code: "def456", Kind: "radio", StationID: "curated:x", Title: "Radio"},
+	} {
+		if _, _, err := st.UpsertShare(ctx, s, t0.Add(time.Duration(i)*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep := &errsummary.Reporter{}
+	connectReport(rep, st, "share.example.org")
+	if rep.ShareHost != "share.example.org" || rep.ShareTotal == nil || rep.ActiveAccounts == nil || rep.RecentShares == nil {
+		t.Fatalf("reporter = %+v", rep)
+	}
+	if rep.DatabaseSize != nil {
+		t.Error("the fake has no database size")
+	}
+	if n, err := rep.ShareTotal(ctx); err != nil || n != 2 {
+		t.Errorf("total = %d, %v", n, err)
+	}
+	got, err := rep.RecentShares(ctx, t0.Add(30*time.Minute), 5)
+	if err != nil || len(got) != 1 || got[0] != (errsummary.Shared{Kind: "radio", Title: "Radio", Code: "def456"}) {
+		t.Errorf("recent = %+v, %v", got, err)
+	}
+	if n, err := rep.ActiveAccounts(ctx, t0); err != nil || n != 0 {
+		t.Errorf("active = %d, %v", n, err)
+	}
+
+	none := &errsummary.Reporter{}
+	connectReport(none, nil, "")
+	if none.ShareTotal != nil || none.ActiveAccounts != nil || none.RecentShares != nil || none.DatabaseSize != nil {
+		t.Errorf("no store must leave every reader off: %+v", none)
 	}
 }

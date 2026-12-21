@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"blackholecast/server/internal/store"
@@ -46,4 +47,40 @@ func (f *Fake) GetShare(_ context.Context, code string) (store.Share, error) {
 		return store.Share{}, store.ErrNotFound
 	}
 	return s, nil
+}
+
+func (f *Fake) CountShares(context.Context) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.failure(); err != nil {
+		return 0, err
+	}
+	return len(f.shares), nil
+}
+
+func (f *Fake) ListSharesCreatedSince(_ context.Context, since time.Time, limit int) ([]store.Share, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.failure(); err != nil {
+		return nil, err
+	}
+	var out []store.Share
+	for _, s := range f.shares {
+		if !s.CreatedAt.Before(since) {
+			out = append(out, s)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.After(out[j].CreatedAt)
+		}
+		return out[i].Code < out[j].Code
+	})
+	if limit < 0 {
+		limit = 0
+	}
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }

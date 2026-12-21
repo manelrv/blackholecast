@@ -73,4 +73,9 @@ type ShareStore interface {
 	UpsertShare(ctx context.Context, s Share, now time.Time) (stored Share, created bool, err error)
 	// GetShare returns the record with the code; ErrNotFound when there is none.
 	GetShare(ctx context.Context, code string) (Share, error)
+	// ListSharesCreatedSince returns up to limit records created at or after
+	// since (a refresh of an older record does not count), newest first.
+	ListSharesCreatedSince(ctx context.Context, since time.Time, limit int) ([]Share, error)
+	// CountShares returns the number of stored records.
+	CountShares(ctx context.Context) (int, error)
 }

@@ -236,6 +236,7 @@ func TestFormatSubjectAndBodyExact(t *testing.T) {
 
 Window: last 24 h, ending 2026-12-07 07:00 UTC
 Server: v1.2.3, up 3d 4h 5m
+Started: 2026-12-04 02:55 UTC
 Requests: 12345
 
 HTTP errors by route group
@@ -253,6 +254,34 @@ Store errors
   sync: 1
 
 App token rejections: 7
+
+Accounts and sync
+  New accounts       0
+  Deleted accounts   0
+  Active accounts    unavailable
+  Sync requests      0
+
+Search and discover
+  Search             0
+  Discover home      0
+  Discover trending  0
+  Discover category  0
+  Discover new shows 0
+  Discover by person 0
+  Discover by guid   0
+  Podcast Index      0 submitted, 0 added, 0 refused
+  Radio search       0
+  Radio station      0
+
+Server health
+  Database size      unavailable
+  Response time p95 per endpoint group
+  accounts/sync      0 req  -
+  discover           0 req  -
+  search             0 req  -
+  shares             0 req  -
+  radio              0 req  -
+  other              0 req  -
 `
 	if body != want {
 		t.Errorf("body mismatch\n got:\n%s\nwant:\n%s", body, want)
@@ -347,7 +376,7 @@ func TestSendNowMailsTheReportAndResets(t *testing.T) {
 	}
 }
 
-func TestSendNowSendsNothingForPlain4xx(t *testing.T) {
+func TestSendNowStillSendsForPlain4xxOnly(t *testing.T) {
 	c := errsummary.New(fixedClock(t0))
 	serve(c, "/wp-login.php", 404)
 	serve(c, "/v1/auth/token", 400)
@@ -355,8 +384,11 @@ func TestSendNowSendsNothingForPlain4xx(t *testing.T) {
 	if err := newReporter(c, m, fixedClock(t0)).SendNow(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.sent) != 0 {
-		t.Errorf("sent %d emails for 404/400 only", len(m.sent))
+	if len(m.sent) != 1 || !strings.HasSuffix(m.sent[0].Subject, ": 0 errors") {
+		t.Fatalf("sent = %+v", m.sent)
+	}
+	if !strings.Contains(m.sent[0].Text, "No errors in this window.\n") || !strings.Contains(m.sent[0].Text, "HTTP errors by route group") {
+		t.Errorf("body = %s", m.sent[0].Text)
 	}
 }
 
@@ -376,17 +408,29 @@ func TestSendNowMailsAfterOne429AndKeepsOther4xxInTheBody(t *testing.T) {
 	}
 }
 
-func TestSendNowSendsNothingWhenNothingFailed(t *testing.T) {
+func TestSendNowSendsAQuietDayToo(t *testing.T) {
 	c := errsummary.New(fixedClock(t0))
 	for i := 0; i < 100; i++ {
-		serve(c, "/v1/sync", 200)
+		serveRoutes(c, realRoutes, "POST", "/v1/sync", 200)
 	}
 	m := &fakeMailer{}
 	if err := newReporter(c, m, fixedClock(t0)).SendNow(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.sent) != 0 {
-		t.Errorf("sent %d emails with no failures", len(m.sent))
+	if len(m.sent) != 1 {
+		t.Fatalf("sent %d emails on a quiet day, want 1", len(m.sent))
+	}
+	want := `BlackholeCast server report 2026-12-06
+
+Window: since 2026-12-06 10:30 UTC (shorter than 24 h, the counters restart with the server)
+Server: v9, up 0h 0m
+Started: 2026-12-06 10:30 UTC
+Requests: 100
+No errors in this window.
+`
+	if got := m.sent[0]; got.Subject != "BlackholeCast server report 2026-12-06: 0 errors" || !strings.HasPrefix(got.Text, want) ||
+		!strings.Contains(got.Text, "\nAccounts and sync\n") || !strings.Contains(got.Text, "  Sync requests      100\n") {
+		t.Errorf("subject %q body:\n%s", got.Subject, got.Text)
 	}
 }
 
@@ -472,7 +516,7 @@ func TestRunWaitsForTheNextHourSendsAndSchedulesTheNextDay(t *testing.T) {
 	if ft.waits[1] != 24*time.Hour {
 		t.Errorf("second wait = %v, want 24h", ft.waits[1])
 	}
-	// the next fire finds nothing failed: no second email
+	// the next fire finds nothing failed: a quiet-day email still goes out
 	set(time.Date(2026, 12, 8, 7, 0, 0, 0, time.UTC))
 	ft.ch <- now
 	<-ft.asked
@@ -480,8 +524,11 @@ func TestRunWaitsForTheNextHourSendsAndSchedulesTheNextDay(t *testing.T) {
 	<-done
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.sent) != 1 {
-		t.Fatalf("emails = %d, want 1", len(m.sent))
+	if len(m.sent) != 2 {
+		t.Fatalf("emails = %d, want 2 (one per day, quiet or not)", len(m.sent))
+	}
+	if !strings.HasSuffix(m.sent[1].Subject, ": 0 errors") || m.sent[1].IdempotencyKey != "server-report-2026-12-08" {
+		t.Errorf("quiet day email = %+v", m.sent[1])
 	}
 	if !strings.Contains(m.sent[0].Text, "since 2026-12-06 22:00 UTC") {
 		t.Errorf("first window should say since the start:\n%s", m.sent[0].Text)
@@ -623,5 +670,86 @@ func TestFormatSaysSinceForALongerWindowToo(t *testing.T) {
 	_, body := errsummary.Format(s, "v", now, now.Add(-time.Hour))
 	if !strings.Contains(body, "Window: since 2026-12-06 07:00 UTC (longer than 24 h, it includes a report that could not be sent)\n") {
 		t.Errorf("body = %s", body)
+	}
+}
+
+// ---- share links (T6 of odd/tasks/share-links.md) ----
+
+func TestShareCreatedIsCountedMergedAndReset(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	c.ShareCreated()
+	c.ShareCreated()
+	s := c.SnapshotAndReset()
+	if s.SharesCreated != 2 {
+		t.Errorf("SharesCreated = %d, want 2", s.SharesCreated)
+	}
+	if s.Failed() || s.Errors() != 0 {
+		t.Error("share links must not trigger a report")
+	}
+	if again := c.SnapshotAndReset(); again.SharesCreated != 0 {
+		t.Errorf("not reset: %d", again.SharesCreated)
+	}
+	c.ShareCreated()
+	c.Merge(s)
+	if got := c.SnapshotAndReset().SharesCreated; got != 3 {
+		t.Errorf("merged = %d, want 3", got)
+	}
+	var nilCounters *errsummary.Counters
+	nilCounters.ShareCreated() // no-op, no panic
+}
+
+func TestFormatShowsTheShareLinkLines(t *testing.T) {
+	now := time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)
+	s := errsummary.Snapshot{Since: now.Add(-24 * time.Hour), Requests: 5, StoreErrors: map[string]int{"sync": 1},
+		ShowShares: true, SharesCreated: 4, SharesTotal: 120}
+	_, body := errsummary.Format(s, "v1", now, now.Add(-time.Hour))
+	want := "Requests: 5\nShare links created: 4\nShare links stored: 120\n"
+	if !strings.Contains(body, want) {
+		t.Errorf("body = %s", body)
+	}
+	s.SharesTotal = -1
+	_, body = errsummary.Format(s, "v1", now, now.Add(-time.Hour))
+	if !strings.Contains(body, "Share links created: 4\nShare links stored: unavailable\n") {
+		t.Errorf("unavailable total: %s", body)
+	}
+	s.ShowShares = false
+	_, body = errsummary.Format(s, "v1", now, now.Add(-time.Hour))
+	if strings.Contains(body, "Share links") {
+		t.Errorf("lines shown with shares off: %s", body)
+	}
+}
+
+func TestSendNowAddsTheShareLinesAlsoOnAQuietDay(t *testing.T) {
+	now := time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)
+	c := errsummary.New(fixedClock(now.Add(-24 * time.Hour)))
+	c.ShareCreated()
+	m := &fakeMailer{}
+	r := newReporter(c, m, fixedClock(now))
+	r.ShareTotal = func(context.Context) (int, error) { return 9, nil }
+	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 1 {
+		t.Fatalf("quiet window: err=%v sent=%d", err, len(m.sent))
+	}
+	if !strings.Contains(m.sent[0].Text, "No errors in this window.\nShare links created: 1\nShare links stored: 9\n") {
+		t.Errorf("quiet body = %s", m.sent[0].Text)
+	}
+
+	c.ShareCreated()
+	c.ShareCreated()
+	serve(c, "/v1/sync", 500)
+	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 2 {
+		t.Fatalf("err=%v sent=%d", err, len(m.sent))
+	}
+	if !strings.Contains(m.sent[1].Text, "Share links created: 2\nShare links stored: 9\n") || strings.Contains(m.sent[1].Text, "No errors") {
+		t.Errorf("body = %s", m.sent[0].Text)
+	}
+
+	c.ShareCreated()
+	serve(c, "/v1/sync", 500)
+	r.ShareTotal = func(context.Context) (int, error) { return 0, errors.New("db down") }
+	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 3 {
+		t.Fatalf("err=%v sent=%d", err, len(m.sent))
+	}
+	if !strings.Contains(m.sent[2].Text, "Share links created: 1\nShare links stored: unavailable\n") || strings.Contains(m.sent[2].Text, "db down") {
+		t.Errorf("body = %s", m.sent[2].Text)
 	}
 }
