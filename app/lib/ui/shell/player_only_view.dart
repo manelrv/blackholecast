@@ -16,6 +16,7 @@ import '../episode/episode_actions_menu.dart';
 import '../player/player_controls.dart';
 import '../player/player_cover.dart';
 import '../player/transcript_card.dart' show TranscriptIconButton;
+import '../radio/player_favourite_button.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/hairline_rule.dart';
@@ -185,6 +186,11 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                                   const TranscriptIconButton(
                                     buttonKey: ValueKey(
                                       'player-only-transcript',
+                                    ),
+                                  ),
+                                  const PlayerFavouriteStationButton(
+                                    buttonKey: ValueKey(
+                                      'player-only-station-fav',
                                     ),
                                   ),
                                   if (state.podcast != null && !state.live)
