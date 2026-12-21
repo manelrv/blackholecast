@@ -248,6 +248,44 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 			t.Errorf("unknown: %v", err)
 		}
 	})
+	sub("active users counts distinct users with a session used since", func(t *testing.T, s store.Store) {
+		n := func(since time.Time) int {
+			t.Helper()
+			got, err := s.ActiveUsersSince(ctx, since)
+			if err != nil {
+				t.Fatalf("ActiveUsersSince: %v", err)
+			}
+			return got
+		}
+		if got := n(t0); got != 0 {
+			t.Fatalf("empty store = %d", got)
+		}
+		_, a1 := open(t, s, "a@example.com", "one") // sign in is a use
+		open(t, s, "a@example.com", "two")          // a second session of the same user
+		_, b := open(t, s, "b@example.com", "three")
+		if got := n(t0); got != 2 {
+			t.Errorf("since the sign ins = %d, want 2 distinct users", got)
+		}
+		if got := n(t0.Add(time.Second)); got != 0 {
+			t.Errorf("after the sign ins = %d, want 0", got)
+		}
+		if _, err := s.Authenticate(ctx, b.AccessHash, t0.Add(10*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if got := n(t0.Add(time.Minute)); got != 1 {
+			t.Errorf("one user authenticated later = %d, want 1", got)
+		}
+		next := tokens("rot", t0.Add(30*time.Minute))
+		if _, err := s.Refresh(ctx, a1.RefreshHash, next, t0.Add(30*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if got := n(t0.Add(20 * time.Minute)); got != 1 {
+			t.Errorf("one user refreshed later = %d, want 1", got)
+		}
+		if got := n(t0.Add(time.Minute)); got != 2 {
+			t.Errorf("both used since = %d, want 2", got)
+		}
+	})
 	sub("refresh rotates both tokens", func(t *testing.T, s store.Store) {
 		u, tk := open(t, s, "a@example.com", "one")
 		next := tokens("two", t0.Add(30*time.Minute))

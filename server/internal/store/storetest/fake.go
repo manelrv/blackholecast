@@ -28,6 +28,7 @@ type session struct {
 	prevRefresh        string
 	rotatedAt          time.Time
 	rotated            bool
+	lastUsed           time.Time
 }
 
 type refresh struct {
@@ -200,12 +201,12 @@ func (f *Fake) SignIn(_ context.Context, p store.SignInParams) (store.User, erro
 		u = store.User{ID: f.nextID(), Email: p.Email, CreatedAt: p.Now}
 		f.users[u.ID] = u
 	}
-	f.openSession(u.ID, p.DeviceName, p.Tokens)
+	f.openSession(u.ID, p.DeviceName, p.Tokens, p.Now)
 	return u, nil
 }
 
-func (f *Fake) openSession(userID, device string, t store.Tokens) {
-	s := &session{id: f.nextID(), userID: userID, device: device, access: t.AccessHash, accessExpires: t.AccessExpires}
+func (f *Fake) openSession(userID, device string, t store.Tokens, now time.Time) {
+	s := &session{id: f.nextID(), userID: userID, device: device, access: t.AccessHash, accessExpires: t.AccessExpires, lastUsed: now}
 	f.sessions[s.id] = s
 	f.refresh[string(t.RefreshHash)] = &refresh{sessionID: s.id, expires: t.RefreshExpires}
 }
@@ -239,6 +240,7 @@ func (f *Fake) Refresh(_ context.Context, old []byte, next store.Tokens, now tim
 	}
 	s.access, s.accessExpires = next.AccessHash, next.AccessExpires
 	s.prevRefresh, s.rotatedAt, s.rotated = string(old), now, true
+	s.lastUsed = now
 	f.refresh[string(next.RefreshHash)] = &refresh{sessionID: s.id, expires: next.RefreshExpires}
 	return f.users[s.userID], nil
 }
@@ -260,10 +262,28 @@ func (f *Fake) Authenticate(_ context.Context, access []byte, now time.Time) (st
 	}
 	for _, s := range f.sessions {
 		if bytes.Equal(s.access, access) && s.accessExpires.After(now) {
+			if s.lastUsed.Before(now.Add(-5 * time.Minute)) { // coarse, like Postgres
+				s.lastUsed = now
+			}
 			return store.Session{ID: s.id, UserID: s.userID}, nil
 		}
 	}
 	return store.Session{}, store.ErrInvalidToken
+}
+
+func (f *Fake) ActiveUsersSince(_ context.Context, since time.Time) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.failure(); err != nil {
+		return 0, err
+	}
+	users := map[string]bool{}
+	for _, s := range f.sessions {
+		if !s.lastUsed.Before(since) {
+			users[s.userID] = true
+		}
+	}
+	return len(users), nil
 }
 
 func (f *Fake) Logout(_ context.Context, id string) error {

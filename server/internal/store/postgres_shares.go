@@ -72,3 +72,28 @@ func (p *Postgres) CountShares(ctx context.Context) (int, error) {
 	}
 	return n, nil
 }
+
+// ListSharesCreatedSince is the daily report's "shared today" list.
+func (p *Postgres) ListSharesCreatedSince(ctx context.Context, since time.Time, limit int) ([]Share, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	rows, err := p.pool.Query(ctx, `SELECT `+shareColumns+` FROM shares WHERE created_at >= $1
+		ORDER BY created_at DESC, code LIMIT $2`, since, limit)
+	if err != nil {
+		return nil, fail("list shares", err)
+	}
+	defer rows.Close()
+	var out []Share
+	for rows.Next() {
+		s, err := scanShare(rows)
+		if err != nil {
+			return nil, fail("list shares", err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fail("list shares", err)
+	}
+	return out, nil
+}

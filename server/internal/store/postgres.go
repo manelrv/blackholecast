@@ -341,6 +341,25 @@ func (p *Postgres) Authenticate(ctx context.Context, access []byte, now time.Tim
 	return s, nil
 }
 
+func (p *Postgres) ActiveUsersSince(ctx context.Context, since time.Time) (int, error) {
+	var n int
+	if err := p.pool.QueryRow(ctx, "SELECT count(DISTINCT user_id) FROM sessions WHERE last_used_at >= $1", since).Scan(&n); err != nil {
+		return 0, fail("count active users", err)
+	}
+	return n, nil
+}
+
+var _ DatabaseSizer = (*Postgres)(nil)
+
+// DatabaseSize is pg_database_size of the connected database.
+func (p *Postgres) DatabaseSize(ctx context.Context) (int64, error) {
+	var n int64
+	if err := p.pool.QueryRow(ctx, "SELECT pg_database_size(current_database())").Scan(&n); err != nil {
+		return 0, fail("database size", err)
+	}
+	return n, nil
+}
+
 func (p *Postgres) Logout(ctx context.Context, sessionID string) error {
 	// Deleting the session row takes its lock first; the cascade then removes
 	// its refresh tokens: session -> refresh tokens, like Refresh.
