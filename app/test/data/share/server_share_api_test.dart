@@ -121,11 +121,20 @@ void main() {
     },
   );
 
-  test('the unconfigured API always fails', () async {
+  test('without a server nothing can be created', () async {
+    var calls = 0;
     await expectLater(
-      const UnconfiguredShareApi().create(_request),
+      ServerShareApi(
+        baseUrl: null,
+        client: MockClient((_) async {
+          calls++;
+          return json(record(), 201);
+        }),
+        userAgent: 'test',
+      ).create(_request),
       throwsA(isA<ShareException>()),
     );
+    expect(calls, 0);
   });
 
   group('byCode', () {
@@ -144,18 +153,53 @@ void main() {
       );
     }
 
-    test('reads the record with the app token and maps an episode', () async {
+    test('reads the public record on the share host, not the API, and '
+        'maps an episode', () async {
       final item = await api((_) => http.Response(jsonEncode(_record()), 200))
           .byCode('k3m9x2abq');
       expect(requests.single.method, 'GET');
-      expect(requests.single.url.path, '/v1/shares/k3m9x2abq');
-      expect(requests.single.headers['X-App-Token'], 'tok');
+      expect(
+        requests.single.url.toString(),
+        'https://share.blackholecast.com/k3m9x2abq.json',
+      );
+      // Public read: the app token never goes to the share host.
+      expect(requests.single.headers.containsKey('X-App-Token'), isFalse);
+      expect(requests.single.followRedirects, isFalse);
       expect(item!.kind, SharedKind.episode);
       expect(item.feedUrl, Uri.parse('https://example.com/feed.xml'));
       expect(item.episodeGuid, 'g1');
       expect(item.title, 'Pilot');
       expect(item.podcastTitle, 'Alpha');
       expect(item.imageUrl, Uri.parse('https://example.com/c.jpg'));
+    });
+
+    test('both link forms resolve through the same share host URL', () async {
+      for (final text in [
+        'https://share.blackholecast.com/k3m9x2abq?t=90',
+        'blackholecast://share/k3m9x2abq?t=90',
+      ]) {
+        final outcome = await resolveShareLink(
+          api((_) => http.Response(jsonEncode(_record()), 200)),
+          parseShareLink(text)!,
+        );
+        expect(outcome, isA<ShareOpenEpisode>(), reason: text);
+        expect(
+          requests.single.url.toString(),
+          'https://share.blackholecast.com/k3m9x2abq.json',
+          reason: text,
+        );
+      }
+    });
+
+    test('resolving works without a configured API', () async {
+      final item = await ServerShareApi(
+        baseUrl: null,
+        client: MockClient(
+          (_) async => http.Response(jsonEncode(_record()), 200),
+        ),
+        userAgent: 'test',
+      ).byCode('k3m9x2abq');
+      expect(item!.title, 'Pilot');
     });
 
     test('maps a podcast and a radio station', () async {
