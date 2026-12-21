@@ -167,12 +167,25 @@ func (c *Counters) addRoute(code int, pattern string) {
 	if pattern == "" {
 		pattern = "(no route)"
 	}
-	key := strconv.Itoa(code) + " " + pattern
-	if _, ok := c.routes[key]; !ok && len(c.routes) >= maxRouteKeys {
-		key = strconv.Itoa(code) + " (other routes)"
-	}
-	c.routes[key]++
+	c.addRouteKey(strconv.Itoa(code)+" "+pattern, 1)
 }
+
+// addRouteKey adds n to a "<code> <pattern>" key. Past maxRouteKeys distinct
+// keys the count goes to one bucket per class ("5xx (other routes)" or
+// "429 (other routes)"), which are kept apart so the total never passes the
+// cap; c.mu must be held.
+func (c *Counters) addRouteKey(key string, n int) {
+	if _, ok := c.routes[key]; !ok && len(c.routes) >= maxRouteKeys-2 && !strings.HasSuffix(key, otherRoutes) {
+		if strings.HasPrefix(key, "429 ") {
+			key = "429 " + otherRoutes
+		} else {
+			key = "5xx " + otherRoutes
+		}
+	}
+	c.routes[key] += n
+}
+
+const otherRoutes = "(other routes)"
 
 // observe records one response time in an endpoint group; c.mu must be held.
 func (c *Counters) observe(group string, d time.Duration) {
@@ -191,10 +204,10 @@ func (c *Counters) record(p, pattern string, code int, took time.Duration, laten
 	c.requests++
 	if latencyGroup == "" {
 		latencyGroup = latencyGroupOf(p)
-		if k := usageOf(p); k != "" {
+		if k := usageOf(pattern); k != "" {
 			c.usage[k]++
 		}
-		if group(p) == "sync" {
+		if strings.HasSuffix(pattern, " /v1/sync") || pattern == "/v1/sync" {
 			c.syncRequests++
 		}
 	}
@@ -376,7 +389,7 @@ func (c *Counters) Merge(s Snapshot) {
 		c.submissions[k] += v
 	}
 	for k, v := range s.Routes {
-		c.routes[k] += v
+		c.addRouteKey(k, v)
 	}
 	for g, h := range s.Latency {
 		if c.latency[g] == nil {

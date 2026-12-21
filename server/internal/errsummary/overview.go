@@ -2,9 +2,9 @@ package errsummary
 
 import (
 	"path"
+	"regexp"
 	"strings"
 	"time"
-	"unicode"
 )
 
 // Submission outcomes of POST /v1/podcasts/submit, the only values
@@ -23,11 +23,14 @@ var submissionKinds = []string{Submitted, Added, Refused}
 var usageKeys = []string{"search", "discover.home", "discover.trending", "discover.categories", "discover.newshows",
 	"discover.byperson", "discover.byguid", "radio.search", "radio.station"}
 
-// usageOf names the counted request group of a path ("" when it is none).
-// Only fixed names are returned, so nothing else of the path is kept.
-func usageOf(p string) string {
-	p = path.Clean("/" + p)
-	switch p {
+// usageOf names the counted request group of a route pattern ("" when it is
+// none). Only a request that matched one of these routes counts: the pattern
+// is the mux's, so an unmatched path under the same prefix never does.
+func usageOf(pattern string) string {
+	if i := strings.LastIndex(pattern, " "); i >= 0 {
+		pattern = pattern[i+1:] // drop the method
+	}
+	switch pattern {
 	case "/v1/search/podcasts":
 		return "search"
 	case "/v1/discover/home":
@@ -44,8 +47,7 @@ func usageOf(p string) string {
 		return "discover.byguid"
 	case "/v1/radio/search":
 		return "radio.search"
-	}
-	if strings.HasPrefix(p, "/v1/radio/stations/") {
+	case "/v1/radio/stations/{id}":
 		return "radio.station"
 	}
 	return ""
@@ -154,18 +156,26 @@ type SharedItem struct {
 // maxTitleRunes bounds a title in the report line.
 const maxTitleRunes = 100
 
-// plain drops control characters (newlines, escapes, NUL...) and trims, and
-// cuts the text to max runes.
-func plain(s string, max int) string {
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, s)
-	s = strings.TrimSpace(s)
+var (
+	emailLike = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+`)
+	ipv4Like  = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
+	ipv6Like  = regexp.MustCompile(`(?i)(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?|::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})`)
+)
+
+// title cleans a public title for the report: control characters dropped,
+// email-like and IP-like text replaced by "[email]" and "[ip]", trimmed and
+// cut to max runes. Only titles go through it, never a URL.
+func title(s string, max int) string {
+	s = strings.Map(noControl, s)
+	s = emailLike.ReplaceAllString(s, "[email]")
+	s = ipv4Like.ReplaceAllString(s, "[ip]")
+	s = ipv6Like.ReplaceAllString(s, "[ip]")
+	return cut(strings.TrimSpace(s), max)
+}
+
+func cut(s string, max int) string {
 	if r := []rune(s); len(r) > max {
-		s = string(r[:max-1]) + "…"
+		return string(r[:max-1]) + "…"
 	}
 	return s
 }

@@ -187,3 +187,24 @@ func TestStatsTimeShareHostPagesInTheSharesGroup(t *testing.T) {
 		t.Errorf("snapshot = %+v", s)
 	}
 }
+
+func TestStatsCountGroupsOnlyForTheRealRoutes(t *testing.T) {
+	e, c := statsEnv(t)
+	e.call("GET", "/v1/radio/stations/known-id/non-route", nil, nil)
+	e.call("GET", "/v1/radio/search/extra", nil, nil)
+	e.call("GET", "/v1/search/podcasts/extra", nil, nil)
+	e.call("POST", "/v1/sync/extra", "{}", nil)
+	e.call("GET", "/v1/discover/trending/extra", nil, nil)
+	if s := c.SnapshotAndReset(); len(s.Usage) != 0 || s.SyncRequests != 0 || s.Requests != 5 {
+		t.Errorf("unmatched paths counted: %+v", s)
+	}
+	e.call("GET", "/v1/radio/stations/known-id", nil, nil)
+	e.call("GET", "/v1/radio/search?q=x", nil, nil)
+	e.call("GET", "/v1/search/podcasts?q=x", nil, nil)
+	e.call("POST", "/v1/sync", "{}", nil)
+	e.call("GET", "/v1/discover/trending", nil, nil)
+	s := c.SnapshotAndReset()
+	if s.SyncRequests != 1 || s.Usage["radio.station"] != 1 || s.Usage["radio.search"] != 1 || s.Usage["search"] != 1 || s.Usage["discover.trending"] != 1 {
+		t.Errorf("real routes: %+v", s)
+	}
+}

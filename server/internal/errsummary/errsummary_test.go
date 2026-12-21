@@ -236,6 +236,7 @@ func TestFormatSubjectAndBodyExact(t *testing.T) {
 
 Window: last 24 h, ending 2026-12-07 07:00 UTC
 Server: v1.2.3, up 3d 4h 5m
+Started: 2026-12-04 02:55 UTC
 Requests: 12345
 
 HTTP errors by route group
@@ -410,7 +411,7 @@ func TestSendNowMailsAfterOne429AndKeepsOther4xxInTheBody(t *testing.T) {
 func TestSendNowSendsAQuietDayToo(t *testing.T) {
 	c := errsummary.New(fixedClock(t0))
 	for i := 0; i < 100; i++ {
-		serve(c, "/v1/sync", 200)
+		serveRoutes(c, realRoutes, "POST", "/v1/sync", 200)
 	}
 	m := &fakeMailer{}
 	if err := newReporter(c, m, fixedClock(t0)).SendNow(context.Background()); err != nil {
@@ -423,6 +424,7 @@ func TestSendNowSendsAQuietDayToo(t *testing.T) {
 
 Window: since 2026-12-06 10:30 UTC (shorter than 24 h, the counters restart with the server)
 Server: v9, up 0h 0m
+Started: 2026-12-06 10:30 UTC
 Requests: 100
 No errors in this window.
 `

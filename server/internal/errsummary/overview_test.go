@@ -3,6 +3,7 @@ package errsummary_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,29 +23,45 @@ func timedServe(c *errsummary.Counters, cur *time.Time, path string, status int,
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil))
 }
 
+// realRoutes are the patterns the server registers for the counted groups.
+var realRoutes = []string{"POST /v1/sync", "GET /v1/search/podcasts", "GET /v1/discover/home", "GET /v1/discover/trending",
+	"GET /v1/discover/categories", "GET /v1/discover/newshows", "GET /v1/discover/byperson", "GET /v1/podcasts/byguid",
+	"GET /v1/radio/search", "GET /v1/radio/featured", "GET /v1/radio/stations/{id}", "POST /v1/auth/code"}
+
+// serveRoutes runs one request through the middleware around a mux that holds
+// patterns, every route answering status.
+func serveRoutes(c *errsummary.Counters, patterns []string, method, path string, status int) {
+	mux := http.NewServeMux()
+	for _, p := range patterns {
+		mux.HandleFunc(p, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) })
+	}
+	c.Wrap(mux).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, path, nil))
+}
+
 func TestWrapCountsSyncSearchDiscoverAndRadioRequests(t *testing.T) {
 	c := errsummary.New(fixedClock(t0))
-	for path, n := range map[string]int{
-		"/v1/sync":                       3,
-		"/v1/search/podcasts":            2,
-		"/v1/discover/home":              1,
-		"/v1/discover/trending":          2,
-		"/v1/discover/categories":        3,
-		"/v1/discover/newshows":          4,
-		"/v1/discover/byperson":          5,
-		"/v1/podcasts/byguid":            6,
-		"/v1/radio/search":               7,
-		"/v1/radio/stations/abc":         8,
-		"/v1/radio/featured":             9, // not a counted group
-		"/v1/auth/code":                  9,
-		"/v1/discover/trending/../home/": 0,
+	for _, rq := range []struct {
+		method, path string
+		n            int
+	}{
+		{"POST", "/v1/sync", 3}, {"GET", "/v1/search/podcasts?q=a", 2}, {"GET", "/v1/discover/home", 1},
+		{"GET", "/v1/discover/trending", 2}, {"GET", "/v1/discover/categories", 3}, {"GET", "/v1/discover/newshows", 4},
+		{"GET", "/v1/discover/byperson", 5}, {"GET", "/v1/podcasts/byguid", 6}, {"GET", "/v1/radio/search", 7},
+		{"GET", "/v1/radio/stations/known-id", 8},
+		{"GET", "/v1/radio/featured", 9}, // a route, but not a counted group
+		{"POST", "/v1/auth/code", 9},
 	} {
-		for i := 0; i < n; i++ {
-			serve(c, path, 200)
+		for i := 0; i < rq.n; i++ {
+			serveRoutes(c, realRoutes, rq.method, rq.path, 200)
 		}
 	}
-	serve(c, "/v1/search/podcasts", 503) // failed requests count too
-	serve(c, "/v1/sync/", 401)
+	serveRoutes(c, realRoutes, "GET", "/v1/search/podcasts", 503) // failed requests count too
+	serveRoutes(c, realRoutes, "POST", "/v1/sync", 401)
+	// Unmatched paths under a counted prefix are 404s, not lookups.
+	for _, rq := range [][2]string{{"GET", "/v1/radio/stations/known-id/non-route"}, {"GET", "/v1/radio/stations/"}, {"GET", "/v1/search/podcasts/x"},
+		{"GET", "/v1/discover/home/x"}, {"GET", "/v1/sync"}, {"POST", "/v1/sync/extra"}, {"GET", "/v1/podcasts/byguid/x"}} {
+		serveRoutes(c, realRoutes, rq[0], rq[1], 200)
+	}
 	s := c.SnapshotAndReset()
 	if s.SyncRequests != 4 {
 		t.Errorf("sync = %d, want 4", s.SyncRequests)
@@ -221,6 +238,7 @@ func TestFormatFullReportExact(t *testing.T) {
 
 Window: last 24 h, ending 2026-12-07 07:00 UTC
 Server: v1.2.3, up 3d 4h 5m
+Started: 2026-12-04 02:55 UTC
 Requests: 2000
 No errors in this window.
 Share links created: 2
@@ -383,7 +401,7 @@ func TestFailedSendKeepsTheOverviewCounts(t *testing.T) {
 	c := errsummary.New(fixedClock(now.Add(-24 * time.Hour)))
 	c.AccountCreated()
 	c.Submission(errsummary.Added)
-	serve(c, "/v1/sync", 200)
+	serveRoutes(c, realRoutes, "POST", "/v1/sync", 200)
 	m := &fakeMailer{err: errors.New("down")}
 	if err := fullReporter(c, m, now).SendNow(context.Background()); err == nil {
 		t.Fatal("want the mailer error")
@@ -446,23 +464,52 @@ func TestServerErrorsAreCountedByRouteTemplate(t *testing.T) {
 	}
 }
 
-func TestRouteCountsAreBoundedAndMerged(t *testing.T) {
+func routeCount(m map[string]int) (keys, total int) {
+	for _, v := range m {
+		keys++
+		total += v
+	}
+	return
+}
+
+func TestRouteCountsAreBoundedAlsoAcrossMerge(t *testing.T) {
 	c := errsummary.New(fixedClock(t0))
-	for i := 0; i < 500; i++ {
+	hit := func(pattern string, code int) {
 		h := c.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Pattern = "GET /v1/r" + strings.Repeat("x", i)
-			w.WriteHeader(500)
+			r.Pattern = pattern
+			w.WriteHeader(code)
 		}))
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
 	}
-	s := c.SnapshotAndReset()
-	if len(s.Routes) > 51 || s.Routes["500 (other routes)"] == 0 {
-		t.Errorf("%d route keys, other = %d", len(s.Routes), s.Routes["500 (other routes)"])
+	for i := 0; i < 51; i++ {
+		hit(fmt.Sprintf("GET /a/%d/{id}", i), 503)
+	}
+	hit("GET /a/limited/{id}", 429)
+	old := c.SnapshotAndReset()
+	if keys, total := routeCount(old.Routes); keys > 50 || total != 52 || old.Routes["5xx (other routes)"] == 0 || old.Routes["429 GET /a/limited/{id}"] != 0 && old.Routes["429 (other routes)"] != 0 {
+		t.Fatalf("%d keys, %d counted: %v", keys, total, old.Routes)
+	}
+	for i := 51; i < 120; i++ {
+		hit(fmt.Sprintf("GET /b/%d/{id}", i), 500+i%4)
+	}
+	hit("GET /b/x", 429)
+	c.Merge(old)
+	got := c.SnapshotAndReset()
+	if keys, total := routeCount(got.Routes); keys > 50 || total != 52+70 {
+		t.Errorf("after merge: %d keys, %d counted: %v", keys, total, got.Routes)
+	}
+	for k := range got.Routes {
+		if strings.Contains(k, "marker") {
+			t.Errorf("raw data in %q", k)
+		}
+	}
+	if got.Latency["other"].Count() != 122 {
+		t.Errorf("latency lost: %v", got.Latency)
 	}
 	serve(c, "/v1/sync", 503)
-	c.Merge(s)
-	if got := c.SnapshotAndReset().Routes; got["500 (other routes)"] != s.Routes["500 (other routes)"] || got["503 (no route)"] != 1 {
-		t.Errorf("merged = %v", got)
+	c.Merge(got)
+	if keys, total := routeCount(c.SnapshotAndReset().Routes); keys > 50 || total != 123 {
+		t.Errorf("second merge: %d keys, %d counted", keys, total)
 	}
 }
 
@@ -522,5 +569,70 @@ func TestSharedURLNeedsTheShareHost(t *testing.T) {
 	}
 	if !strings.Contains(m.sent[0].Text, "  podcast: Pod\n    abc123\n") || strings.Contains(m.sent[0].Text, "https:///") {
 		t.Errorf("body = %s", m.sent[0].Text)
+	}
+}
+
+func TestFormatShowsStartTimeAndSaysWhenTheVersionIsUnknown(t *testing.T) {
+	start := time.Date(2026, 12, 20, 3, 42, 0, 0, time.UTC)
+	now := start.Add(27 * time.Hour)
+	for version, want := range map[string]string{
+		"c062d2e": "Server: c062d2e, up 1d 3h 0m\nStarted: 2026-12-20 03:42 UTC\n",
+		"dev":     "Server: version unknown (dev build; enable Include Source Commit in Coolify), up 1d 3h 0m\nStarted: 2026-12-20 03:42 UTC\n",
+		"":        "Server: version unknown (dev build; enable Include Source Commit in Coolify), up 1d 3h 0m\nStarted: 2026-12-20 03:42 UTC\n",
+	} {
+		_, body := errsummary.Format(errsummary.Snapshot{Since: now.Add(-24 * time.Hour)}, version, now, start)
+		if !strings.Contains(body, want) || (version != "c062d2e" && strings.Contains(body, "Server: dev")) {
+			t.Errorf("version %q: %s", version, body)
+		}
+	}
+	// The start is shown in UTC whatever the zone of the value.
+	zone := time.FixedZone("x", 5*3600)
+	_, body := errsummary.Format(errsummary.Snapshot{Since: now.Add(-24 * time.Hour)}, "v", now, start.In(zone))
+	if !strings.Contains(body, "Started: 2026-12-20 03:42 UTC\n") {
+		t.Errorf("zone: %s", body)
+	}
+}
+
+func TestSharedURLIsNeverCut(t *testing.T) {
+	now := t0.Add(24 * time.Hour)
+	m := &fakeMailer{}
+	r := fullReporter(errsummary.New(fixedClock(t0)), m, now)
+	label := strings.Repeat("a", 50)
+	r.ShareHost = strings.Join([]string{label, label, label, label, "example"}, ".")
+	r.RecentShares = func(context.Context, time.Time, int) ([]errsummary.Shared, error) {
+		return []errsummary.Shared{{Kind: "episode", Title: "T", Code: "abcd1234"}}, nil
+	}
+	if err := r.SendNow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if want := "    https://" + r.ShareHost + "/abcd1234\n"; !strings.Contains(m.sent[0].Text, want) {
+		t.Errorf("URL cut: %q", strings.Split(m.sent[0].Text, "Shared today\n")[1])
+	}
+}
+
+func TestSharedTitlesLoseEmailsAndIPAddresses(t *testing.T) {
+	now := time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ in, want string }{
+		{"Write to jane.doe+x@mail.example.com now", "Write to [email] now"},
+		{"Contact: a@b.co, c@d.org", "Contact: [email], [email]"},
+		{"Server 203.0.113.9 down", "Server [ip] down"},
+		{"v6 2001:db8::ff00:42:8329 and fe80::1 and ::1 and 2001:0db8:0000:0000:0000:ff00:0042:8329", "v6 [ip] and [ip] and [ip] and [ip]"},
+		{"Episode 12: 10:30 at 3.5 and 1.2.3 and v1.2.3.4x", "Episode 12: 10:30 at 3.5 and 1.2.3 and v1.2.3.4x"},
+		{"Café del Mar @ night, 99 problems", "Café del Mar @ night, 99 problems"},
+		{"Ti\ntle\x1b[31m\r\x00\u0085x", "Title[31mx"},
+	} {
+		s := errsummary.Snapshot{Since: now.Add(-24 * time.Hour), ShowShares: true, SharedOK: true,
+			Shared: []errsummary.SharedItem{{Kind: "episode", Title: tc.in, PodcastTitle: tc.in, URL: "https://h/c"}}}
+		_, body := errsummary.Format(s, "v", now, now.Add(-time.Hour))
+		if want := "  episode: " + tc.want + " (" + tc.want + ")\n    https://h/c\n"; !strings.Contains(body, want) {
+			t.Errorf("%q\n got: %s\nwant: %q", tc.in, strings.Split(body, "Shared today\n")[1], want)
+		}
+	}
+	long := strings.Repeat("é", 150)
+	s := errsummary.Snapshot{Since: now.Add(-24 * time.Hour), ShowShares: true, SharedOK: true,
+		Shared: []errsummary.SharedItem{{Kind: "podcast", Title: long, URL: "https://h/c"}}}
+	_, body := errsummary.Format(s, "v", now, now.Add(-time.Hour))
+	if want := "  podcast: " + strings.Repeat("é", 99) + "…\n"; !strings.Contains(body, want) {
+		t.Errorf("long title: %s", body)
 	}
 }

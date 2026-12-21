@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"blackholecast/server/internal/mailer"
 )
@@ -42,7 +43,11 @@ func Format(s Snapshot, version string, now, started time.Time) (subject, body s
 	default:
 		fmt.Fprintf(&b, "Window: last 24 h, ending %s UTC\n", now.Format("2006-01-02 15:04"))
 	}
+	if version == "" || version == "dev" {
+		version = "version unknown (dev build; enable Include Source Commit in Coolify)"
+	}
 	fmt.Fprintf(&b, "Server: %s, up %s\n", version, uptime(now.Sub(started)))
+	fmt.Fprintf(&b, "Started: %s UTC\n", started.UTC().Format("2006-01-02 15:04"))
 	fmt.Fprintf(&b, "Requests: %d\n", s.Requests)
 	if !s.Failed() {
 		b.WriteString("No errors in this window.\n")
@@ -137,11 +142,11 @@ func overview(b *strings.Builder, s Snapshot) {
 		b.WriteString("  none\n")
 	}
 	for _, it := range s.Shared {
-		line := it.Kind + ": " + plain(it.Title, maxTitleRunes)
-		if pt := plain(it.PodcastTitle, maxTitleRunes); pt != "" {
+		line := it.Kind + ": " + title(it.Title, maxTitleRunes)
+		if pt := title(it.PodcastTitle, maxTitleRunes); pt != "" {
 			line += " (" + pt + ")"
 		}
-		fmt.Fprintf(b, "  %s\n    %s\n", line, plain(it.URL, 200))
+		fmt.Fprintf(b, "  %s\n    %s\n", line, strings.Map(noControl, it.URL))
 	}
 }
 
@@ -345,4 +350,12 @@ func (r *Reporter) Run(ctx context.Context) {
 			logger.Warn("server report send failed", attrs...)
 		}
 	}
+}
+
+// noControl drops control characters (the URL is never cut or rewritten).
+func noControl(r rune) rune {
+	if unicode.IsControl(r) {
+		return -1
+	}
+	return r
 }
