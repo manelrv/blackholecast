@@ -15,6 +15,7 @@ import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
+import '../share/share_button.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/support_link.dart';
@@ -81,7 +82,10 @@ class EpisodeDetailScreen extends ConsumerWidget {
         episodeLength(l10n, length),
     ].join(' · ');
     return Scaffold(
-      appBar: BhcAppBar(title: Text(l10n.episodeDetailTitle)),
+      appBar: BhcAppBar(
+        title: Text(l10n.episodeDetailTitle),
+        actions: [ShareEpisodeButton(podcast: podcast, episode: episode)],
+      ),
       body: ReadableInset(
         builder: (context, inset) => SingleChildScrollView(
           padding: inset.add(

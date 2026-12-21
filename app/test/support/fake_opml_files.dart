@@ -29,6 +29,7 @@ class SharedFile {
 /// Share sheet double: records what would be shared.
 class FakeFileSharer implements FileSharer {
   final shared = <SharedFile>[];
+  final texts = <String>[];
   Object? error;
 
   @override
@@ -41,5 +42,12 @@ class FakeFileSharer implements FileSharer {
     final failure = error;
     if (failure != null) throw failure;
     shared.add(SharedFile(fileName, bytes, mimeType, origin));
+  }
+
+  @override
+  Future<void> shareText(String text, {ShareOrigin? origin}) async {
+    final failure = error;
+    if (failure != null) throw failure;
+    texts.add(text);
   }
 }
