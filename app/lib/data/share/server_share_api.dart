@@ -9,12 +9,15 @@ import '../../domain/share_link.dart';
 import '../api/generated/exports.dart' as api;
 import '../search/search_http.dart';
 
-/// [ShareApi] over our server: `POST /v1/shares` creates a link and
-/// `GET /v1/shares/{code}` resolves one. Called like the discover proxy: the
-/// app token in `X-App-Token` and nothing that identifies the user, no
-/// redirects followed, one deadline per call. Creating fails with a
-/// [ShareException]. Resolving: a 404 is "unknown"; any other failure is a
-/// [SearchException] (no network, timeout, 5xx, a body that is not the API's).
+/// [ShareApi] over our server. Creating: `POST /v1/shares` on the configured
+/// API ([baseUrl]; null when the build has none), called like the discover
+/// proxy: the app token in `X-App-Token` and nothing that identifies the user,
+/// no redirects followed, one deadline per call; it fails with a
+/// [ShareException]. Resolving: the public `GET https://<share host>/<code>.json`
+/// of the share host (no token, whatever the build's API: a dev build or a
+/// self-hosted server opens the same links); a 404 is "unknown"; any other
+/// failure is a [SearchException] (no network, timeout, 5xx, a body that is
+/// not the API's).
 class ServerShareApi implements ShareApi {
   ServerShareApi({
     required this.baseUrl,
@@ -24,7 +27,7 @@ class ServerShareApi implements ShareApi {
     this.appToken = '',
   });
 
-  final Uri baseUrl;
+  final Uri? baseUrl;
   final Duration timeout;
 
   /// Sent as `X-App-Token` only when not empty; never logged.
@@ -34,21 +37,22 @@ class ServerShareApi implements ShareApi {
 
   @override
   Future<Uri> create(ShareRequest request) async {
-    final base = baseUrl.path.replaceAll(RegExp(r'/+$'), '');
+    final server = baseUrl;
+    if (server == null) throw const ShareException('no server configured');
+    final base = server.path.replaceAll(RegExp(r'/+$'), '');
     final http.Response response;
     try {
       // A redirect would forward the token to another host: not followed, and
       // the 3xx fails below.
-      final call =
-          http.Request('POST', baseUrl.replace(path: '$base/v1/shares'))
-            ..followRedirects = false
-            ..headers.addAll({
-              'User-Agent': _userAgent,
-              'Accept': 'application/json',
-              'Content-Type': 'application/json',
-              if (appToken.isNotEmpty) 'X-App-Token': appToken,
-            })
-            ..body = jsonEncode(request.toJson());
+      final call = http.Request('POST', server.replace(path: '$base/v1/shares'))
+        ..followRedirects = false
+        ..headers.addAll({
+          'User-Agent': _userAgent,
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          if (appToken.isNotEmpty) 'X-App-Token': appToken,
+        })
+        ..body = jsonEncode(request.toJson());
       response = await Future(() async {
         return http.Response.fromStream(await _client.send(call));
       }).timeout(timeout);
@@ -77,15 +81,13 @@ class ServerShareApi implements ShareApi {
 
   @override
   Future<SharedItem?> byCode(String code) async {
-    final base = baseUrl.path.replaceAll(RegExp(r'/+$'), '');
     final json = await getJson(
       _client,
-      baseUrl.replace(path: '$base/v1/shares/${Uri.encodeComponent(code)}'),
+      Uri.https(shareHost, '/${Uri.encodeComponent(code)}.json'),
       userAgent: _userAgent,
       timeout: timeout,
       followRedirects: false,
       notFoundIsNull: true,
-      extraHeaders: {if (appToken.isNotEmpty) 'X-App-Token': appToken},
     );
     if (json == null) return null;
     final api.Share record;

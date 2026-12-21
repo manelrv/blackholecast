@@ -109,7 +109,7 @@ func TestSharePageHasEscapedTitleAndPreviewMeta(t *testing.T) {
 		`<h1>` + escaped(evilTitle) + `</h1>`,
 		`Space &lt;b&gt;Talk&lt;/b&gt;`,
 		`Open in BlackholeCast`, `Get the app`, `href="https://blackholecast.com/"`,
-		`href="https://share.example.test/epiabc234"`, // the button is the link itself, so an installed app intercepts it
+		`href="blackholecast://share/epiabc234"`, // same-site https never reaches the app: the button uses the scheme
 		`href="https://feeds.example.com/show.xml?a=1&amp;b=2"`,
 		`RSS feed`,
 	} {
@@ -211,7 +211,7 @@ func TestSharePageByKind(t *testing.T) {
 func TestSharePageKeepsAValidMinuteInTheLinks(t *testing.T) {
 	h := shareSite(seeded(t, episodeShare()))
 	body := page(h, "/epiabc234?t=750", "").Body.String()
-	for _, want := range []string{`href="https://share.example.test/epiabc234?t=750"`, `<meta property="og:url" content="https://share.example.test/epiabc234?t=750">`} {
+	for _, want := range []string{`href="blackholecast://share/epiabc234?t=750"`, `<meta property="og:url" content="https://share.example.test/epiabc234?t=750">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -741,39 +741,120 @@ func TestShareCoverGIFAndWebPKeepTheDimensionCap(t *testing.T) {
 	}
 }
 
-// The https button is a same-site link on the share page, which iOS does not
-// hand to the app; the small second link uses the custom scheme the app
-// accepts (share-links S5, S8).
-func TestSharePageHasTheCustomSchemeFallback(t *testing.T) {
+// The https link of the page is same-site, which no platform hands to the
+// app: the primary button uses the custom scheme the app accepts (share-links
+// S5, S8, T7).
+func TestSharePageButtonOpensTheAppScheme(t *testing.T) {
 	h := shareSite(seeded(t, episodeShare(), podcastShare(), radioShare()))
 	for _, tc := range []struct{ target, lang, want string }{
-		{"/epiabc234", "en", `<a class="fallback" href="blackholecast://share/epiabc234">Didn&#39;t open? Open in the app</a>`},
-		{"/epiabc234?t=750", "en", `href="blackholecast://share/epiabc234?t=750"`},
-		{"/epiabc234", "es", `href="blackholecast://share/epiabc234">¿No se abrió? Abrir en la app</a>`},
-		{"/epiabc234", "ca", `href="blackholecast://share/epiabc234">No s&#39;ha obert? Obre a l&#39;app</a>`},
-		{"/podabc234", "en", `href="blackholecast://share/podabc234"`},
-		{"/radabc234", "en", `href="blackholecast://share/radabc234"`},
+		{"/epiabc234", "en", `<a class="btn" href="blackholecast://share/epiabc234">Open in BlackholeCast</a>`},
+		{"/epiabc234?t=750", "en", `<a class="btn" href="blackholecast://share/epiabc234?t=750">Open in BlackholeCast</a>`},
+		{"/epiabc234", "es", `href="blackholecast://share/epiabc234">Abrir en BlackholeCast</a>`},
+		{"/epiabc234", "ca", `href="blackholecast://share/epiabc234">Obre a BlackholeCast</a>`},
+		{"/podabc234", "en", `<a class="btn" href="blackholecast://share/podabc234">`},
+		{"/radabc234", "en", `<a class="btn" href="blackholecast://share/radabc234">`},
 	} {
 		rec := page(h, tc.target, tc.lang)
-		if !strings.Contains(rec.Body.String(), tc.want) {
+		body := rec.Body.String()
+		if !strings.Contains(body, tc.want) {
 			t.Errorf("%s (%s) lacks %q", tc.target, tc.lang, tc.want)
 		}
-		// Following the link is a navigation: no CSP directive of the page
-		// limits it, and the scheme link needs no script.
+		// The redundant "Didn't open?" link is gone; "Get the app" stays.
+		for _, gone := range []string{`class="fallback"`, "Didn&#39;t open", "No se abrió", "No s&#39;ha obert"} {
+			if strings.Contains(body, gone) {
+				t.Errorf("%s (%s) still has %q", tc.target, tc.lang, gone)
+			}
+		}
+		if !strings.Contains(body, `class="btn alt" href="https://blackholecast.com/`) {
+			t.Errorf("%s (%s) lost the Get the app button", tc.target, tc.lang)
+		}
 		csp := rec.Header().Get("Content-Security-Policy")
-		if strings.Contains(csp, "navigate-to") || strings.Contains(rec.Body.String(), "<script") {
+		if strings.Contains(csp, "navigate-to") || strings.Contains(body, "<script") {
 			t.Errorf("CSP %q or script blocks the scheme link", csp)
 		}
 	}
 	// A minute that is not digits, or on a podcast, never reaches the link.
 	for _, target := range []string{"/epiabc234?t=abc", "/epiabc234?t=1&t=2", "/epiabc234?t=%3Cx%3E", "/podabc234?t=750"} {
 		b := page(h, target, "").Body.String()
-		if !strings.Contains(b, `href="blackholecast://share/`) || strings.Contains(b, "blackholecast://share/epiabc234?") || strings.Contains(b, "blackholecast://share/podabc234?") {
+		if !strings.Contains(b, `class="btn" href="blackholecast://share/`) || strings.Contains(b, "blackholecast://share/epiabc234?") || strings.Contains(b, "blackholecast://share/podabc234?") {
 			t.Errorf("%s: %s", target, between(b, `href="blackholecast:`, `"`))
 		}
 	}
 	// Error pages have nothing to open.
 	if b := page(h, "/nosuchcode", "").Body.String(); strings.Contains(b, "blackholecast://") {
 		t.Error("the 404 page links to the app scheme")
+	}
+}
+
+// ---- public JSON of a code (T7) ----
+
+func TestShareHostServesTheRecordAsJSON(t *testing.T) {
+	h := shareSite(seeded(t, episodeShare(), radioShare()))
+	rec := page(h, "/epiabc234.json", "")
+	want := `{"code":"epiabc234","url":"https://share.example.test/epiabc234","kind":"episode","feedUrl":"https://feeds.example.com/show.xml?a=1\u0026b=2","episodeGuid":"g1","podcastGuid":null,"stationId":null,"title":` + jsonString(t, evilTitle) + `,"podcastTitle":"Space \u003cb\u003eTalk\u003c/b\u003e","imageUrl":"https://cdn.example.com/cover.jpg","description":"Plain text with \u003ctags\u003e \u0026 ampersands."}`
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/json" || strings.TrimSpace(rec.Body.String()) != want {
+		t.Errorf("%d %q\n got %s\nwant %s", rec.Code, rec.Header().Get("Content-Type"), rec.Body, want)
+	}
+	if rec.Header().Get("Set-Cookie") != "" {
+		t.Error("cookie on the JSON")
+	}
+	if r := page(h, "/radabc234.json", ""); r.Code != 200 || !strings.Contains(r.Body.String(), `"stationId":"curated:rne"`) {
+		t.Errorf("radio: %d %s", r.Code, r.Body)
+	}
+}
+
+func jsonString(t *testing.T, s string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	if err := enc.Encode(s); err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(buf.String())
+}
+
+func TestShareJSONUnknownOrMalformedIs404(t *testing.T) {
+	h := shareSite(seeded(t, episodeShare()))
+	for _, target := range []string{"/nosuchcode.json", "/short.json", "/.json", "/UPPERCASE9.json", "/epiabc234.json.json", "/epiabc234.JSON", "/epiabc234.json/cover"} {
+		rec := page(h, target, "")
+		if rec.Code != 404 || strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
+			t.Errorf("%s: %d %q", target, rec.Code, rec.Header().Get("Content-Type"))
+		}
+	}
+}
+
+func TestShareJSONStoreFailureIsAFixed503(t *testing.T) {
+	f := seeded(t, episodeShare())
+	h := shareSite(f)
+	f.FailNext(context.DeadlineExceeded)
+	rec := page(h, "/epiabc234.json", "")
+	if rec.Code != 503 || strings.Contains(rec.Body.String(), "deadline") {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShareJSONLogsNothingAndSharesThePageLimit(t *testing.T) {
+	var logs bytes.Buffer
+	h := shareSite(seeded(t, episodeShare()), httpapi.WithLogger(slog.New(slog.NewJSONHandler(&logs, nil))),
+		httpapi.WithShareLimits(httpapi.ShareLimits{Create: 10, CreateWindow: time.Hour, View: 2, ViewWindow: time.Minute}))
+	get := func(target, ip string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Host, req.RemoteAddr = shareHost, ip
+		req.Header.Set("User-Agent", "secret-agent")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	get("/epiabc234.json", "192.0.2.1:1")
+	get("/epiabc234", "192.0.2.1:2") // a page spends the same budget
+	rec := get("/epiabc234.json", "192.0.2.1:3")
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("%d %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if get("/epiabc234.json", "192.0.2.2:1").Code != 200 {
+		t.Error("another IP is limited too")
+	}
+	if logs.Len() != 0 {
+		t.Errorf("log lines for visits: %s", logs.String())
 	}
 }

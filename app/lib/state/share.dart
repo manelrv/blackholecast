@@ -5,15 +5,13 @@ import '../data/share/server_share_api.dart';
 import '../domain/share_link.dart';
 import 'providers.dart';
 
-/// The share routes of our server (`BLACKHOLECAST_API_URL`); without one,
-/// sharing fails as unavailable.
+/// Creating links uses the server of the build (`BLACKHOLECAST_API_URL`);
+/// without one, sharing fails as unavailable. Resolving a link never does: it
+/// reads the share host.
 final shareApiProvider = Provider<ShareApi>((ref) {
   final server = Uri.tryParse(searchApiUrl.trim());
-  if (server == null || server.host.isEmpty) {
-    return const UnconfiguredShareApi();
-  }
   return ServerShareApi(
-    baseUrl: server,
+    baseUrl: server == null || server.host.isEmpty ? null : server,
     client: ref.watch(httpClientProvider),
     userAgent: userAgent,
     appToken: searchAppToken,

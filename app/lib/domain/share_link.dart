@@ -14,7 +14,7 @@ import 'local_files.dart' show isLocalFeedUrl;
 import 'plain_text.dart';
 import 'podcast.dart';
 import 'radio_station.dart';
-import 'search_repository.dart' show SearchErrorKind, SearchException;
+import 'search_repository.dart' show SearchException;
 
 enum ShareKind { episode, podcast, radio }
 
@@ -130,8 +130,8 @@ class ShareException implements Exception {
 /// The host of share links; the server's `BLACKHOLECAST_SHARE_HOST`.
 const shareHost = 'share.blackholecast.com';
 
-/// The custom scheme the share page's "Open in BlackholeCast" button can fall
-/// back to (`blackholecast://share/<code>`), the same link as the https one.
+/// The custom scheme of the share page's "Open in BlackholeCast" button
+/// (`blackholecast://share/<code>`), the same link as the https one.
 const shareScheme = 'blackholecast';
 
 final _codePattern = RegExp(r'^[a-z0-9]{8,10}$');
@@ -226,26 +226,11 @@ abstract interface class ShareApi {
   /// Creates (or finds) the link for [request]; throws [ShareException].
   Future<Uri> create(ShareRequest request);
 
-  /// The record behind [code]; null when the server does not know it, or when
-  /// it is of a kind or shape this version cannot open. Throws a
-  /// [SearchException] when the server cannot be asked or answers badly.
+  /// The record behind [code], read from the share host; null when it does
+  /// not know it, or when it is of a kind or shape this version cannot open.
+  /// Throws a [SearchException] when the host cannot be asked or answers
+  /// badly.
   Future<SharedItem?> byCode(String code);
-}
-
-/// [ShareApi] for a build without a server: sharing fails as unavailable and
-/// a link cannot be resolved.
-class UnconfiguredShareApi implements ShareApi {
-  const UnconfiguredShareApi();
-
-  @override
-  Future<Uri> create(ShareRequest request) =>
-      Future.error(const ShareException('no server configured'));
-
-  @override
-  Future<SharedItem?> byCode(String code) async => throw const SearchException(
-    SearchErrorKind.notConfigured,
-    'no server is configured',
-  );
 }
 
 /// Where share links come from outside the app (the platform channel).

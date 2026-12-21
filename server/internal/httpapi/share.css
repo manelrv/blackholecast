@@ -21,5 +21,4 @@ h1 { margin: .25rem 0 .5rem; font-size: 1.5rem; line-height: 1.25; overflow-wrap
 .btn.alt { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 2px var(--muted); }
 .btn:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .hint, .feed { margin: .5rem 0; font-size: .9rem; color: var(--muted); }
-.fallback { color: inherit; }
 .feed a { color: inherit; overflow-wrap: anywhere; }
