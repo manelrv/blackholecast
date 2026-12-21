@@ -1,0 +1,709 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"hash/crc32"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"blackholecast/server/internal/httpapi"
+	"blackholecast/server/internal/store"
+	"blackholecast/server/internal/store/storetest"
+)
+
+const evilTitle = `<script>alert("x")</script> & "q" 'a'`
+
+func seeded(t *testing.T, shares ...store.Share) *storetest.Fake {
+	t.Helper()
+	f := storetest.NewFake()
+	for _, s := range shares {
+		if _, _, err := f.UpsertShare(context.Background(), s, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+func episodeShare() store.Share {
+	return store.Share{
+		Code: "epiabc234", Kind: "episode", FeedURL: "https://feeds.example.com/show.xml?a=1&b=2", EpisodeGUID: "g1",
+		Title: evilTitle, PodcastTitle: "Space <b>Talk</b>", ImageURL: "https://cdn.example.com/cover.jpg",
+		Description: "Plain text with <tags> & ampersands.",
+	}
+}
+
+func podcastShare() store.Share {
+	return store.Share{Code: "podabc234", Kind: "podcast", FeedURL: "https://feeds.example.com/show.xml", Title: "Space Talk", ImageURL: "https://cdn.example.com/cover.jpg"}
+}
+
+func radioShare() store.Share {
+	return store.Share{Code: "radabc234", Kind: "radio", StationID: "curated:rne", Title: "RNE"}
+}
+
+// refuseNetwork stands in for the image client in tests that must never reach
+// the network.
+type refuseNetwork struct{}
+
+func (refuseNetwork) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("no network in tests")
+}
+
+// tickClock moves one second at every reading, so cache entries have distinct
+// ages.
+func tickClock() func() time.Time {
+	var n atomic.Int64
+	return func() time.Time { return t0.Add(time.Duration(n.Add(1)) * time.Second) }
+}
+
+func shareSite(s store.ShareStore, opts ...httpapi.Option) http.Handler {
+	all := []httpapi.Option{
+		httpapi.WithShares(s), httpapi.WithShareHost(shareHost), httpapi.WithClock(tickClock()),
+		httpapi.WithShareImageClient(&http.Client{Transport: refuseNetwork{}}),
+		httpapi.WithShareLimits(httpapi.ShareLimits{Create: 1000, CreateWindow: time.Hour, View: 1000, ViewWindow: time.Minute}),
+	}
+	return httpapi.NewShareHandler(append(all, opts...)...)
+}
+
+func page(h http.Handler, target, lang string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.Host = shareHost
+	if lang != "" {
+		req.Header.Set("Accept-Language", lang)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestSharePageHasEscapedTitleAndPreviewMeta(t *testing.T) {
+	h := shareSite(seeded(t, episodeShare()))
+	rec := page(h, "/epiabc234", "")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("%d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<html lang="en">`,
+		`<meta property="og:title" content="` + escaped(evilTitle) + `">`,
+		`<meta property="og:image" content="https://share.example.test/epiabc234/cover">`,
+		`<meta property="og:url" content="https://share.example.test/epiabc234">`,
+		`<meta property="og:site_name" content="BlackholeCast">`,
+		`<meta name="twitter:card" content="summary_large_image">`,
+		`<meta name="twitter:image" content="https://share.example.test/epiabc234/cover">`,
+		`<meta name="twitter:title" content="` + escaped(evilTitle) + `">`,
+		`<meta property="og:description" content="Plain text with &lt;tags&gt; &amp; ampersands.">`,
+		`<h1>` + escaped(evilTitle) + `</h1>`,
+		`Space &lt;b&gt;Talk&lt;/b&gt;`,
+		`Open in BlackholeCast`, `Get the app`, `href="https://blackholecast.com/"`,
+		`href="https://share.example.test/epiabc234"`, // the button is the link itself, so an installed app intercepts it
+		`href="https://feeds.example.com/show.xml?a=1&amp;b=2"`,
+		`RSS feed`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	for _, bad := range []string{`<script`, `alert("x")`, `<b>Talk`, `javascript:`} {
+		if strings.Contains(body, bad) {
+			t.Errorf("page holds the unescaped %q", bad)
+		}
+	}
+	if strings.Count(body, "<title>") != 1 || !strings.Contains(body, "<title>"+escaped(evilTitle)+" · BlackholeCast</title>") {
+		t.Errorf("title element: %s", between(body, "<title>", "</title>"))
+	}
+}
+
+func escaped(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&#34;", "'", "&#39;").Replace(s)
+}
+
+func between(s, a, b string) string {
+	i := strings.Index(s, a)
+	j := strings.Index(s, b)
+	if i < 0 || j < i {
+		return ""
+	}
+	return s[i : j+len(b)]
+}
+
+func TestSharePageIsLocalizedByAcceptLanguage(t *testing.T) {
+	h := shareSite(seeded(t, episodeShare(), podcastShare(), radioShare()))
+	for _, tc := range []struct {
+		accept, lang string
+		wants        []string
+	}{
+		{"", "en", []string{"Open in BlackholeCast", "Get the app", "https://blackholecast.com/", "Listen in any podcast app"}},
+		{"fr-FR,fr;q=0.9", "en", []string{"Open in BlackholeCast"}},
+		{"*", "en", []string{"Open in BlackholeCast"}},
+		{"es-ES,es;q=0.9,en;q=0.8", "es", []string{"Abrir en BlackholeCast", "Descargar la app", "https://blackholecast.com/es/", "feed RSS"}},
+		{"ca", "ca", []string{"Obre a BlackholeCast", "Descarrega l&#39;app", "https://blackholecast.com/ca/", "feed RSS"}},
+		{"en;q=0.5, ca;q=0.9", "ca", []string{"Obre a BlackholeCast"}},
+		{"es;q=0, ca;q=0.1, en;q=0.05", "ca", []string{"Obre a BlackholeCast"}},
+		{"CA-ES", "ca", []string{"Obre a BlackholeCast"}},
+		{"es;q=0", "en", []string{"Open in BlackholeCast"}},
+		{"de, es;q=0.4", "es", []string{"Abrir en BlackholeCast"}},
+		{"\x00\xff;;,,q=", "en", []string{"Open in BlackholeCast"}},
+		{strings.Repeat("x,", 5000) + "es", "en", []string{"Open in BlackholeCast"}},
+	} {
+		rec := page(h, "/epiabc234", tc.accept)
+		body := rec.Body.String()
+		if rec.Code != 200 || !strings.Contains(body, `<html lang="`+tc.lang+`">`) {
+			t.Errorf("Accept-Language %q: %d, lang attribute: %s", tc.accept, rec.Code, between(body, "<html", ">"))
+		}
+		for _, w := range tc.wants {
+			if !strings.Contains(body, w) {
+				t.Errorf("Accept-Language %q: page lacks %q", tc.accept, w)
+			}
+		}
+		if rec.Header().Get("Vary") != "Accept-Language" {
+			t.Errorf("Vary = %q", rec.Header().Get("Vary"))
+		}
+	}
+	// Kind labels and description fallbacks in every language.
+	for _, tc := range []struct{ target, lang, want string }{
+		{"/podabc234", "es", "Un podcast compartido con BlackholeCast"},
+		{"/podabc234", "ca", "Un podcast compartit amb BlackholeCast"},
+		{"/podabc234", "en", "A podcast shared with BlackholeCast"},
+		{"/radabc234", "es", "Una emisora de radio compartida con BlackholeCast"},
+		{"/radabc234", "ca", "Una emissora de ràdio compartida amb BlackholeCast"},
+		{"/radabc234", "en", "A radio station shared with BlackholeCast"},
+	} {
+		body := page(h, tc.target, tc.lang).Body.String()
+		if !strings.Contains(body, `<meta property="og:description" content="`+tc.want+`">`) {
+			t.Errorf("%s %s: og:description is not %q", tc.target, tc.lang, tc.want)
+		}
+	}
+}
+
+func TestSharePageByKind(t *testing.T) {
+	h := shareSite(seeded(t, podcastShare(), radioShare(), store.Share{Code: "noimg2345", Kind: "podcast", FeedURL: "https://f.example.com/a.xml", Title: "No cover"}))
+	pod := page(h, "/podabc234", "").Body.String()
+	if !strings.Contains(pod, `href="https://feeds.example.com/show.xml"`) {
+		t.Error("podcast page lacks the public RSS link")
+	}
+	radio := page(h, "/radabc234", "").Body.String()
+	if strings.Contains(radio, "RSS") || strings.Contains(radio, "<img") || strings.Contains(radio, "og:image") || !strings.Contains(radio, `content="summary"`) {
+		t.Errorf("radio page: %s", radio)
+	}
+	noimg := page(h, "/noimg2345", "").Body.String()
+	if strings.Contains(noimg, "og:image") || strings.Contains(noimg, "twitter:image") || strings.Contains(noimg, "<img") {
+		t.Error("a record without a cover must not advertise one")
+	}
+	if !strings.Contains(pod, `<img`) || !strings.Contains(pod, `src="/podabc234/cover"`) {
+		t.Errorf("the cover is shown through the share host: %s", between(pod, "<img", ">"))
+	}
+}
+
+func TestSharePageKeepsAValidMinuteInTheLinks(t *testing.T) {
+	h := shareSite(seeded(t, episodeShare()))
+	body := page(h, "/epiabc234?t=750", "").Body.String()
+	for _, want := range []string{`href="https://share.example.test/epiabc234?t=750"`, `<meta property="og:url" content="https://share.example.test/epiabc234?t=750">`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"t=abc", "t=-1", "t=1.5", "t=99999999999", "t=1&t=2", "t=%3Cscript%3E", "t="} {
+		b := page(h, "/epiabc234?"+bad, "").Body.String()
+		if strings.Contains(b, "?t=") || strings.Contains(b, "script") && strings.Contains(b, "%3C") {
+			t.Errorf("%s reached the page", bad)
+		}
+	}
+	// Other query parameters never reach the page.
+	if b := page(h, "/epiabc234?utm=<x>", "").Body.String(); strings.Contains(b, "utm") {
+		t.Error("an unknown query parameter reached the page")
+	}
+}
+
+func TestSharePageIsPrivateAndSelfContained(t *testing.T) {
+	h := shareSite(seeded(t, episodeShare()))
+	rec := page(h, "/epiabc234", "")
+	body := rec.Body.String()
+	if len(rec.Result().Cookies()) != 0 || rec.Header().Get("Set-Cookie") != "" {
+		t.Error("the page sets a cookie")
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"default-src 'none'", "img-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP %q lacks %q", csp, want)
+		}
+	}
+	if rec.Header().Get("Referrer-Policy") != "no-referrer" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("headers: %v", rec.Header())
+	}
+	if strings.Contains(body, "<script") || strings.Contains(body, " style=") || strings.Contains(body, "<style") || strings.Contains(body, "@import") {
+		t.Error("the page has script or inline style")
+	}
+	// Every resource the browser loads comes from the share host.
+	for _, m := range regexp.MustCompile(`<(?:img|link|script|iframe|source)[^>]*\b(?:src|href)="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		if u := m[1]; strings.Contains(u, "//") && !strings.HasPrefix(u, "https://"+shareHost+"/") {
+			t.Errorf("third-party resource %q", u)
+		}
+	}
+	css := page(h, "/static/share.css", "")
+	if css.Code != 200 || !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") || strings.Contains(css.Body.String(), "url(http") || strings.Contains(css.Body.String(), "@import") {
+		t.Errorf("css: %d %q", css.Code, css.Header().Get("Content-Type"))
+	}
+}
+
+func TestShareUnknownCodeIs404PageWithGetTheApp(t *testing.T) {
+	h := shareSite(seeded(t))
+	for _, target := range []string{"/nosuchcode", "/short", "/UPPERCASE9", "/a/b/c", "/.env", "/epiabc234/other", "/v1/shares/x", "/health", "/robots.txt"} {
+		rec := page(h, target, "es")
+		body := rec.Body.String()
+		if rec.Code != 404 || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" ||
+			!strings.Contains(body, "Descargar la app") || !strings.Contains(body, `<meta name="robots" content="noindex">`) || strings.Contains(body, "og:image") {
+			t.Errorf("%s: %d %q", target, rec.Code, rec.Header().Get("Content-Type"))
+		}
+	}
+	rec := page(h, "/nosuchcode", "ca")
+	if !strings.Contains(rec.Body.String(), "Descarrega") || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("404 in Catalan: %s", rec.Header().Get("Cache-Control"))
+	}
+}
+
+func TestShareRootSendsToTheLocalizedLanding(t *testing.T) {
+	h := shareSite(seeded(t))
+	for accept, want := range map[string]string{"": "https://blackholecast.com/", "es": "https://blackholecast.com/es/", "ca": "https://blackholecast.com/ca/"} {
+		rec := page(h, "/", accept)
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != want {
+			t.Errorf("%q: %d %q", accept, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+}
+
+func TestSharePageStoreFailureIsAFixed503(t *testing.T) {
+	f := seeded(t, episodeShare())
+	var logs bytes.Buffer
+	h := shareSite(f, httpapi.WithLogger(slog.New(slog.NewJSONHandler(&logs, nil))))
+	f.FailNext(context.DeadlineExceeded)
+	rec := page(h, "/epiabc234", "")
+	if rec.Code != 503 || strings.Contains(rec.Body.String(), "deadline") || !strings.Contains(rec.Body.String(), "Get the app") {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	if strings.Contains(logs.String(), "epiabc234") {
+		t.Errorf("log holds the code: %s", logs.String())
+	}
+}
+
+func TestSharePageLogsNothingPerVisit(t *testing.T) {
+	var logs bytes.Buffer
+	h := shareSite(seeded(t, episodeShare()), httpapi.WithLogger(slog.New(slog.NewJSONHandler(&logs, nil))))
+	for _, target := range []string{"/epiabc234", "/epiabc234?t=5", "/nosuchcode", "/epiabc234/cover", "/static/share.css", "/.well-known/apple-app-site-association"} {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Host, req.RemoteAddr = shareHost, "198.51.100.9:5555"
+		req.Header.Set("User-Agent", "WhatsApp/2.23 secret-agent")
+		h.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	if logs.Len() != 0 {
+		t.Errorf("log lines for visits: %s", logs.String())
+	}
+}
+
+func TestSharePageRateLimitPerIP(t *testing.T) {
+	h := shareSite(seeded(t, episodeShare()), httpapi.WithShareLimits(httpapi.ShareLimits{Create: 10, CreateWindow: time.Hour, View: 2, ViewWindow: time.Minute}))
+	get := func(ip string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/epiabc234", nil)
+		req.Host, req.RemoteAddr = shareHost, ip
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	get("192.0.2.1:1")
+	get("192.0.2.1:2")
+	rec := get("192.0.2.1:3")
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" || !strings.Contains(rec.Body.String(), "Get the app") {
+		t.Errorf("%d %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if get("192.0.2.2:1").Code != 200 {
+		t.Error("another IP is limited too")
+	}
+}
+
+func TestShareWellKnownFilesFromConfig(t *testing.T) {
+	appleOpt, err := httpapi.WithAppleApp("ABCDE12345", "com.blackholecast.app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha1, sha2 := strings.Repeat("AB:", 31)+"AB", strings.Repeat("0F:", 31)+"0F"
+	androidOpt, err := httpapi.WithAndroidApp("com.blackholecast.app", []string{sha1, strings.ToLower(sha2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := shareSite(seeded(t), appleOpt, androidOpt)
+
+	rec := page(h, "/.well-known/apple-app-site-association", "")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/json" || rec.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("aasa: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	var aasa struct {
+		Applinks struct {
+			Details []struct {
+				AppIDs     []string `json:"appIDs"`
+				Components []struct {
+					Path    string `json:"/"`
+					Exclude bool   `json:"exclude"`
+				} `json:"components"`
+			} `json:"details"`
+		} `json:"applinks"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &aasa); err != nil {
+		t.Fatal(err)
+	}
+	d := aasa.Applinks.Details
+	if len(d) != 1 || len(d[0].AppIDs) != 1 || d[0].AppIDs[0] != "ABCDE12345.com.blackholecast.app" || len(d[0].Components) < 2 {
+		t.Fatalf("aasa = %s", rec.Body)
+	}
+	// The covers and the stylesheet are not app links; every other path is.
+	excluded := map[string]bool{}
+	for _, c := range d[0].Components[:len(d[0].Components)-1] {
+		excluded[c.Path] = c.Exclude
+	}
+	if last := d[0].Components[len(d[0].Components)-1]; last.Path != "/*" || last.Exclude || !excluded["/*/cover"] || !excluded["/static/*"] || !excluded["/.well-known/*"] {
+		t.Errorf("components = %s", rec.Body)
+	}
+
+	rec = page(h, "/.well-known/assetlinks.json", "")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("assetlinks: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	var links []struct {
+		Relation []string `json:"relation"`
+		Target   struct {
+			Namespace string   `json:"namespace"`
+			Package   string   `json:"package_name"`
+			Prints    []string `json:"sha256_cert_fingerprints"`
+		} `json:"target"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &links); err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 1 || links[0].Relation[0] != "delegate_permission/common.handle_all_urls" || links[0].Target.Namespace != "android_app" ||
+		links[0].Target.Package != "com.blackholecast.app" || len(links[0].Target.Prints) != 2 ||
+		links[0].Target.Prints[0] != sha1 || links[0].Target.Prints[1] != sha2 {
+		t.Errorf("assetlinks = %s", rec.Body)
+	}
+}
+
+func TestShareWellKnownFilesAreAbsentWithoutConfig(t *testing.T) {
+	h := shareSite(seeded(t))
+	for _, p := range []string{"/.well-known/apple-app-site-association", "/.well-known/assetlinks.json"} {
+		rec := page(h, p, "")
+		if rec.Code != 404 {
+			t.Errorf("%s: %d, want 404", p, rec.Code)
+		}
+		if strings.Contains(rec.Body.String(), "applinks") || strings.Contains(rec.Body.String(), "android_app") {
+			t.Errorf("%s: %s", p, rec.Body)
+		}
+	}
+	// Each half is independent.
+	apple, _ := httpapi.WithAppleApp("ABCDE12345", "com.blackholecast.app")
+	h = shareSite(seeded(t), apple)
+	if page(h, "/.well-known/apple-app-site-association", "").Code != 200 || page(h, "/.well-known/assetlinks.json", "").Code != 404 {
+		t.Error("the Apple file needs only the Apple settings")
+	}
+}
+
+func TestShareAppLinkSettingsAreValidated(t *testing.T) {
+	good := strings.Repeat("AB:", 31) + "AB"
+	for _, team := range []string{"", "abcde12345", "ABCDE1234", "ABCDE123456", "ABCDE1234!", "ABCDE 2345"} {
+		if _, err := httpapi.WithAppleApp(team, "com.blackholecast.app"); err == nil {
+			t.Errorf("team id %q accepted", team)
+		}
+	}
+	if _, err := httpapi.WithAppleApp("ABCDE12345", ""); err == nil {
+		t.Error("empty bundle id accepted")
+	}
+	for _, pkg := range []string{"", "com", "Com.Foo", "com..foo", "com.foo bar", "com.foo\"x"} {
+		if _, err := httpapi.WithAndroidApp(pkg, []string{good}); err == nil {
+			t.Errorf("package %q accepted", pkg)
+		}
+	}
+	for _, sum := range []string{"", "AB:CD", strings.Repeat("AB", 32), strings.Repeat("ZZ:", 31) + "ZZ", good + ":AB"} {
+		if _, err := httpapi.WithAndroidApp("com.blackholecast.app", []string{good, sum}); err == nil {
+			t.Errorf("fingerprint %q accepted", sum)
+		}
+	}
+	if _, err := httpapi.WithAndroidApp("com.blackholecast.app", nil); err == nil {
+		t.Error("no fingerprint accepted")
+	}
+}
+
+func TestShareHostOnlyServesShareRoutes(t *testing.T) {
+	f := seeded(t, episodeShare())
+	h := shareSite(f)
+	for _, target := range []string{"/v1/shares/epiabc234", "/health", "/v1/discover/trending"} {
+		if rec := page(h, target, ""); rec.Code != 404 || strings.Contains(rec.Header().Get("Content-Type"), "json") {
+			t.Errorf("%s on the share host: %d %q", target, rec.Code, rec.Header().Get("Content-Type"))
+		}
+	}
+	req := httptest.NewRequest(http.MethodPost, "/epiabc234", nil)
+	req.Host = shareHost
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusNotFound {
+		t.Errorf("POST on the share host: %d", rec.Code)
+	}
+}
+
+// ---- cover proxy ----
+
+type upstream struct {
+	srv  *httptest.Server
+	hits atomic.Int32
+}
+
+func newUpstream(t *testing.T, handler http.HandlerFunc) *upstream {
+	t.Helper()
+	u := &upstream{}
+	u.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u.hits.Add(1)
+		handler(w, r)
+	}))
+	t.Cleanup(u.srv.Close)
+	return u
+}
+
+func jpegBytes(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.Set(x, y, color.RGBA{uint8(x * 7), uint8(y * 3), uint8(x ^ y), 255})
+		}
+	}
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, img, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func pngBytes(t *testing.T, w, h int, alpha uint8) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.Set(x, y, color.NRGBA{200, 30, 30, alpha})
+		}
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// coverSite serves one record whose cover is at url, fetching through the
+// plain test client (the default client refuses loopback addresses).
+func coverSite(t *testing.T, imageURL string, opts ...httpapi.Option) http.Handler {
+	t.Helper()
+	s := podcastShare()
+	s.ImageURL = imageURL
+	all := append([]httpapi.Option{httpapi.WithShareImageClient(&http.Client{Timeout: 2 * time.Second})}, opts...)
+	return shareSite(seeded(t, s), all...)
+}
+
+// pngHeader is the start of a PNG that declares w by h pixels: enough for the
+// size check, far too little to decode.
+func pngHeader(w, h uint32) []byte {
+	ihdr := make([]byte, 13)
+	binary.BigEndian.PutUint32(ihdr[0:], w)
+	binary.BigEndian.PutUint32(ihdr[4:], h)
+	ihdr[8], ihdr[9] = 8, 6 // 8 bits, RGBA
+	chunk := func(kind string, data []byte) []byte {
+		out := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+		out = append(out, kind...)
+		out = append(out, data...)
+		return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(append([]byte(kind), data...)))
+	}
+	return append(append([]byte("\x89PNG\r\n\x1a\n"), chunk("IHDR", ihdr)...), chunk("IEND", nil)...)
+}
+
+func TestShareCoverIsFetchedOnceResizedAndCached(t *testing.T) {
+	big := jpegBytes(t, 1600, 1200)
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write(big)
+	})
+	h := coverSite(t, up.srv.URL+"/cover.jpg")
+	rec := page(h, "/podabc234/cover", "")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/jpeg" ||
+		rec.Header().Get("Cache-Control") != "public, max-age=86400" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("%d %v", rec.Code, rec.Header())
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil || cfg.Width != 600 || cfg.Height != 450 {
+		t.Errorf("served image %dx%d err %v, want 600x450", cfg.Width, cfg.Height, err)
+	}
+	if rec.Body.Len() > 300<<10 || rec.Body.Len() >= len(big) {
+		t.Errorf("served %d bytes from %d", rec.Body.Len(), len(big))
+	}
+	page(h, "/podabc234/cover", "")
+	if up.hits.Load() != 1 {
+		t.Errorf("upstream hit %d times, want 1 (cached)", up.hits.Load())
+	}
+}
+
+func TestShareCoverSmallImageIsServedAsIs(t *testing.T) {
+	small := jpegBytes(t, 300, 300)
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream") // the header is not trusted
+		w.Write(small)
+	})
+	rec := page(coverSite(t, up.srv.URL+"/c"), "/podabc234/cover", "")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/jpeg" || !bytes.Equal(rec.Body.Bytes(), small) {
+		t.Errorf("%d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}
+
+func TestShareCoverTransparentPNGBecomesJPEGOnWhite(t *testing.T) {
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(pngBytes(t, 1000, 1000, 0)) })
+	rec := page(coverSite(t, up.srv.URL+"/c.png"), "/podabc234/cover", "")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("%d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	img, err := jpeg.Decode(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, g, b, _ := img.At(10, 10).RGBA(); r>>8 < 240 || g>>8 < 240 || b>>8 < 240 {
+		t.Errorf("transparent area = %d %d %d, want white", r>>8, g>>8, b>>8)
+	}
+}
+
+func TestShareCoverRefusesWhatIsNotASmallImage(t *testing.T) {
+	huge := jpegBytes(t, 700, 700)
+	for name, handler := range map[string]http.HandlerFunc{
+		"html": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Write([]byte("<html>not an image</html>"))
+		},
+		"svg": func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>`))
+		},
+		"404": func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
+		"500": func(w http.ResponseWriter, r *http.Request) { http.Error(w, "x", 500) },
+		"over 5 MiB": func(w http.ResponseWriter, r *http.Request) {
+			w.Write(append(huge[:len(huge):len(huge)], make([]byte, 5<<20)...))
+		},
+		"truncated":   func(w http.ResponseWriter, r *http.Request) { w.Write(huge[:len(huge)/2]) },
+		"pixel bomb":  func(w http.ResponseWriter, r *http.Request) { w.Write(pngHeader(20000, 20000)) },
+		"slow":        func(w http.ResponseWriter, r *http.Request) { time.Sleep(600 * time.Millisecond); w.Write(huge) },
+		"empty":       func(w http.ResponseWriter, r *http.Request) {},
+		"redirect x4": func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, r.URL.Path+"x", http.StatusFound) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			up := newUpstream(t, handler)
+			h := coverSite(t, up.srv.URL+"/c", httpapi.WithShareImageClient(&http.Client{Timeout: 300 * time.Millisecond}))
+			start := time.Now()
+			rec := page(h, "/podabc234/cover", "")
+			if rec.Code != http.StatusNotFound || strings.Contains(rec.Header().Get("Content-Type"), "image") {
+				t.Errorf("%d %q (%d bytes)", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Len())
+			}
+			if d := time.Since(start); d > 3*time.Second {
+				t.Errorf("took %v", d)
+			}
+			// The failure is remembered for a while: no new upstream request.
+			before := up.hits.Load()
+			page(h, "/podabc234/cover", "")
+			if up.hits.Load() != before {
+				t.Error("a failed cover is fetched again at once")
+			}
+		})
+	}
+}
+
+func TestShareCoverNonImageSmallFormatsAreLimited(t *testing.T) {
+	gifSmall := []byte("GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(gifSmall) })
+	rec := page(coverSite(t, up.srv.URL+"/c.gif"), "/podabc234/cover", "")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/gif" {
+		t.Errorf("small gif: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	bigGIF := append(append([]byte{}, gifSmall[:len(gifSmall)-1]...), append(make([]byte, 400<<10), ';')...)
+	up2 := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(bigGIF) })
+	if rec := page(coverSite(t, up2.srv.URL+"/c.gif"), "/podabc234/cover", ""); rec.Code != 404 {
+		t.Errorf("big gif: %d, want 404 (it cannot be resized)", rec.Code)
+	}
+}
+
+func TestShareCoverFollowsAFewRedirects(t *testing.T) {
+	img := jpegBytes(t, 200, 200)
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/a":
+			http.Redirect(w, r, "/b", http.StatusFound)
+		case "/b":
+			http.Redirect(w, r, "/final.jpg", http.StatusMovedPermanently)
+		default:
+			w.Write(img)
+		}
+	})
+	if rec := page(coverSite(t, up.srv.URL+"/a"), "/podabc234/cover", ""); rec.Code != 200 {
+		t.Errorf("two redirects: %d", rec.Code)
+	}
+}
+
+func TestShareCoverNeverFetchesPrivateAddresses(t *testing.T) {
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(jpegBytes(t, 100, 100)) })
+	// No injected client: the default one must refuse the loopback listener.
+	s := podcastShare()
+	s.ImageURL = up.srv.URL + "/c.jpg"
+	h := httpapi.NewShareHandler(httpapi.WithShares(seeded(t, s)), httpapi.WithShareHost(shareHost))
+	rec := page(h, "/podabc234/cover", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("%d, want 404", rec.Code)
+	}
+	if up.hits.Load() != 0 {
+		t.Errorf("the server connected to a loopback address (%d requests)", up.hits.Load())
+	}
+}
+
+func TestShareCoverCacheIsBounded(t *testing.T) {
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { w.Write(jpegBytes(t, 50, 50)) })
+	var all []store.Share
+	for i, c := range []string{"covaaaaaa", "covbbbbbb", "covcccccc"} {
+		all = append(all, store.Share{Code: c, Kind: "podcast", FeedURL: "https://f.example.com/" + c, Title: c, ImageURL: up.srv.URL + "/" + string(rune('a'+i))})
+	}
+	h := shareSite(seeded(t, all...), httpapi.WithShareImageClient(&http.Client{Timeout: time.Second}), httpapi.WithCacheSize(2))
+	for _, c := range []string{"covaaaaaa", "covbbbbbb", "covcccccc"} {
+		if rec := page(h, "/"+c+"/cover", ""); rec.Code != 200 {
+			t.Fatalf("%s: %d", c, rec.Code)
+		}
+	}
+	if up.hits.Load() != 3 {
+		t.Fatalf("hits = %d", up.hits.Load())
+	}
+	page(h, "/covcccccc/cover", "") // newest: still cached
+	page(h, "/covbbbbbb/cover", "")
+	if up.hits.Load() != 3 {
+		t.Errorf("recent entries were not kept: %d", up.hits.Load())
+	}
+	page(h, "/covaaaaaa/cover", "") // the oldest was evicted
+	if up.hits.Load() != 4 {
+		t.Errorf("the cache grew past its bound: %d hits", up.hits.Load())
+	}
+}
+
+func TestShareCoverUnknownCodeOrNoImage(t *testing.T) {
+	h := coverSite(t, "")
+	for _, target := range []string{"/nosuchcode/cover", "/podabc234/cover", "/BAD/cover"} {
+		if rec := page(h, target, ""); rec.Code != 404 {
+			t.Errorf("%s: %d", target, rec.Code)
+		}
+	}
+}
