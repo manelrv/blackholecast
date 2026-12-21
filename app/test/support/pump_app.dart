@@ -48,6 +48,8 @@ import 'package:blackholecast/state/my_files.dart';
 import 'package:blackholecast/state/my_files_auto_delete.dart';
 import 'package:blackholecast/state/radio.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/ui/shell/app_shell.dart'
     show ShellTab, shellTabIcons;
 
@@ -467,3 +469,29 @@ Future<void> openHomeActivity(WidgetTester tester, String id) async {
 Finder libraryPodcast(String title) => find.byKey(
   ValueKey(Uri.parse('https://example.com/${title.toLowerCase()}.xml')),
 );
+
+/// Opens Settings from the You tab and then one of its [section]s (the
+/// section list is what Settings shows on a narrow window).
+Future<void> openSettingsSection(
+  WidgetTester tester,
+  String settingsTitle,
+  SettingsSection section,
+) async {
+  await openYouEntry(tester, settingsTitle);
+  final tile = find.byKey(ValueKey('settings-section-${section.name}'));
+  // The list builds its rows lazily: a long one (a small screen) scrolls.
+  await tester.scrollUntilVisible(
+    tile,
+    100,
+    scrollable: find.descendant(
+      of: find.byKey(const ValueKey('settings-section-list')),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.ensureVisible(tile);
+  await tester.pump();
+  await tester.tap(tile);
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}

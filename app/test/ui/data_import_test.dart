@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/domain/data_import.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -25,9 +27,10 @@ Future<void> openAndTap(
       dataArchivePickerProvider.overrideWithValue(picker),
     ],
   );
-  await openYouEntry(
+  await openSettingsSection(
     tester,
     lookupAppLocalizations(Locale(locale)).settingsTitle,
+    SettingsSection.data,
   );
   final tile = find.byKey(const ValueKey('settings-import-all'));
   await tester.scrollUntilVisible(tile, 200);
@@ -54,7 +57,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, FakePodcastRepository());
-    await openYouEntry(tester, l10n.settingsTitle);
+    await openSettingsSection(tester, l10n.settingsTitle, SettingsSection.data);
     await tester.scrollUntilVisible(find.text(l10n.settingsImportAllData), 200);
     expect(find.text(l10n.settingsImportAllData), findsOneWidget);
     expect(find.text(l10n.settingsImportAllDataHint), findsOneWidget);

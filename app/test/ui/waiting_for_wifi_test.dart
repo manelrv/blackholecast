@@ -299,8 +299,17 @@ void main() {
         );
         await tester.tap(find.text(en.episodeDownloadOpenSettings));
         await settle(tester);
-        expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
-        // The Downloads section is on screen, not scrolled away.
+        // The Downloads and storage section is on top of the Settings list,
+        // its Downloads group on screen, not scrolled away.
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('settings-section-title')),
+              )
+              .data,
+          en.settingsSectionDownloads,
+        );
+        expect(find.byKey(const ValueKey('settings-title')), findsNothing);
         final section = find.text(en.settingsDownloads);
         expect(section, findsOneWidget);
         final view = tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -319,6 +328,10 @@ void main() {
         expect(o.manager.downloadOverMobileCalls, [(alpha.feedUrl, 'E1')]);
         expect((await o.manager.get(alpha.feedUrl, 'E1'))!.wifiOnly, isFalse);
 
+        // Back leaves the section for the Settings list, then Settings.
+        await tester.pageBack();
+        await settle(tester);
+        expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
         await tester.pageBack();
         await settle(tester);
         expect(find.text(en.episodeDownloadMobileDataOff), findsNothing);

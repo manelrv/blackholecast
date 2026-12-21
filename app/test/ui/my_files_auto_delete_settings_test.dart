@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/my_files_auto_delete.dart';
@@ -33,7 +35,11 @@ Future<void> open(
     episodeStates: states,
     autoDeleteClock: clock,
   );
-  await openYouEntry(tester, l(locale).settingsTitle);
+  await openSettingsSection(
+    tester,
+    l(locale).settingsTitle,
+    SettingsSection.downloads,
+  );
   await tester.scrollUntilVisible(
     find.byKey(unplayedRow),
     200,

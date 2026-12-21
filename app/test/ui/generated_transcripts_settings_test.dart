@@ -1,3 +1,6 @@
+import 'package:blackholecast/ui/settings/settings_screen.dart'
+    show SettingsSection;
+
 import 'dart:async';
 
 import 'package:blackholecast/app/platform_services.dart';
@@ -34,9 +37,13 @@ Future<void> open(
       platformServicesProvider.overrideWithValue(platformServicesFor(platform)),
     ],
   );
-  await openYouEntry(tester, l(locale).settingsTitle);
+  await openSettingsSection(
+    tester,
+    l(locale).settingsTitle,
+    SettingsSection.transcription,
+  );
   await tester.scrollUntilVisible(
-    find.text(l(locale).settingsStorageImages),
+    byKey('generated-transcripts-row'),
     200,
     scrollable: find.byType(Scrollable).first,
   );
