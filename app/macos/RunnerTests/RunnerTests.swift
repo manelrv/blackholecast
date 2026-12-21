@@ -234,3 +234,58 @@ struct FileDropBridgeTests {
     #expect(stops == 1)
   }
 }
+
+struct ShareOpenBridgeTests {
+  private func url(_ text: String) throws -> URL { try #require(URL(string: text)) }
+
+  @Test func onlyShareLinksAreAccepted() throws {
+    for ok in [
+      "https://share.blackholecast.com/k3m9x2tqa",
+      "https://SHARE.blackholecast.com/k3m9x2tqa?t=750",
+      "blackholecast://share/k3m9x2tqa",
+      "blackholecast://share/k3m9x2tqa?t=750",
+    ] {
+      #expect(ShareOpenBridge.isShareLink(try url(ok)), "\(ok)")
+    }
+    for no in [
+      "blackholecast://other/k3m9x2tqa",
+      "blackholecast://play",
+      "https://blackholecast.com/k3m9x2tqa",
+      "https://evil.example.com/share.blackholecast.com",
+      "http://share.blackholecast.com/k3m9x2tqa",
+      "file:///tmp/Feeds.opml",
+      "mailto:a@b.c",
+    ] {
+      #expect(!ShareOpenBridge.isShareLink(try url(no)), "\(no)")
+    }
+  }
+
+  @Test func linksBeforeDartListensWaitAndGoOnceAtTakePending() throws {
+    let bridge = ShareOpenBridge()
+    var sent: [String] = []
+    bridge.send = { sent.append($0) }
+    #expect(bridge.open(url: try url("blackholecast://share/aaaaaaaa")))
+    #expect(bridge.open(url: try url("https://share.blackholecast.com/bbbbbbbb?t=5")))
+    #expect(!bridge.open(url: try url("blackholecast://other/cccccccc")))
+    #expect(sent.isEmpty)
+    #expect(bridge.pending.count == 2)
+    #expect(
+      bridge.takePending() == [
+        "blackholecast://share/aaaaaaaa", "https://share.blackholecast.com/bbbbbbbb?t=5",
+      ])
+    #expect(bridge.pending.isEmpty)
+    #expect(bridge.takePending().isEmpty)
+    #expect(sent.isEmpty)
+  }
+
+  @Test func linksAfterDartListensAreSentAtOnceAndNotKept() throws {
+    let bridge = ShareOpenBridge()
+    var sent: [String] = []
+    bridge.send = { sent.append($0) }
+    _ = bridge.takePending()
+    #expect(bridge.open(url: try url("blackholecast://share/dddddddd")))
+    #expect(!bridge.open(url: try url("blackholecast://play")))
+    #expect(sent == ["blackholecast://share/dddddddd"])
+    #expect(bridge.pending.isEmpty)
+  }
+}

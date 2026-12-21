@@ -1,4 +1,5 @@
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
+import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/radio_station.dart';
 import 'package:blackholecast/domain/search_repository.dart';
@@ -277,6 +278,95 @@ void main() {
     expect(shareApi.asked, ['k3m9x2abq']);
     expect(find.byType(EpisodeDetailScreen), findsOneWidget);
     expect(source.pending, isEmpty);
+  });
+
+  group('desktop shell (wide window)', () {
+    Future<void> pumpDesktop(
+      WidgetTester tester, {
+      List<Podcast> subscriptions = const [],
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1300, 900);
+      addTearDown(tester.view.reset);
+      await pumpApp(
+        tester,
+        FakePodcastRepository(subscriptions),
+        player: player,
+        radioApi: radio,
+        overrides: [
+          platformServicesProvider.overrideWithValue(
+            // A desktop without the native menu bar, which tests cannot host.
+            platformServicesFor(TargetPlatform.linux),
+          ),
+          shareApiProvider.overrideWithValue(shareApi),
+          incomingShareSourceProvider.overrideWithValue(source),
+          feedFetcherProvider.overrideWithValue(
+            FeedFetcher(
+              client: MockClient((request) async => http.Response(_rss, 200)),
+              userAgent: 'test',
+            ),
+          ),
+        ],
+      );
+      expect(find.byKey(const ValueKey('sidebar')), findsOneWidget);
+    }
+
+    testWidgets('an episode opens in the shell: the sidebar stays and back '
+        'lands on the preview', (tester) async {
+      shareApi.records['k3m9x2abq'] = _episode();
+      await pumpDesktop(tester);
+
+      await open(tester, const ShareLink('k3m9x2abq'));
+
+      expect(find.byType(EpisodeDetailScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('sidebar')), findsOneWidget);
+      // Both screens are inside the shell's own navigator, none over it.
+      final root = tester.state<NavigatorState>(find.byType(Navigator).first);
+      expect(root.canPop(), isFalse);
+      expect(
+        find.byType(PodcastPreviewScreen, skipOffstage: false),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a followed podcast opens its page in the shell', (
+      tester,
+    ) async {
+      shareApi.records['k3m9x2abq'] = SharedItem(
+        kind: SharedKind.podcast,
+        code: 'k3m9x2abq',
+        title: 'Alpha',
+        feedUrl: _feed,
+      );
+      await pumpDesktop(tester, subscriptions: [_followed()]);
+
+      await open(tester, const ShareLink('k3m9x2abq'));
+
+      expect(find.byType(PodcastScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('sidebar')), findsOneWidget);
+    });
+
+    testWidgets('a radio station plays and the player opens', (tester) async {
+      shareApi.records['k3m9x2abq'] = SharedItem(
+        kind: SharedKind.radio,
+        code: 'k3m9x2abq',
+        title: 'Radio Uno',
+        stationId: 'curated:uno',
+      );
+      const station = RadioStation(
+        id: 'curated:uno',
+        name: 'Radio Uno',
+        streamUrl: 'https://stream.example.com/uno',
+        curated: true,
+      );
+      radio.stationsById['curated:uno'] = station;
+      await pumpDesktop(tester);
+
+      await open(tester, const ShareLink('k3m9x2abq'));
+
+      expect(player.stationCalls, [station]);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+    });
   });
 
   testWidgets('without a share source nothing happens', (tester) async {
