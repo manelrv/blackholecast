@@ -1,6 +1,6 @@
 /// Version name from `pubspec.yaml` (without the build number); a test keeps
 /// both in sync.
-const appVersion = '0.1.1';
+const appVersion = '0.1.2';
 
 /// Build number from `pubspec.yaml` (the part after `+`); a test keeps both in
 /// sync.
