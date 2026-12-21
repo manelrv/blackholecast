@@ -30,6 +30,9 @@ abstract interface class FileSharer {
     required String mimeType,
     ShareOrigin? origin,
   });
+
+  /// Opens the system share sheet with [text] (share links, D55).
+  Future<void> shareText(String text, {ShareOrigin? origin});
 }
 
 /// Why the system could not hand over a file the user opened with the app.
