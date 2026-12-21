@@ -21,6 +21,7 @@ import '../shell/window_size.dart' show WindowSizeClass;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
+import '../radio/player_favourite_button.dart';
 import '../share/share_button.dart';
 import '../widgets/hairline_rule.dart';
 import 'chapters_sheet.dart';
@@ -132,6 +133,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               icon: const Icon(Icons.bookmark_add_outlined),
               onPressed: () => unawaited(saveBookmarkNow(context, ref)),
             ),
+          const PlayerFavouriteStationButton(),
           const PlayerShareButton(),
           IconButton(
             tooltip: l10n.queueOpen,

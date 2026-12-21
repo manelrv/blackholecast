@@ -14,6 +14,7 @@ import '../../domain/queue_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/transcript_card.dart' show TranscriptIconButton;
+import '../radio/player_favourite_button.dart';
 import '../player/player_controls.dart';
 import '../player/playback_error_text.dart';
 import '../player/player_screen.dart';
@@ -152,6 +153,10 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                               buttonKey: ValueKey('now-playing-transcript'),
                               compact: true,
                               iconSize: 20,
+                            ),
+                            const PlayerFavouriteStationButton(
+                              compact: true,
+                              buttonKey: ValueKey('now-playing-station-fav'),
                             ),
                             IconButton(
                               key: const ValueKey('now-playing-open-button'),
