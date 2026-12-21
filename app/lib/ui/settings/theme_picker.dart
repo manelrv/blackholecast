@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_theme_file.dart';
+import '../theme/bhc_tokens.dart';
 
 /// The localized name of a bundled theme: its ARB string by id, else the
 /// name in the file.
@@ -32,7 +33,12 @@ class ThemePicker extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          padding: const EdgeInsets.fromLTRB(
+            BhcSpacing.edge,
+            16,
+            BhcSpacing.edge,
+            0,
+          ),
           child: Text(
             l10n.settingsTheme,
             style: Theme.of(context).textTheme.labelLarge,

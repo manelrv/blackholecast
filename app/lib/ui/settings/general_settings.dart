@@ -8,6 +8,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../widgets/episode_sort_label.dart';
 import '../widgets/group_label.dart';
+import '../theme/bhc_tokens.dart';
 import 'theme_picker.dart';
 
 /// Settings > General: appearance (mode and theme) and the default episode
@@ -53,7 +54,7 @@ class GeneralSettings extends ConsumerWidget {
       children: [
         GroupLabel(l10n.settingsAppearance),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
           child: SegmentedButton<AppearanceMode>(
             showSelectedIcon: false,
             segments: [

@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride, TargetPlatform;
+
 import 'dart:ui' show Tristate;
 
+import 'package:blackholecast/ui/widgets/group_label.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/settings/settings_screen.dart';
 import 'package:blackholecast/ui/settings/settings_section.dart'
@@ -290,6 +294,147 @@ void main() {
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(find.byType(AppShell), findsOneWidget);
     });
+  });
+
+  group('wide pane: one leading edge for every row (alignment)', () {
+    for (final platform in [
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    ]) {
+      for (final section in SettingsSection.values) {
+        testWidgets('${platform.name} ${section.name}: labels, rows, controls '
+            'and icons share one left edge, switches one right edge', (
+          tester,
+        ) async {
+          debugDefaultTargetPlatformOverride = platform;
+          addTearDown(() => debugDefaultTargetPlatformOverride = null);
+          await pumpSized(tester, const Size(1900, 1050));
+          await openYouEntry(tester, l10n.settingsTitle);
+          if (sectionTile(section).evaluate().isEmpty) return;
+          await tester.tap(sectionTile(section));
+          await tester.pumpAndSettle();
+          final pane = find.byType(SettingsSectionBody);
+          final inset = tester.getRect(find.byType(VerticalDivider)).right + 24;
+          final lefts = <String, double>{};
+          void add(String what, Finder f) {
+            if (f.evaluate().isEmpty) return;
+            lefts[what] = tester.getRect(f.first).left;
+          }
+
+          for (final w in tester.widgetList<GroupLabel>(
+            find.descendant(of: pane, matching: find.byType(GroupLabel)),
+          )) {
+            add(
+              'label ${w.text}',
+              find.descendant(
+                of: find.byWidget(w),
+                matching: find.byType(Text),
+              ),
+            );
+          }
+          for (final t in tester.widgetList<ListTile>(
+            find.descendant(of: pane, matching: find.byType(ListTile)),
+          )) {
+            final lead = t.leading ?? t.title!;
+            final label = t.title is Text ? (t.title! as Text).data : '?';
+            add(
+              'row $label',
+              find.descendant(
+                of: find.byWidget(t),
+                matching: find.byWidget(lead),
+              ),
+            );
+          }
+          // An icon that starts a row of icon and text.
+          var n = 0;
+          for (final row
+              in find
+                  .descendant(
+                    of: pane,
+                    matching: find.byWidgetPredicate(
+                      (w) => w is Row && w.children.first is Icon,
+                    ),
+                  )
+                  .evaluate()) {
+            if (find
+                .ancestor(
+                  of: find.byWidget(row.widget),
+                  matching: find.byWidgetPredicate(
+                    (w) =>
+                        w is ListTile ||
+                        w is SegmentedButton ||
+                        w is ButtonStyleButton,
+                  ),
+                )
+                .evaluate()
+                .isNotEmpty) {
+              continue;
+            }
+            add(
+              'icon row ${n++}',
+              find.descendant(
+                of: find.byWidget(row.widget),
+                matching: find.byWidget((row.widget as Row).children.first),
+              ),
+            );
+          }
+          for (final seg
+              in find
+                  .descendant(
+                    of: pane,
+                    matching: find.byWidgetPredicate(
+                      (w) => w is SegmentedButton,
+                    ),
+                  )
+                  .evaluate()) {
+            add('segmented ${n++}', find.byWidget(seg.widget));
+          }
+          // Free text (notes, hints, headings) that is not part of a tile,
+          // label or control starts at the same edge.
+          for (final t
+              in find
+                  .descendant(of: pane, matching: find.byType(Text))
+                  .evaluate()) {
+            final f = find.byWidget(t.widget);
+            bool inside(bool Function(Widget) test) => find
+                .ancestor(of: f, matching: find.byWidgetPredicate(test))
+                .evaluate()
+                .isNotEmpty;
+            if (inside(
+              (w) =>
+                  (w is Row && w.children.any((c) => c is Icon)) ||
+                  w is ListTile ||
+                  w is GroupLabel ||
+                  w is SegmentedButton ||
+                  w is ButtonStyleButton ||
+                  w is Switch,
+            )) {
+              continue;
+            }
+            add('text ${(t.widget as Text).data}', f);
+          }
+          expect(
+            [
+              for (final e in lefts.entries)
+                if ((e.value - inset).abs() > 1)
+                  '${e.key}: ${e.value} != $inset',
+            ],
+            isEmpty,
+            reason: section.name,
+          );
+
+          final rights = <double>{};
+          for (final sw
+              in find
+                  .descendant(of: pane, matching: find.byType(Switch))
+                  .evaluate()) {
+            rights.add(tester.getRect(find.byWidget(sw.widget)).right);
+          }
+          expect(rights.length, lessThanOrEqualTo(1), reason: '$rights');
+        });
+      }
+    }
   });
 
   group('every section shows its settings', () {
