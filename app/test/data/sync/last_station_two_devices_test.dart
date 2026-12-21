@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_episode_player.dart';
+import '../../support/fake_local_files.dart';
 import '../../support/fake_sync_server.dart';
 import '../../support/sync_device.dart';
 
@@ -31,6 +32,7 @@ void main() {
             episodeStateRepositoryProvider.overrideWithValue(d.states),
             podcastRepositoryProvider.overrideWithValue(d.podcasts),
             lastStationStoreProvider.overrideWithValue(d.lastStation),
+            localFileLibraryProvider.overrideWithValue(FakeLocalFileLibrary()),
           ],
         );
         addTearDown(c.dispose);

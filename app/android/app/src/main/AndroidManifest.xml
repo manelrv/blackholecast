@@ -15,10 +15,14 @@
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="true">
+        <!-- singleTask: MainActivity shares one cached Flutter engine
+             (audio_service), so a second instance (a share or Open with from
+             another app's task) evicts the first and the app shows a white
+             screen. Every intent reaches the one instance via onNewIntent. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -74,6 +78,31 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/x-opml"/>
                 <data android:mimeType="text/opml"/>
+            </intent-filter>
+            <!-- Audio files into My files (T5, lib/ui/my_files/incoming_audio.dart):
+                 "Open with" from file managers, Downloads and chat apps, and
+                 the share sheet. content:// only (the bridge refuses file://),
+                 not BROWSABLE (no web page can start it). Audio types and
+                 Ogg only: a sender that gives m4a/mp4/webm a video or generic
+                 type is not matched (the app would be offered for every
+                 video); Add audio is the way in for those. The app decides by
+                 name and content what it accepts and says why when it refuses
+                 a file. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="application/ogg"/>
+                <data android:mimeType="application/x-ogg"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="application/ogg"/>
+                <data android:mimeType="application/x-ogg"/>
             </intent-filter>
         </activity>
         <!-- audio_service: media playback foreground service and headset

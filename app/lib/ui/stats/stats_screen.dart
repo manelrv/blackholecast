@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/listening_stats.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
@@ -448,6 +449,8 @@ class _PodcastRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
+    // The time on files of My files, all together, is one line of its own.
+    final isLocal = isLocalFeedUrl(podcast.feedUrl);
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: BhcSpacing.edge,
@@ -456,7 +459,7 @@ class _PodcastRow extends StatelessWidget {
       child: Row(
         children: [
           CoverImage(
-            url: podcast.imageUrl,
+            url: isLocal ? null : podcast.imageUrl,
             size: 48,
             radius: BhcShapes.of(context).row,
           ),
@@ -469,7 +472,9 @@ class _PodcastRow extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        podcast.title,
+                        isLocal
+                            ? AppLocalizations.of(context).myFilesTitle
+                            : podcast.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(

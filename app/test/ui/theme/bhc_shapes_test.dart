@@ -164,6 +164,7 @@ void main() {
               onCollapse: () {},
               onOpenAll: () {},
               onOpenTranscripts: () {},
+              onOpenMyFiles: () {},
               onOpenFolder: (_) {},
               onOpenPodcast: (_) {},
             ),

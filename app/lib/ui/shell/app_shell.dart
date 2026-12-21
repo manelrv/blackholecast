@@ -24,6 +24,7 @@ import '../home/home_screen.dart';
 import '../episode/ivoox_preview_notice.dart';
 import '../home/new_episodes.dart';
 import '../library/folder_screen.dart';
+import '../my_files/my_files_screen.dart';
 import '../library/library_screen.dart';
 import '../player/mini_player.dart';
 import '../player/player_screen.dart';
@@ -284,7 +285,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       // Close what is over the shell (the full player) and keep the tab.
       Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
     } else {
-      _goTo(tab);
+      _goTo(tab, closeOverlays: !request.keepOverlays);
     }
     final builder = request.builder;
     if (builder == null) return;
@@ -299,8 +300,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   /// Shows [tab] at its root, with nothing over the shell.
-  void _goTo(ShellTab tab) {
-    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+  void _goTo(ShellTab tab, {bool closeOverlays = true}) {
+    if (closeOverlays) {
+      Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+    }
     _keys[tab.index].currentState?.popUntil((r) => r.isFirst);
     setState(() {
       _current = tab;
@@ -652,6 +655,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                   onOpenAll: () => _openInLibrary(null),
                   onOpenTranscripts: () =>
                       _openInLibrary(() => const GeneratedTranscriptsScreen()),
+                  onOpenMyFiles: () =>
+                      _openInLibrary(() => const MyFilesScreen()),
                   onOpenFolder: (Folder folder) =>
                       _openInLibrary(() => FolderScreen(folderId: folder.id)),
                   onOpenPodcast: (Podcast podcast) =>

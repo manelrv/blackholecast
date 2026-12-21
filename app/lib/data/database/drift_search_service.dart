@@ -1,14 +1,18 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../../domain/library_view.dart' show foldForSearch;
+import '../../domain/local_files.dart' show localFilesFeedUrlText;
 import '../../domain/podcast.dart';
 import '../../domain/search_repository.dart';
 import '../../domain/search_service.dart';
 import '../../domain/transcript_index.dart' show transcriptSnippet;
 import 'app_database.dart';
+import '../local_files/drift_local_file_library.dart'
+    show defaultLocalFilesDirectory, localFileFromRow;
 import 'drift_bookmark_repository.dart';
 import 'row_mapping.dart';
 
@@ -28,10 +32,17 @@ import 'row_mapping.dart';
 ///   kept, each with its best line's text and time from the same statement (see [_transcripts]). They are
 ///   emitted after the other local groups.
 class DriftSearchService implements SearchService {
-  DriftSearchService(this._db, this._directory);
+  DriftSearchService(
+    this._db,
+    this._directory, {
+    Future<Directory> Function()? localFilesDirectory,
+  }) : _localFilesDirectory = localFilesDirectory ?? defaultLocalFilesDirectory;
 
   final AppDatabase _db;
   final SearchRepository _directory;
+
+  /// The folder of the copies of My files (a hit's cover is a path in it).
+  final Future<Directory> Function() _localFilesDirectory;
 
   /// The most matches taken from the index.
   static const _candidates = 500;
@@ -341,7 +352,28 @@ class DriftSearchService implements SearchService {
     for (final e in episodes) {
       final podcast = podcastRows[e.feedUrl];
       if (podcast == null) continue;
-      scored.add(_ScoredLine(e, podcast, best[(e.feedUrl, e.guid)]!));
+      scored.add(
+        _ScoredLine(
+          podcastFromRow(podcast, const []),
+          episodeFromRow(e),
+          best[(e.feedUrl, e.guid)]!,
+        ),
+      );
+    }
+    // The transcripts of files of My files that are still stored.
+    if (feeds.contains(localFilesFeedUrlText)) {
+      final files = await (_db.select(
+        _db.localFiles,
+      )..where((f) => f.id.isIn(guids))).get();
+      if (files.isNotEmpty) {
+        final folder = (await _localFilesDirectory()).path;
+        for (final row in files) {
+          final line = best[(localFilesFeedUrlText, row.id)];
+          if (line == null) continue;
+          final file = localFileFromRow(row, folder);
+          scored.add(_ScoredLine(file.podcast, file.episode, line));
+        }
+      }
     }
     scored.sort((a, b) {
       final byRank = a.line.bm25.compareTo(b.line.bm25);
@@ -362,8 +394,8 @@ class DriftSearchService implements SearchService {
     final hits = [
       for (final s in shown)
         TranscriptHit(
-          podcast: podcastFromRow(s.podcast, const []),
-          episode: episodeFromRow(s.episode),
+          podcast: s.podcast,
+          episode: s.episode,
           snippet: transcriptSnippet(s.line.text, words),
           start: s.line.startMs == null
               ? null
@@ -443,10 +475,10 @@ class _Line {
 }
 
 class _ScoredLine {
-  _ScoredLine(this.episode, this.podcast, this.line);
+  _ScoredLine(this.podcast, this.episode, this.line);
 
-  final EpisodeRow episode;
-  final PodcastRow podcast;
+  final Podcast podcast;
+  final Episode episode;
   final _Line line;
 }
 

@@ -1,0 +1,613 @@
+<!doctype html><html lang="es" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=1720"><title>04 · Lista + ordenar/agrupar + «Se borrará pronto» · Mis archivos</title><style>
+:root{--void:#05060a;--surface:#0c0e15;--raised:#131724;--hair:#2a3043;--text:#eef0f6;--muted:#a3abc0;--corona:#ffb454;--on-corona:#1a1004;--glow:255,150,60;--err:#ff9a8f;
+--display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+--track:rgba(163,171,192,.4);--stage:#020308;--shadow:0 30px 80px rgba(0,0,0,.7)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--stage);color:var(--text);font-family:var(--sans)}
+body{width:1720px;min-height:1130px;padding:28px 24px 36px}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:6px}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+h1,h2,h3,h4,p,ul{margin:0;padding:0}ul{list-style:none}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.sm{width:18px;height:18px}
+svg.i.big{width:48px;height:48px;stroke-width:1.3}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.kick{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.bh h1{font:700 30px/1.1 var(--display);letter-spacing:-.01em;margin-top:6px}
+.bh p.l{margin-top:8px;font-size:14px;line-height:1.55;color:var(--muted);max-width:1300px}
+.bh p.l b{color:var(--text);font-weight:600}
+.cols{display:flex;gap:28px;align-items:flex-start;margin-top:22px}
+.dev>header{height:64px;padding:0 4px}
+.dev>header h2{font:500 19px/23px var(--display);letter-spacing:-.2px}
+.dev>header h2 span{font:12px var(--mono);color:var(--muted);letter-spacing:0;margin-left:8px}
+.dev>header p{margin-top:5px;font-size:13px;line-height:1.4;color:var(--muted)}
+.frame{position:relative;background:var(--void);border:1px solid var(--hair);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.frame.ph{border-radius:38px}
+.tb{height:36px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--hair);background:var(--surface);font-size:12px;color:var(--muted)}
+.tb i{width:11px;height:11px;border-radius:50%;border:1px solid var(--hair);background:var(--raised)}
+.tb span{flex:1;text-align:center;margin-right:50px}
+.sbar{height:30px;flex:none;display:flex;justify-content:space-between;padding:8px 26px 0;font-size:13px;font-weight:600}
+.body{flex:1;min-height:0;display:flex;position:relative}
+.col{display:flex;flex-direction:column;min-width:0;min-height:0}
+.scr{flex:1;min-height:0;overflow:auto;position:relative;background:radial-gradient(80% 16% at 30% 0,rgba(var(--glow),.13),transparent 70%)}
+.cv{display:flex;align-items:center;justify-content:center;flex:none;color:#fff;font:700 15px/1 var(--display);letter-spacing:.02em;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.cv.gen{background:var(--raised);color:var(--muted);box-shadow:0 0 0 1px var(--hair)}
+.cv.gen svg{width:55%;height:55%}
+/* headers */
+.sh1{padding:12px 24px 6px}
+.sh1 h1{font:700 30px/34px var(--display);letter-spacing:-.01em}
+.sh1 .crumb{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin-left:-10px;padding:0 10px;font-size:13px;color:var(--muted);border-radius:12px}
+.sh1 .crumb svg{width:20px;height:20px}
+.sh1 .sub{font-size:13px;color:var(--muted);margin-top:2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sec{font:500 19px/23px var(--display);letter-spacing:-.2px}
+.sh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:18px 24px 6px}
+.sh small{font-size:12.5px;color:var(--muted);margin-left:6px;font-family:var(--sans)}
+.seg{display:flex;height:44px;border:1px solid var(--hair);border-radius:14px;padding:3px;gap:3px}
+.seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:11px;font:400 14px var(--sans);color:var(--muted);border:1px solid transparent}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--text);font-weight:600;border-color:var(--text)}
+.seg svg{width:18px;height:18px}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--hair);font:600 14px var(--sans);white-space:nowrap}
+.btn svg{width:20px;height:20px}
+.btn.pri{background:var(--corona);color:var(--on-corona);border-color:var(--corona)}
+.btn.pri:focus-visible{outline-color:var(--text);outline-offset:3px}
+.btn.q{border-color:transparent;color:var(--text);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border:1px solid var(--hair);border-radius:11px;font:600 11px var(--sans);color:var(--text);white-space:nowrap;background:var(--surface)}
+.chip svg{width:13px;height:13px}
+.chip.soon{border-color:var(--text)}
+/* Library entry */
+.entry{display:flex;align-items:center;gap:14px;width:calc(100% - 48px);margin:12px 24px 0;min-height:68px;padding:8px 12px;border:1px solid var(--hair);border-radius:16px;background:var(--raised)}
+.entry .cv{width:48px;height:48px;border-radius:12px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--hair)}
+.entry .cv svg{width:26px;height:26px}
+.entry h3{font:500 16px/20px var(--display)}
+.entry p{font-size:12.5px;color:var(--muted);margin-top:2px}
+.entry p .soonb{color:var(--text);font-weight:600}
+.entry>span:nth-child(2){min-width:0}
+.entry>svg{margin-left:auto;color:var(--muted)}
+.fold{display:flex;gap:12px;padding:0 24px}
+.fold div{flex:1;display:flex;align-items:center;gap:10px;min-height:56px;padding:0 12px;border:1px solid var(--hair);border-radius:14px;background:var(--surface);font:500 14px var(--display)}
+.fold small{margin-left:auto;font:12px var(--sans);color:var(--muted)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:0 24px}
+.grid3 .cv{width:100%;aspect-ratio:1;border-radius:15px;font-size:18px}
+.grid3 h3{font:500 13.5px/17px var(--display);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* file list */
+.lst{border-top:1px solid var(--hair);margin-top:12px}
+.lst>li{border-bottom:1px solid var(--hair);position:relative}
+.fr{display:flex;align-items:center;gap:2px;padding:0 4px 0 0}
+.frb{flex:1;min-width:0;display:flex;gap:12px;align-items:center;min-height:76px;padding:8px 12px 8px 24px;border-radius:14px;border:1px solid transparent}
+.frb .cv{width:56px;height:56px;border-radius:12px;font-size:14px}
+.frb .tx{flex:1;min-width:0}
+.frb h3{font:500 15px/19px var(--display);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.frb .m{font-size:12.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frb .st{font-size:12.5px;color:var(--muted);margin-top:3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.frb .st .done{display:inline-flex;gap:4px;align-items:center;color:var(--text);font-weight:600}
+.frb .st .done svg{width:15px;height:15px}
+.pb{display:block;height:3px;background:var(--track);border-radius:2px;margin-top:6px}
+.pb i{display:block;height:3px;background:var(--corona);border-radius:2px}
+.more{width:44px;height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;color:var(--muted)}
+.more[aria-expanded=true]{background:var(--raised);color:var(--text)}
+.menu{position:absolute;right:8px;top:52px;z-index:5;min-width:240px;padding:6px;background:var(--surface);border:1px solid var(--hair);border-radius:14px;box-shadow:var(--shadow)}
+.menu.up{top:auto;bottom:52px}
+.menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border-radius:10px;font:400 14px var(--sans)}
+.menu button:hover{background:var(--raised)}
+.menu button svg{width:20px;height:20px;color:var(--muted)}
+.menu hr{border:0;border-top:1px solid var(--hair);margin:4px 0}
+/* import feedback */
+.imp{margin:12px 24px 0;padding:12px 14px;border:1px solid var(--hair);border-radius:14px;background:var(--raised)}
+.imp .t{display:flex;align-items:center;gap:10px;font-size:13px}
+.imp .t b{font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.imp .s{font-size:12px;color:var(--muted);margin-top:2px}
+.imp .pb{margin-top:10px;height:4px}.imp .pb i{height:4px;transition:width .25s}
+.imp .x{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
+.imp .x span{font-size:12px;color:var(--muted)}
+.imp.err{border-color:var(--err)}
+.imp.err .t svg{color:var(--err)}
+.imp.err .t b{white-space:normal}
+.imp .acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.imp .btn{min-height:40px;font-size:13px}
+/* empty */
+.empty{padding:20px 24px 24px}
+.empty svg.big{color:var(--muted);margin:6px 0 10px}
+.empty h2{font:500 20px/25px var(--display)}
+.empty>p{font-size:14px;line-height:1.5;color:var(--muted);margin-top:6px}
+.ways{margin-top:18px;border-top:1px solid var(--hair)}
+.ways li{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--hair)}
+.ways .n{width:28px;height:28px;border-radius:50%;border:1px solid var(--hair);flex:none;display:flex;align-items:center;justify-content:center;font:600 12px var(--sans);color:var(--muted)}
+.ways h3{font:500 15px/19px var(--display);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ways p{font-size:13px;line-height:1.45;color:var(--muted);margin-top:2px}
+.ways .chip{font-weight:500;color:var(--muted)}
+/* settings */
+.card{margin:12px 24px 0;padding:14px;border:1px solid var(--hair);border-radius:14px;background:var(--surface)}
+.use{display:flex;justify-content:space-between;font-size:13px}
+.use span{color:var(--muted)}
+.ubar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--track);margin:10px 0 8px;gap:2px}
+.ubar i{display:block;height:8px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted)}
+.legend b{color:var(--text);font-weight:600}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{padding:0;font:500 16px/20px var(--display)}
+.grp{margin:16px 24px 0}
+.grp .d{font-size:12.5px;line-height:1.45;color:var(--muted);margin:4px 0 6px}
+.opt{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border:1px solid transparent;border-radius:12px;font-size:14px;cursor:pointer}
+.opt input{appearance:none;-webkit-appearance:none;width:20px;height:20px;border:1.6px solid var(--muted);border-radius:50%;flex:none;margin:0;display:grid;place-content:center}
+.opt input:checked{border-color:var(--text)}
+.opt input:checked::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--text)}
+.opt:has(input:checked){background:var(--raised);border-color:var(--hair)}
+.opt:has(input:focus-visible){outline:2px solid var(--text);outline-offset:2px}
+.opt .def{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.hint{font-size:12.5px;line-height:1.45;color:var(--text);margin:6px 12px 0;padding-left:10px;border-left:2px solid var(--hair)}
+.wrow{display:flex;gap:12px;align-items:center}
+.wrow h3{font:500 15px/19px var(--display);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wrow p{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.4}
+/* toast + dialog */
+.toast{position:absolute;left:12px;right:12px;bottom:12px;z-index:8;min-height:44px;display:flex;align-items:center;padding:10px 14px;border-radius:14px;border:1px solid var(--hair);background:var(--raised);font-size:13px;box-shadow:var(--shadow)}
+.toast:empty{display:none}
+.modal{position:absolute;inset:0;z-index:9;background:rgba(2,3,8,.72);display:flex;align-items:center;justify-content:center;padding:20px}
+.dlg{width:100%;max-width:340px;background:var(--surface);border:1px solid var(--hair);border-radius:16px;padding:20px}
+.dlg h2{font:500 19px/24px var(--display)}
+.dlg p{font-size:13.5px;line-height:1.5;color:var(--muted);margin-top:8px}
+.dlg input[type=text]{width:100%;min-height:44px;margin-top:12px;padding:0 12px;border-radius:14px;border:1px solid var(--hair);background:var(--raised)}
+.dlg .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+/* bottom nav */
+.bnav{height:76px;flex:none;border-top:1px solid var(--hair);background:var(--void);display:flex;gap:2px;padding:6px 6px 0}
+.bnav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:48px;font-size:11px;color:var(--muted);border-top:2px solid transparent;margin-top:-7px;padding-top:5px;border-radius:0 0 10px 10px;text-align:center}
+.bnav button[aria-current=page]{color:var(--text);font-weight:600;border-top-color:var(--text)}
+.bnav svg.i{width:22px;height:22px}
+/* sidebar */
+.side{flex:none;display:flex;flex-direction:column;padding:14px 12px 12px;background:var(--void);border-right:1px solid var(--hair);gap:2px;overflow:hidden;width:224px}
+.side .brand{font:700 17px/20px var(--display);padding:4px 12px 14px}
+.side .kick{padding:16px 12px 6px}
+.side .foot{margin-top:auto;border-top:1px solid var(--hair);padding-top:8px}
+.navs{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:14px;font:400 14px var(--sans);color:var(--muted);width:100%;border:1px solid transparent}
+.navs[aria-current=page]{background:var(--raised);color:var(--text);font-weight:600}
+.navs svg.i{width:22px;height:22px}
+.navs .n{margin-left:auto;font-size:12px;font-weight:400}
+.navs.sub{padding-left:24px}
+/* desktop list */
+.dtop{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:14px 28px 6px}
+.dtop h1{font:700 30px/34px var(--display);letter-spacing:-.01em}
+.dtop p{font-size:13px;color:var(--muted);margin-top:2px}
+.drop{margin:10px 28px 0;min-height:56px;display:flex;align-items:center;gap:12px;padding:0 16px;border:1px dashed var(--muted);border-radius:14px;font-size:13px;color:var(--muted)}
+.drop.over{border-style:solid;border-color:var(--text);background:var(--raised);color:var(--text)}
+.thead{display:grid;grid-template-columns:48px minmax(0,1fr) 76px 150px 92px 44px;gap:14px;align-items:center;padding:0 12px 0 28px;height:34px;font:600 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--hair);margin-top:14px}
+.drow{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:14px;align-items:center;padding:0 12px 0 28px;min-height:68px}
+.drow .cv{width:48px;height:48px;border-radius:11px;font-size:13px}
+.drow h3,.srow h3{font:500 14.5px/18px var(--display);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.drow .m,.srow .m{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drow .c{font-size:12.5px;color:var(--muted)}
+.drow .stc{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);align-items:flex-start}
+.drow .stc .done{display:inline-flex;gap:4px;align-items:center;color:var(--text);font-weight:600}
+.drow .stc .done svg{width:15px;height:15px}
+.drow .stc .pb{width:100%;margin:0}
+.drow .pl{display:grid;grid-template-columns:48px minmax(0,1fr) 76px 150px 92px;column-gap:14px;align-items:center;min-width:0;text-align:left;min-height:56px;width:100%;border-radius:10px}
+.dl{border-top:0}
+.dl>li{border-bottom:1px solid var(--hair);position:relative}
+.dl>li:hover{background:rgba(255,255,255,.025)}
+/* S10: sort / group controls */
+[hidden]{display:none!important}
+.fmt{font-size:12px;line-height:1.4;color:var(--muted);margin-top:8px}
+.ctl{display:flex;gap:8px;padding:12px 24px 0}
+.ctlb{display:flex;align-items:center;gap:6px;min-height:52px;padding:6px 8px 6px 12px;border:1px solid var(--hair);border-radius:14px;background:var(--surface);flex:1;min-width:0}
+.ctlb.on{border-color:var(--text)}
+.ctlb[aria-expanded=true]{background:var(--raised);border-color:var(--text)}
+.ctlb .tt{flex:1;min-width:0;display:flex;flex-direction:column}
+.ctlb .l{font:600 11px/14px var(--sans);color:var(--muted)}
+.ctlb .v{font:600 13px/16px var(--sans);color:var(--text)}
+.ctlb svg{width:18px;height:18px;color:var(--muted);flex:none}
+.ctn{display:flex;gap:6px;align-items:center;padding:8px 24px 0;font-size:12px;line-height:1.4;color:var(--muted)}
+.ctn svg{width:14px;height:14px;flex:none}
+.ctl.d{align-items:center;flex-wrap:wrap;gap:6px 22px;padding:14px 28px 0}
+.cg{display:flex;align-items:center;gap:8px}
+.cl{font-size:13px;color:var(--muted);white-space:nowrap}
+.dw{position:relative}
+.ctlb.d{flex:none;min-height:44px;min-width:214px;padding:0 10px 0 14px;justify-content:space-between}
+.ctn.d{padding:0;flex-basis:100%}
+.menu.dm{left:0;right:auto;top:calc(100% + 6px);min-width:300px;z-index:7}
+.menu.dm button{min-height:52px}
+.menu.dm .ck{width:20px;height:20px;flex:none}
+.menu.dm .ck svg{color:var(--text)}
+.t2{display:flex;flex-direction:column;min-width:0;text-align:left}
+.t2 small{font-size:12px;line-height:16px;color:var(--muted);margin-top:1px}
+/* phone sheet */
+.ov{position:absolute;inset:0;z-index:10;background:rgba(2,3,8,.72);display:flex;align-items:flex-end}
+.scrim{position:absolute;inset:0}
+.sheet{position:relative;width:100%;background:var(--surface);border-top:1px solid var(--hair);border-radius:22px 22px 0 0;padding:18px 16px 24px}
+.sheet.in{animation:up .18s ease-out}
+@keyframes up{from{transform:translateY(24px);opacity:0}}
+.sheet h2{font:500 19px/24px var(--display);padding:0 8px}
+.sheet fieldset{margin-top:8px}
+.sheet .opt{min-height:56px}
+.sheet .btn{width:100%;margin-top:12px}
+/* groups */
+.gh{margin:0}
+.ghb{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:6px 16px 6px 24px;background:var(--surface);border-top:1px solid var(--hair);border-radius:0}
+.ghb:focus-visible{outline-offset:-3px}
+.ghb .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.ghb .nm{font:500 15px/19px var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ghb .ct{font-size:12px;color:var(--muted);margin-top:1px}
+.ghb svg.chv{color:var(--muted);transition:transform .15s}
+.ghb[aria-expanded=false] svg.chv{transform:rotate(-90deg)}
+.ghb.d{padding-left:28px}
+.gb{margin-top:12px}
+.gb+.gb{margin-top:0}
+.lst.g{border-top:0;margin-top:0}
+/* se borrará pronto */
+.soonc{border:1px solid var(--text);border-radius:16px;background:var(--surface)}
+.soonc.p{margin:14px 16px 0}
+.soonc.d{margin:14px 28px 0}
+.soonc .hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 16px 0}
+.soonc .hd small{font-size:12.5px;color:var(--muted);margin-left:6px;font-family:var(--sans)}
+.soonc .exp{font-size:12.5px;line-height:1.45;color:var(--muted);padding:4px 16px 0}
+.soonc .lst{border-top:1px solid var(--hair);margin-top:10px}
+.soonc .lst>li:last-child{border-bottom:0}
+.soonc.p .frb{padding-left:12px;min-height:68px}
+.soonc.p .frb .cv{width:48px;height:48px}
+.sa{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px 10px 72px;font-size:12px;color:var(--muted)}
+.sa .btn{min-height:44px;font-size:13px}
+.lnk{display:inline-flex;align-items:center;min-height:44px;margin:-12px 0;padding:0 4px;font:600 13px var(--sans);color:var(--text);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)}
+.due{display:inline-flex;gap:4px;align-items:center;color:var(--text);font-weight:600}
+.frb .st .due svg,.srow .due svg{width:14px;height:14px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:14px;align-items:center;padding:6px 8px 6px 12px;min-height:68px}
+.srow .pl2{display:flex;gap:12px;align-items:center;text-align:left;min-width:0;min-height:56px;border-radius:10px}
+.srow .cv{width:48px;height:48px;border-radius:11px;font-size:13px}
+.srow .due{font-size:12.5px;margin-top:3px}
+.srow .btn{min-height:44px;font-size:13px}
+.demo .btn[aria-pressed=true]{border-color:var(--text);background:var(--raised)}
+/* notes */
+.notes{width:246px;flex:none}
+.notes h2{font:500 17px/21px var(--display);margin:0 0 6px}
+.notes ol{padding-left:0;list-style:none;counter-reset:n}
+.notes li{counter-increment:n;position:relative;padding:0 0 9px 28px;font-size:12px;line-height:1.45;color:var(--muted)}
+.notes li:before{content:counter(n);position:absolute;left:0;top:0;width:20px;height:20px;border-radius:50%;border:1px solid var(--hair);font:600 11px/18px var(--sans);text-align:center;color:var(--text)}
+.notes li b{color:var(--text);font-weight:600}
+.demo{margin-top:6px;padding-top:12px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px}
+.demo .btn{min-height:40px;font-size:13px;justify-content:flex-start}
+.demo .seg{height:40px}
+.demo .seg button{font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-lib" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 7h12M4 12h12M4 17h7M18 14v6M15 17h6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M10.5 17.5V12l4-1v5"/><circle cx="9.3" cy="17.6" r="1.3"/><circle cx="13.3" cy="16.6" r="1.3"/></symbol>
+<symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></symbol>
+<symbol id="i-qadd" viewBox="0 0 24 24"><path d="M4 7h12M4 12h8M4 17h6M17 13v7M13.5 16.5h7"/></symbol>
+<symbol id="i-heard" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.6 2.6 5-5.3"/></symbol>
+<symbol id="i-unheard" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.1"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></symbol>
+<symbol id="i-tray" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4 15v4h16v-4"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><circle cx="12" cy="13.5" r="2.2"/></symbol>
+<symbol id="i-hist" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2"/></symbol>
+<symbol id="i-chd" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.2"/></symbol>
+<symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14"/></symbol>
+</defs></svg>
+
+<header class="bh"><p class="kick">Mis archivos · odd/tasks/i42-local-audio.md · T1 · S1–S11</p><h1>04 · Lista + ordenar/agrupar + «Se borrará pronto»</h1>
+<p class="l">La lista <b>01</b> con la sección <b>«Se borrará pronto»</b> de la 03 y, bajo «Añadir audio», <b>«Ordenar por»</b> y <b>«Agrupar por»</b> (S10). Por defecto: recientes y sin agrupar. La sección solo sale con el autoborrado de «sin escuchar» activado y algo por borrar; siempre queda sobre los grupos (cámbialo en Ajustes › Almacenamiento). Móvil y escritorio guardan su orden y agrupación por separado. Al importar se avisa de los formatos admitidos (S11).</p></header>
+
+<div class="cols">
+<section class="dev" style="width:390px" aria-label="Teléfono"><header><h2>Teléfono<span>390 × 844</span></h2><p>Biblioteca › Mis archivos. Prueba las hojas Ordenar y Agrupar.</p></header>
+<div class="frame ph" style="width:390px;height:844px" role="group" aria-label="Teléfono, 390 por 844"><div id="phone" style="display:flex;flex-direction:column;flex:1;min-height:0"></div><div class="toast" id="toast-p" role="status" aria-live="polite"></div></div></section>
+
+<section class="dev" style="width:980px" aria-label="Escritorio"><header><h2>Escritorio<span>ventana 980 × 844</span></h2><p>Barra lateral: «Mis archivos» bajo las carpetas. Ordenar y agrupar con desplegables; arrastra un audio para añadirlo.</p></header>
+<div class="frame" style="width:980px;height:844px" role="group" aria-label="Ventana de escritorio"><div class="tb" aria-hidden="true"><i></i><i></i><i></i><span>BlackholeCast</span></div><div class="body" id="desk" style="flex:1;min-height:0"></div><div class="toast" id="toast-d" role="status" aria-live="polite"></div></div></section>
+
+<aside class="notes" aria-label="Notas del diseño"><h2>Notas</h2>
+<ol>
+<li><b>Entrada (S5).</b> Fila bajo el selector de Biblioteca, con «N se borrarán pronto» si hay; en escritorio, bajo las carpetas.</li>
+<li><b>Controles (S10).</b> Bajo «Añadir audio»: hoja en el móvil, desplegables en escritorio. Por defecto: Añadidos recientemente y Nada; si cambias uno, el botón se marca.</li>
+<li><b>Orden y grupos.</b> Orden: recientes, título A–Z, duración, en curso primero. Grupos: álbum, artista o estado, A–Z, con «Sin álbum» / «Sin artista» al final. El orden vale dentro de cada grupo. Se pliegan y llevan recuento.</li>
+<li><b>«Se borrará pronto» (S9).</b> Siempre sobre los grupos. Solo con «Sin escuchar» activado y archivos a 7 días o menos; con Nunca no sale. El archivo sigue en su grupo.</li>
+<li><b>Guardado (S10, S4).</b> En este dispositivo, sin sincronizar: aquí, móvil y escritorio son independientes.</li>
+<li><b>Formatos (S11).</b> Bajo «Añadir audio», en el vacío, en la zona de soltar y en el error, que nombra el formato rechazado.</li>
+<li><b>Sin etiquetas (S6).</b> Nombre de archivo y portada genérica.</li>
+<li><b>Solo local (S3, S4).</b> Borrar quita la copia; el original no se toca.</li>
+</ol>
+<div class="demo"><p class="kick">Estados de demo</p>
+<div class="seg" role="group" aria-label="Plataforma de Ajustes"><button type="button" id="pf-a" aria-pressed="true">Android</button><button type="button" id="pf-i" aria-pressed="false">iOS</button></div>
+<button class="btn" type="button" id="d-auto" aria-pressed="true">Autoborrado sin escuchar: 30 días</button>
+<button class="btn" type="button" id="d-imp">Copiando un archivo (móvil)</button>
+<button class="btn" type="button" id="d-err">Error: .wma no admitido</button>
+<button class="btn" type="button" id="d-empty">Lista vacía / restaurar</button></div></aside>
+</div>
+
+<script>
+(function(){
+var ic=function(n,c){return '<svg class="i '+(c||'')+'" aria-hidden="true" focusable="false"><use href="#i-'+n+'"/></svg>'};
+var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+var FORMATS='MP3, M4A, OPUS, OGG, FLAC y WAV';
+var OKEXT=/\.(mp3|m4a|opus|ogg|flac|wav)$/i;
+var F0=function(){return [
+{id:1,title:'La Órbita de Endor 312 · Especial Star Wars',artist:'La Órbita de Endor',album:'Temporada 7',dur:8040,pos:3055,mb:190,added:2,a:'#1b2a4a',b:'#3b5a9a',ini:'OE',tags:1},
+{id:2,title:'La Órbita de Endor 311 · Cine de ciencia ficción español',artist:'La Órbita de Endor',album:'Temporada 7',dur:6720,pos:0,mb:158,added:9,a:'#1b2a4a',b:'#3b5a9a',ini:'OE',tags:1},
+{id:3,title:'La Órbita de Endor 310 · Efectos prácticos en El Imperio contraataca',artist:'La Órbita de Endor',album:'Temporada 7',dur:7260,pos:7260,done:1,mb:171,added:16,a:'#1b2a4a',b:'#3b5a9a',ini:'OE',tags:1},
+{id:4,title:'La Órbita de Endor 309 · Ewoks: el gran debate',artist:'La Órbita de Endor',album:'Temporada 7',dur:5640,pos:0,mb:133,added:21,a:'#1b2a4a',b:'#3b5a9a',ini:'OE',tags:1},
+{id:5,title:'La Órbita de Endor 308 · Cuarenta años de El retorno del Jedi',artist:'La Órbita de Endor',album:'Temporada 7',dur:7380,pos:0,mb:174,added:27,a:'#1b2a4a',b:'#3b5a9a',ini:'OE',tags:1},
+{id:6,title:'Clase 1 · Del románico al gótico',artist:'Elena Marín',album:'Clases de Historia del Arte',dur:3240,pos:3240,done:1,mb:52,added:22,a:'#4a2a14',b:'#9a5a2a',ini:'HA',tags:1},
+{id:7,title:'Clase 2 · El Quattrocento florentino',artist:'Elena Marín',album:'Clases de Historia del Arte',dur:2940,pos:1030,mb:47,added:20,a:'#4a2a14',b:'#9a5a2a',ini:'HA',tags:1},
+{id:8,title:'Clase 3 · Velázquez y la corte de Felipe IV',artist:'Elena Marín',album:'Clases de Historia del Arte',dur:3120,pos:0,mb:50,added:29,a:'#4a2a14',b:'#9a5a2a',ini:'HA',tags:1},
+{id:9,title:'Clase 4 · Goya y el nacimiento de lo moderno',artist:'Elena Marín',album:'Clases de Historia del Arte',dur:3360,pos:0,mb:54,added:18,a:'#4a2a14',b:'#9a5a2a',ini:'HA',tags:1},
+{id:10,title:'PTT-20261123-WA0003',artist:'',album:'',dur:48,pos:0,mb:.4,added:26,tags:0,src:'Nota de voz de WhatsApp'},
+{id:11,title:'PTT-20261208-WA0005',artist:'',album:'',dur:21,pos:0,mb:.2,added:11,tags:0,src:'Nota de voz de WhatsApp'},
+{id:12,title:'PTT-20261218-WA0007',artist:'',album:'',dur:38,pos:0,mb:.3,added:1,tags:0,src:'Nota de voz de WhatsApp'},
+{id:13,title:'Soledad',artist:'Camarón de la Isla',album:'La leyenda del tiempo',dur:312,pos:0,mb:9,added:12,a:'#4a1a3a',b:'#8a3a6a',ini:'CI',tags:1},
+{id:14,title:'Volando voy',artist:'Camarón de la Isla',album:'Camarón (1979)',dur:198,pos:198,done:1,mb:7,added:12,a:'#4a1a3a',b:'#8a3a6a',ini:'CI',tags:1},
+{id:15,title:'El nombre de la rosa · Capítulo 3',artist:'Umberto Eco',album:'',dur:2460,pos:980,mb:38,added:6,a:'#123a2a',b:'#2a7a5a',ini:'UE',tags:1}]};
+var DEF={sort:'recent',group:'none'};
+var SORTS=[['recent','Añadidos recientemente','Lo último que has añadido, primero'],['title','Título','De la A a la Z'],['dur','Duración','De la más larga a la más corta'],['prog','En curso primero','Lo que tienes a medias, arriba']];
+var GROUPS=[['none','Nada','Una sola lista'],['album','Álbum','Según las etiquetas'],['artist','Artista','Según las etiquetas'],['state','Estado','En curso, sin escuchar, terminados']];
+var S={files:F0(),backup:null,nid:20,pv:'lib',back:'you',dv:'files',menu:null,dlg:null,ctl:null,imp:null,err:null,
+ v:{p:{sort:'recent',group:'none',col:{}},d:{sort:'recent',group:'none',col:{}}},
+ st:{fin:'never',unp:'d30',folder:null},android:true,pool:[['Clase 5 · El Impresionismo.m4a',59],['PTT-20261219-WA0009.opus',1],['Entrevista a Rosa Montero.mp3',38]],pi:0,timer:null,kb:false};
+var FIN=[['never','Nunca','Los archivos escuchados se quedan hasta que los borres tú.'],['end','Al terminar','Se borra la copia en cuanto termina la reproducción.'],['d1','1 día después de terminar','Un día para volver atrás antes de que desaparezca.'],['d7','7 días después de terminar','Una semana para volver atrás antes de que desaparezca.'],['d30','30 días después de terminar','Un mes para volver atrás antes de que desaparezca.']];
+var UNP=[['never','Nunca','Lo que no has escuchado nunca se borra.'],['d30','A los 30 días de añadirlo','Se avisa 7 días antes: en Mis archivos verás «Se borrará pronto».'],['d60','A los 60 días de añadirlo','Se avisa 7 días antes: en Mis archivos verás «Se borrará pronto».'],['d90','A los 90 días de añadirlo','Se avisa 7 días antes: en Mis archivos verás «Se borrará pronto».']];
+var UNPD={never:0,d30:30,d60:60,d90:90};
+function pl(n,s,p){return n+' '+(n===1?s:p)}
+function dur(s){if(s<60)return s+' s';var m=Math.round(s/60);if(m<60)return m+' min';var h=Math.floor(m/60),r=m%60;return h+' h'+(r?' '+r+' min':'')}
+function size(mb){if(mb>=1000)return (mb/1000).toFixed(1).replace('.',',')+' GB';return (mb<10?mb.toFixed(1):Math.round(mb)).toString().replace('.',',')+' MB'}
+function total(){return S.files.reduce(function(a,f){return a+f.mb},0)}
+function count(){var n=S.files.length;return n===0?'Sin archivos':pl(n,'archivo','archivos')+' · '+size(total())}
+function find(id){return S.files.filter(function(f){return f.id===id})[0]}
+function stateOf(f){return f.done?2:(f.pos>0?0:1)}
+function left(f){return UNPD[S.st.unp]-f.added}
+function isSoon(f){if(!UNPD[S.st.unp]||stateOf(f)!==1||f.keep)return false;var l=left(f);return l>0&&l<=7}
+function soonList(){return S.files.filter(isSoon).sort(function(a,b){return left(a)-left(b)||a.id-b.id})}
+function dueTxt(f){var l=left(f);return l===1?'Se borra mañana':'Se borra en '+l+' días'}
+function addedTxt(f){return f.added===0?'Hoy':f.added===1?'Ayer':'Hace '+f.added+' días'}
+function expl(){return 'Sin escuchar desde hace casi '+UNPD[S.st.unp]+' días. Si no haces nada, se borran solos. «Conservar» los deja como están.'}
+function soonCount(){var s=soonList().length;return s===1?'1 se borrará pronto':s+' se borrarán pronto'}
+function cover(f){return f.tags?'<span class="cv" style="--a:'+f.a+';--b:'+f.b+'" aria-hidden="true">'+f.ini+'</span>':'<span class="cv gen" aria-hidden="true">'+ic('note')+'</span>'}
+function meta(f,mode){
+ if(!f.tags)return 'Sin etiquetas · '+esc(f.src);
+ var p=[];if(mode!=='artist'&&f.artist)p.push(f.artist);if(mode!=='album'&&f.album)p.push(f.album);
+ if(!p.length)p.push(mode==='artist'?'Sin álbum':'Sin artista');
+ return esc(p.join(' · '))}
+var CMP={
+ recent:function(a,b){return a.added-b.added||b.id-a.id},
+ title:function(a,b){return a.title.localeCompare(b.title,'es',{numeric:true,sensitivity:'base'})},
+ dur:function(a,b){return b.dur-a.dur||a.added-b.added},
+ prog:function(a,b){return stateOf(a)-stateOf(b)||a.added-b.added}};
+function sorted(dev){return S.files.slice().sort(CMP[S.v[dev].sort])}
+var STN=['En curso','Sin escuchar','Terminados'];
+function groupsOf(list,mode){
+ var map={},keys=[];
+ list.forEach(function(f){var k=mode==='state'?STN[stateOf(f)]:((mode==='album'?f.album:f.artist)||'');if(!map[k]){map[k]=[];keys.push(k)}map[k].push(f)});
+ if(mode==='state')keys.sort(function(a,b){return STN.indexOf(a)-STN.indexOf(b)});
+ else keys.sort(function(a,b){if(!a)return 1;if(!b)return -1;return a.localeCompare(b,'es',{sensitivity:'base'})});
+ return keys.map(function(k){return {key:mode+':'+k,name:k||(mode==='album'?'Sin álbum':'Sin artista'),items:map[k],untag:!k&&mode!=='state'}})}
+function gsub(g,mode){
+ var t=pl(g.items.length,'archivo','archivos');
+ if(mode==='album'&&!g.untag){var ar={};g.items.forEach(function(f){if(f.artist)ar[f.artist]=1});var k=Object.keys(ar);if(k.length===1)t+=' · '+esc(k[0]);else if(k.length>1)t+=' · Varios artistas'}
+ return t}
+function progress(p){return '<span class="pb" role="progressbar" aria-label="Progreso" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+p+'"><i style="width:'+p+'%"></i></span>'}
+function statPhone(f,soon){
+ var h='',bar='';
+ if(f.done)h='<span class="done">'+ic('check')+'Terminado</span><span>'+dur(f.dur)+'</span>';
+ else if(f.pos>0){h='<span>Quedan '+dur(f.dur-f.pos)+'</span><span>de '+dur(f.dur)+'</span>';bar=progress(Math.round(f.pos/f.dur*100))}
+ else if(soon)h='<span class="due">'+ic('clock')+dueTxt(f)+'</span>';
+ else h='<span>Sin escuchar · '+dur(f.dur)+'</span>'+(isSoon(f)?'<span class="chip soon">'+ic('clock')+dueTxt(f)+'</span>':'');
+ return '<div class="st">'+h+'</div>'+bar}
+function mk(m){return 'more-'+m.dev+m.ctx+m.id}
+function menu(f,dev,ctx){
+ var m=S.menu;if(!m||m.id!==f.id||m.dev!==dev||m.ctx!==ctx)return '';
+ return '<div class="menu'+(m.up?' up':'')+'" role="menu" aria-label="Acciones de '+esc(f.title)+'">'+
+ '<button role="menuitem" type="button" data-a="queue" data-id="'+f.id+'">'+ic('qadd')+'Añadir a Siguiente</button>'+
+ '<button role="menuitem" type="button" data-a="heard" data-id="'+f.id+'">'+ic(f.done?'unheard':'heard')+(f.done?'Marcar como no escuchado':'Marcar como escuchado')+'</button>'+
+ '<button role="menuitem" type="button" data-a="rename" data-id="'+f.id+'">'+ic('edit')+'Renombrar</button><hr>'+
+ '<button role="menuitem" type="button" data-a="delete" data-id="'+f.id+'">'+ic('trash')+'Eliminar</button></div>'}
+function moreBtn(f,dev,ctx){var m=S.menu,o=m&&m.id===f.id&&m.dev===dev&&m.ctx===ctx;return '<button class="more" type="button" data-k="more-'+dev+ctx+f.id+'" data-a="more" data-id="'+f.id+'" data-dev="'+dev+'" data-ctx="'+ctx+'" aria-haspopup="menu" aria-expanded="'+!!o+'" aria-label="Más acciones: '+esc(f.title)+'">'+ic('more')+'</button>'}
+function keepBtn(f,dev){return '<button class="btn" type="button" data-k="keep-'+dev+f.id+'" data-a="keep" data-id="'+f.id+'" data-dev="'+dev+'" aria-label="Conservar '+esc(f.title)+'">Conservar</button>'}
+function importCard(dev){
+ if(S.imp&&S.imp.dev===dev)return '<div class="imp" role="group" aria-label="Importando"><div class="t">'+ic('tray','sm')+'<b>'+esc(S.imp.name)+'</b></div><p class="s">Copiando a la app · '+size(S.imp.mb)+'</p><span class="pb" role="progressbar" aria-label="Copiando" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+S.imp.pct+'"><i style="width:'+S.imp.pct+'%"></i></span><div class="x"><span>'+S.imp.pct+' %</span><button class="btn q" type="button" data-k="imp-c" data-a="impcancel" style="min-height:44px">Cancelar</button></div></div>';
+ if(S.err&&S.err.dev===dev){var ext=(S.err.name.match(/\.([^.]+)$/)||[])[1],tx=ext?'.'+esc(ext.toLowerCase())+' no es compatible.':'Este archivo no es de audio compatible.';
+  return '<div class="imp err" role="alert"><div class="t">'+ic('alert','sm')+'<b>No se pudo añadir «'+esc(S.err.name)+'»</b></div><p class="s" style="color:var(--text);margin-top:6px;line-height:1.45">'+tx+' Formatos admitidos: '+FORMATS+'. No se ha copiado nada.</p><div class="acts"><button class="btn" type="button" data-k="err-r" data-a="add">Elegir otro archivo</button><button class="btn q" type="button" data-k="err-x" data-a="errx">Descartar</button></div></div>'}
+ return ''}
+function empty(dev){
+ return '<section class="empty" aria-labelledby="et-'+dev+'">'+ic('file','big')+'<h2 id="et-'+dev+'">Aún no tienes archivos</h2><p>Los audios que ya tengas (episodios bajados con otra app, MP3 del móvil) se copian dentro de la app y suenan en el reproductor de siempre, con tu progreso. Formatos admitidos: '+FORMATS+'. Cuatro formas de traerlos:</p><ul class="ways">'+
+ '<li><span class="n" aria-hidden="true">1</span><div><h3>Añadir audio<span class="chip">Todas las plataformas</span></h3><p>Elige archivos con el selector del sistema.</p></div></li>'+
+ '<li><span class="n" aria-hidden="true">2</span><div><h3>Abrir con / Compartir<span class="chip">iOS · Android</span></h3><p>Desde Archivos, Descargas o WhatsApp, elige BlackholeCast.</p></div></li>'+
+ '<li><span class="n" aria-hidden="true">3</span><div><h3>Arrastrar<span class="chip">Escritorio</span></h3><p>Suelta audios sobre la ventana.</p></div></li>'+
+ '<li><span class="n" aria-hidden="true">4</span><div><h3>Carpeta vigilada<span class="chip">Android</span></h3><p>Elige una carpeta y añadimos lo nuevo. En Ajustes › Almacenamiento.</p></div></li></ul>'+
+ '</section>'}
+/* controls */
+function lab(w,v){return (w==='sort'?SORTS:GROUPS).filter(function(x){return x[0]===v})[0][1]}
+function ctlBtnP(w){var v=S.v.p,o=S.ctl&&S.ctl.dev==='p'&&S.ctl.w===w;
+ return '<button class="ctlb'+(v[w]!==DEF[w]?' on':'')+'" type="button" data-k="ctl-'+w+'-p" data-a="ctl" data-w="'+w+'" data-dev="p" aria-haspopup="dialog" aria-expanded="'+o+'"><span class="tt"><span class="l">'+(w==='sort'?'Ordenar por':'Agrupar por')+'</span><span class="v">'+lab(w,v[w])+'</span></span>'+ic('chd')+'</button>'}
+function ctlP(){return '<div class="ctl" role="group" aria-label="Ordenar y agrupar">'+ctlBtnP('sort')+ctlBtnP('group')+'</div><p class="ctn">'+ic('info')+'Se guarda en este dispositivo. No se sincroniza.</p>'}
+function menuD(w){var cur=S.v.d[w];
+ return '<div class="menu dm" role="menu" aria-labelledby="cl-'+w+'">'+(w==='sort'?SORTS:GROUPS).map(function(o){var on=o[0]===cur;return '<button role="menuitemradio" type="button" aria-checked="'+on+'" data-k="mi-'+w+'-'+o[0]+'" data-a="setv" data-dev="d" data-w="'+w+'" data-v="'+o[0]+'"><span class="ck">'+(on?ic('check'):'')+'</span><span class="t2"><span>'+o[1]+'</span><small>'+o[2]+'</small></span></button>'}).join('')+'</div>'}
+function ctlBtnD(w){var v=S.v.d,o=S.ctl&&S.ctl.dev==='d'&&S.ctl.w===w;
+ return '<div class="cg"><span class="cl" id="cl-'+w+'">'+(w==='sort'?'Ordenar por':'Agrupar por')+'</span><div class="dw"><button class="ctlb d'+(v[w]!==DEF[w]?' on':'')+'" type="button" id="cb-'+w+'" aria-labelledby="cl-'+w+' cb-'+w+'" data-k="ctl-'+w+'-d" data-a="ctl" data-w="'+w+'" data-dev="d" aria-haspopup="menu" aria-expanded="'+o+'"><span class="v">'+lab(w,v[w])+'</span>'+ic('chd')+'</button>'+(o?menuD(w):'')+'</div></div>'}
+function ctlD(){return '<div class="ctl d" role="group" aria-label="Ordenar y agrupar">'+ctlBtnD('sort')+ctlBtnD('group')+'<p class="ctn d">'+ic('info')+'Se guarda en este dispositivo. No se sincroniza.</p></div>'}
+function sheetP(){var c=S.ctl;if(!c||c.dev!=='p')return '';
+ var w=c.w,t=w==='sort'?'Ordenar por':'Agrupar por',cur=S.v.p[w];
+ return '<div class="ov"><div class="scrim" data-a="ctlx"></div><div class="sheet'+(c.fresh?' in':'')+'" role="dialog" aria-modal="true" aria-labelledby="sh-t"><h2 id="sh-t">'+t+'</h2><fieldset><legend class="vh">'+t+'</legend>'+
+ (w==='sort'?SORTS:GROUPS).map(function(o){return '<label class="opt"><input type="radio" name="sh-'+w+'" value="'+o[0]+'" data-k="o-'+w+'-'+o[0]+'" data-a="setv" data-dev="p" data-w="'+w+'" data-v="'+o[0]+'"'+(o[0]===cur?' checked':'')+'><span class="t2"><span>'+o[1]+'</span><small>'+o[2]+'</small></span>'+(o[0]===DEF[w]?'<span class="def">Por defecto</span>':'')+'</label>'}).join('')+
+ '</fieldset><button class="btn pri" type="button" data-k="sh-done" data-a="ctlx">Listo</button></div></div>'}
+/* se borrará pronto */
+function soonHead(dev){return '<div class="hd"><h2 class="sec" id="soon-h-'+dev+'" tabindex="-1">Se borrará pronto<small>'+soonList().length+'</small></h2><button class="lnk" type="button" data-k="soon-set-'+dev+'" data-a="'+(dev==='p'?'pv':'dv')+'" data-v="storage">Ajustes de borrado</button></div><p class="exp">'+expl()+'</p>'}
+function soonP(){var s=soonList();if(!s.length)return '';
+ return '<section class="soonc p" aria-labelledby="soon-h-p">'+soonHead('p')+'<ul class="lst">'+s.map(function(f){return phoneRow(f,'none','s')}).join('')+'</ul></section>'}
+function sRowD(f){
+ return '<li><div class="srow"><button class="pl2" type="button" data-k="play-ds'+f.id+'" data-a="play" data-id="'+f.id+'" aria-label="Reproducir '+esc(f.title)+'">'+cover(f)+'<span style="min-width:0;flex:1"><h3>'+esc(f.title)+'</h3><p class="m">'+meta(f,'none')+' · Sin escuchar · '+dur(f.dur)+'</p><p class="due">'+ic('clock')+dueTxt(f)+'</p></span></button>'+keepBtn(f,'d')+moreBtn(f,'d','s')+'</div>'+menu(f,'d','s')+'</li>'}
+function soonD(){var s=soonList();if(!s.length)return '';
+ return '<section class="soonc d" aria-labelledby="soon-h-d">'+soonHead('d')+'<ul class="lst">'+s.map(sRowD).join('')+'</ul></section>'}
+/* phone */
+function phoneRow(f,mode,ctx){
+ return '<li><div class="fr"><button class="frb" type="button" data-k="play-p'+ctx+f.id+'" data-a="play" data-id="'+f.id+'" aria-label="Reproducir '+esc(f.title)+'">'+cover(f)+'<span class="tx"><h3>'+esc(f.title)+'</h3><p class="m">'+meta(f,mode)+'</p>'+statPhone(f,ctx==='s')+'</span></button>'+moreBtn(f,'p',ctx)+'</div>'+menu(f,'p',ctx)+
+ (ctx==='s'?'<div class="sa"><span>Sin escuchar · '+dur(f.dur)+'</span>'+keepBtn(f,'p')+'</div>':'')+'</li>'}
+function groupBlock(dev,g,i,mode,rowFn){
+ var open=!S.v[dev].col[g.key],id='gp-'+dev+'-'+i;
+ return '<section class="gb"><h2 class="gh"><button class="ghb '+dev+'" type="button" data-k="gh-'+dev+i+'" data-a="gtog" data-dev="'+dev+'" data-g="'+esc(g.key)+'" aria-expanded="'+open+'" aria-controls="'+id+'">'+ic('chd','chv')+'<span class="tx"><span class="nm">'+esc(g.name)+'</span><span class="ct">'+gsub(g,mode)+'</span></span></button></h2><ul class="'+(dev==='p'?'lst g':'dl')+'" id="'+id+'"'+(open?'':' hidden')+'>'+g.items.map(rowFn).join('')+'</ul></section>'}
+function phoneListBody(){
+ var mode=S.v.p.group,l=sorted('p');
+ if(mode==='none')return '<ul class="lst">'+l.map(function(f){return phoneRow(f,mode,'l')}).join('')+'</ul>';
+ return groupsOf(l,mode).map(function(g,i){return groupBlock('p',g,i,mode,function(f){return phoneRow(f,mode,'l')})}).join('')}
+function phoneList(){
+ var h='<header class="sh1"><button class="crumb" type="button" data-k="back-lib" data-a="pv" data-v="lib">'+ic('back')+'Biblioteca</button><h1>Mis archivos</h1><p class="sub">'+count()+'<span aria-hidden="true">·</span>Solo en este dispositivo</p></header>'+
+ '<div style="padding:6px 24px 0"><button class="btn pri" type="button" data-k="add-p" data-a="add" data-dev="p" style="width:100%">'+ic('plus')+'Añadir audio</button><p class="fmt">Formatos admitidos: '+FORMATS+'.</p></div>'+importCard('p');
+ if(!S.files.length)return h+empty('p');
+ return h+ctlP()+soonP()+phoneListBody()+'<div style="height:16px"></div>'}
+function phoneLib(){var s=soonList().length;
+ return '<header class="sh1" style="display:flex;justify-content:space-between;align-items:baseline"><h1>Biblioteca</h1><span class="kick">Sáb 19 dic</span></header>'+
+ '<div style="padding:4px 24px 0"><div class="seg" role="group" aria-label="Vista de la biblioteca"><button type="button" aria-pressed="true">'+ic('folder')+'Carpetas</button><button type="button" aria-pressed="false" data-a="toast" data-dev="p" data-m="Fuera de esta propuesta">'+ic('grid')+'Todos</button></div></div>'+
+ '<button class="entry" type="button" data-k="entry" data-a="pv" data-v="files" aria-label="Mis archivos, '+count()+(s?', '+soonCount():'')+'">'+'<span class="cv" aria-hidden="true">'+ic('file')+'</span><span><h3>Mis archivos</h3><p>'+count()+(s?' · <b class="soonb">'+soonCount()+'</b>':'')+'</p></span>'+ic('next')+'</button>'+
+ '<div class="sh"><h2 class="sec">Carpetas<small>2</small></h2></div><div class="fold"><div>'+ic('folder','sm')+'Cine y series<small>3</small></div><div>'+ic('folder','sm')+'Humor<small>1</small></div></div>'+
+ '<div class="sh"><h2 class="sec">Suscripciones<small>24</small></h2></div><div class="grid3">'+
+ [['OE','La Órbita de Endor','#1b2a4a','#3b5a9a'],['CV','Carne de Videoclub','#5a1a1a','#a0431f'],['BS','Batseñales','#3a3210','#7a6a1a'],['NSN','Nadie Sabe Nada','#3a2a10','#8a5a1a'],['HH','Hoy por Hoy','#0d3a5c','#1f6f8b'],['RA','Radio Ambulante','#123a2a','#2a7a5a']].map(function(c){return '<div><span class="cv" style="--a:'+c[2]+';--b:'+c[3]+'" aria-hidden="true">'+c[0]+'</span><h3>'+c[1]+'</h3></div>'}).join('')+'</div><div style="height:16px"></div>'}
+function you(){
+ var r=function(i,t,s,a,k){return '<li style="border-bottom:1px solid var(--hair)"><button class="frb" style="padding-left:24px;width:100%" type="button" '+(a?'data-k="'+k+'" data-a="'+a[0]+'" data-v="'+a[1]+'"':'data-a="toast" data-dev="p" data-m="Fuera de esta propuesta"')+'>'+ic(i)+'<span class="tx"><h3>'+t+'</h3>'+(s?'<p class="m">'+s+'</p>':'')+'</span>'+ic('next')+'</button></li>'};
+ return '<header class="sh1"><h1>Tú</h1></header><ul class="lst">'+r('hist','Historial','')+r('dl','Descargas','3,2 GB')+r('gear','Ajustes › Almacenamiento','Autoborrado de Mis archivos',['pv','storage'],'to-st')+'</ul>'}
+function storage(dev){
+ var back=dev==='p'?'<button class="crumb" type="button" data-k="back-you" data-a="pv" data-v="'+S.back+'">'+ic('back')+(S.back==='files'?'Mis archivos':'Ajustes')+'</button>':'<p class="sub" style="margin-bottom:2px">Ajustes</p>';
+ var mf=total(),dl=3200,all=mf+dl,off=S.st.fin==='never'&&S.st.unp==='never',px=dev==='d'?'28px':'24px';
+ var h='<header class="sh1" style="'+(dev==='d'?'padding:14px 28px 6px':'')+'">'+back+'<h1>Almacenamiento</h1></header>'+
+ '<div class="card" style="'+(dev==='d'?'margin:8px 28px 0':'')+'"><div class="use"><b>Usado por la app</b><span>'+size(all)+'</span></div><div class="ubar" role="img" aria-label="Mis archivos '+size(mf)+', descargas 3,2 GB"><i style="width:'+(mf/all*100)+'%;background:var(--text)"></i><i style="width:'+(dl/all*100)+'%;background:var(--corona)"></i></div><div class="legend"><span><i style="background:var(--text)"></i>Mis archivos <b>'+size(mf)+'</b></span><span><i style="background:var(--corona)"></i>Descargas <b>3,2 GB</b></span></div></div>'+
+ '<div class="sh" style="'+(dev==='d'?'padding:18px 28px 0':'')+'"><h2 class="sec">Mis archivos: borrado automático</h2></div><p class="grp" style="font-size:13px;line-height:1.5;color:var(--muted);margin:4px '+px+' 0">'+(off?'Está desactivado. ':'')+'Se borra la copia dentro de la app; el archivo original no se toca.</p>';
+ var gs=dev==='d'?'margin:14px 28px 0':'';
+ function grp(key,leg,desc,opts){
+  var cur=S.st[key],hint='';
+  var o=opts.map(function(x){if(x[0]===cur)hint=x[2];return '<label class="opt"><input type="radio" name="'+key+'-'+dev+'" value="'+x[0]+'" data-k="'+key+'-'+x[0]+'-'+dev+'" data-a="set" data-key="'+key+'" data-v="'+x[0]+'"'+(x[0]===cur?' checked':'')+'>'+x[1]+(x[0]==='never'?'<span class="def">Por defecto</span>':'')+'</label>'}).join('');
+  if(key==='unp'&&cur!=='never'){var n=soonList().length;hint+=' '+(n?pl(n,'archivo se borrará','archivos se borrarán')+' en los próximos 7 días.':'Ninguno se borrará en los próximos 7 días.')}
+  return '<fieldset class="grp" style="'+gs+'"><legend>'+leg+'</legend><p class="d">'+desc+'</p>'+o+'<p class="hint" aria-live="polite">'+hint+'</p></fieldset>'}
+ h+=grp('fin','Archivos escuchados','Cuenta desde que terminas de escucharlos.',FIN)+grp('unp','Archivos sin escuchar','Cuenta desde que los añadiste. Antes de borrar, aviso 7 días antes.',UNP);
+ if(S.android&&dev==='p'){
+  h+='<div class="grp" style="margin-bottom:12px;padding-top:16px;border-top:1px solid var(--hair)"><div class="wrow"><div style="flex:1;min-width:0"><h3>Carpeta vigilada<span class="chip">Solo Android</span></h3><p>'+(S.st.folder?'Descargas/Kaos2 · añade lo nuevo al abrir la app':'Ninguna. Elige una carpeta y añadimos sus audios nuevos al abrir la app.')+'</p></div><button class="btn" type="button" data-k="folder" data-a="folder">'+(S.st.folder?'Quitar':'Elegir carpeta')+'</button></div></div>'}
+ h+='<p class="fmt" style="margin:8px '+px+' 24px">En este diseño «Sin escuchar» viene en 30 días para enseñar «Se borrará pronto». Por defecto, los dos están en Nunca.</p>';
+ return h}
+function phone(){
+ var v=S.pv,scr;
+ if(v==='lib')scr=phoneLib();else if(v==='files')scr=phoneList();else if(v==='you')scr=you();else if(v==='storage')scr=storage('p');else scr='';
+ var cur=v==='files'?'lib':v==='storage'?(S.back==='files'?'lib':'you'):v;
+ var tabs=[['home','Inicio','home'],['lib','Biblioteca','lib'],['queue','Siguiente','queue'],['search','Buscar','search'],['person','Tú','you']];
+ var nav='<nav class="bnav" aria-label="Principal">'+tabs.map(function(t){var real=(t[2]==='lib'||t[2]==='you');return '<button type="button" data-k="tab-'+t[2]+'" '+(real?'data-a="pv" data-v="'+t[2]+'"':'data-a="toast" data-dev="p" data-m="Fuera de esta propuesta"')+(cur===t[2]?' aria-current="page"':'')+'>'+ic(t[0])+'<span>'+t[1]+'</span></button>'}).join('')+'</nav>';
+ return '<div class="sbar" aria-hidden="true"><span>9:41</span><span>sáb 19 dic</span></div><main class="scr" id="scr-p" aria-label="'+(v==='files'?'Mis archivos':v==='lib'?'Biblioteca':v==='you'?'Tú':'Almacenamiento')+'">'+scr+'</main>'+nav+dlg('p')+sheetP()}
+/* desktop */
+function deskRow(f,mode){
+ var c;
+ if(f.done)c='<span class="done">'+ic('check')+'Terminado</span>';
+ else if(f.pos>0)c='<span>Quedan '+dur(f.dur-f.pos)+'</span>'+progress(Math.round(f.pos/f.dur*100));
+ else c='<span>Sin escuchar</span>'+(isSoon(f)?'<span class="chip soon">'+ic('clock')+dueTxt(f)+'</span>':'');
+ return '<li><div class="drow"><button class="pl" type="button" data-k="play-dl'+f.id+'" data-a="play" data-id="'+f.id+'" aria-label="Reproducir '+esc(f.title)+'">'+cover(f)+'<span style="min-width:0"><h3>'+esc(f.title)+'</h3><p class="m">'+meta(f,mode)+'</p></span><span class="c">'+dur(f.dur)+'</span><span class="stc">'+c+'</span><span class="c">'+addedTxt(f)+'</span></button>'+moreBtn(f,'d','l')+'</div>'+menu(f,'d','l')+'</li>'}
+function deskList(){
+ var mode=S.v.d.group,l=sorted('d'),h='<div class="thead" aria-hidden="true"><span></span><span>Título</span><span>Duración</span><span>Estado</span><span>Añadido</span><span></span></div>';
+ var row=function(f){return deskRow(f,mode)};
+ if(mode==='none')return h+'<ul class="dl">'+l.map(row).join('')+'</ul>';
+ return h+groupsOf(l,mode).map(function(g,i){return groupBlock('d',g,i,mode,row)}).join('')}
+function deskMain(){
+ if(S.dv==='storage')return '<main class="col" style="flex:1;overflow:auto" aria-label="Almacenamiento">'+storage('d')+'</main>';
+ var h='<main class="col" style="flex:1;overflow:auto" aria-label="Mis archivos"><div class="dtop"><div><h1>Mis archivos</h1><p>'+count()+' · Solo en este dispositivo</p></div><button class="btn pri" type="button" data-k="add-d" data-a="add" data-dev="d">'+ic('plus')+'Añadir audio</button></div>'+
+ '<div class="drop" id="drop">'+ic('tray')+'<span>Arrastra aquí archivos de audio desde el Finder o el Explorador para añadirlos. Formatos admitidos: '+FORMATS+'.</span></div><div style="padding:0 28px">'+importCard('d')+'</div>';
+ if(!S.files.length)return h.replace('<div style="padding:0 28px">','<div style="padding:0 4px">')+'<div style="max-width:560px">'+empty('d')+'</div></main>';
+ return h+ctlD()+soonD()+deskList()+'<div style="height:16px;flex:none"></div></main>'}
+function desk(){
+ var cur=function(v){return S.dv===v?' aria-current="page"':''};
+ var nb=function(i,t,k){return '<li><button class="navs" type="button" data-k="s-'+k+'" data-a="toast" data-dev="d" data-m="Fuera de esta propuesta">'+ic(i)+'<span>'+t+'</span></button></li>'};
+ return '<nav class="side" aria-label="Destinos"><p class="brand">BlackholeCast</p><ul>'+nb('home','Inicio','h')+nb('lib','Biblioteca','b')+nb('queue','Siguiente','q')+nb('search','Buscar','s')+'</ul><p class="kick">Tus carpetas</p><ul>'+
+ '<li><button class="navs" type="button" data-a="toast" data-dev="d" data-m="Fuera de esta propuesta">'+ic('folder')+'<span>Cine y series</span><span class="n">3</span></button></li><li><button class="navs" type="button" data-a="toast" data-dev="d" data-m="Fuera de esta propuesta">'+ic('folder')+'<span>Humor</span><span class="n">1</span></button></li>'+
+ '<li><button class="navs" type="button" data-k="s-files" data-a="dv" data-v="files"'+cur('files')+'>'+ic('file')+'<span>Mis archivos</span><span class="n">'+S.files.length+'</span></button></li></ul>'+
+ '<div class="foot"><button class="navs" type="button" data-k="s-set" data-a="dv" data-v="storage"'+cur('storage')+'>'+ic('gear')+'<span>Ajustes</span></button></div></nav>'+deskMain()+dlg('d')}
+function dlg(dev){
+ if(!S.dlg||S.dlg.dev!==dev)return '';
+ var f=find(S.dlg.id);if(!f)return '';
+ if(S.dlg.type==='rename')return '<div class="modal"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">Renombrar</h2><p>Solo cambia el título en la app, no el nombre del archivo.</p><label class="vh" for="rn">Título</label><input id="rn" type="text" value="'+esc(f.title)+'" data-k="rn"><div class="acts"><button class="btn" type="button" data-a="dcancel">Cancelar</button><button class="btn pri" type="button" data-a="dok">Guardar</button></div></div></div>';
+ return '<div class="modal"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">¿Eliminar «'+esc(f.title)+'»?</h2><p>Se borra la copia guardada en la app ('+size(f.mb)+') y tu progreso. El archivo original no se toca.</p><div class="acts"><button class="btn" type="button" data-k="dc" data-a="dcancel">Cancelar</button><button class="btn" type="button" data-a="dok" style="border-color:var(--text)">Eliminar</button></div></div></div>'}
+function render(){
+ var ae=document.activeElement,k=ae&&ae.dataset&&ae.dataset.k;
+ var sp=document.getElementById('scr-p'),top=sp?sp.scrollTop:0,sd=document.querySelector('#desk main'),dtop=sd?sd.scrollTop:0;
+ document.getElementById('phone').innerHTML=phone();document.getElementById('desk').innerHTML=desk();
+ sp=document.getElementById('scr-p');if(sp)sp.scrollTop=top;sd=document.querySelector('#desk main');if(sd)sd.scrollTop=dtop;
+ if(S.ctl)S.ctl.fresh=false;
+ if(S.menu){var b=document.querySelector('[data-k="'+mk(S.menu)+'"]');if(b&&!S.menu.up){var m=b.closest('li').querySelector('.menu'),sc=b.closest('main');if(m&&sc&&m.getBoundingClientRect().bottom>sc.getBoundingClientRect().bottom-4){S.menu.up=true;return render()}}}
+ if(k){var n=document.querySelector('[data-k="'+k+'"]');if(n)n.focus()}
+ var d=document.querySelector('.dlg input,.dlg button');if(S.dlg&&d&&!(ae&&ae.closest&&ae.closest('.dlg'))){(document.querySelector('.dlg input')||document.querySelector('.dlg [data-k="dc"]')||d).focus()}
+ var dr=document.getElementById('drop');if(dr)bindDrop(dr);
+ document.getElementById('d-auto').setAttribute('aria-pressed',S.st.unp!=='never')}
+var tt={};
+function toast(dev,m){var e=document.getElementById('toast-'+dev);e.textContent=m;clearTimeout(tt[dev]);tt[dev]=setTimeout(function(){e.textContent=''},3600)}
+function startImport(dev,name,mb){
+ clearInterval(S.timer);S.err=null;S.imp={dev:dev,name:name,mb:mb,pct:0};render();
+ S.timer=setInterval(function(){if(!S.imp)return clearInterval(S.timer);S.imp.pct=Math.min(100,S.imp.pct+14);
+  if(S.imp.pct>=100){clearInterval(S.timer);var i=S.imp;S.imp=null;var base=i.name.replace(/\.[^.]+$/,'');S.files.push({id:S.nid++,title:base,artist:'',album:'',dur:2400,pos:0,mb:i.mb,added:0,tags:0,src:'Importado ahora'});toast(i.dev,'Añadido: «'+base+'»');S.pv=S.pv==='lib'&&i.dev==='p'?'files':S.pv;render()}
+  else render()},320)}
+function fail(dev,name){clearInterval(S.timer);S.imp=null;S.err={dev:dev,name:name};if(dev==='p'&&S.pv!=='files')S.pv='files';render()}
+function pick(dev){var p=S.pool[S.pi++%S.pool.length];startImport(dev,p[0],p[1])}
+function bindDrop(el){
+ ['dragenter','dragover'].forEach(function(t){el.addEventListener(t,function(e){e.preventDefault();el.classList.add('over')})});
+ el.addEventListener('dragleave',function(){el.classList.remove('over')});
+ el.addEventListener('drop',function(e){e.preventDefault();el.classList.remove('over');var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return pick('d');if(OKEXT.test(f.name))startImport('d',f.name,Math.max(1,Math.round(f.size/1e6)));else fail('d',f.name)})}
+function closeCtl(){var c=S.ctl;if(!c)return;S.ctl=null;render();var n=document.querySelector('[data-k="ctl-'+c.w+'-'+c.dev+'"]');if(n)n.focus()}
+var act={
+ pv:function(t){S.menu=null;S.ctl=null;if(t.dataset.v==='storage')S.back=S.pv==='files'?'files':'you';S.pv=t.dataset.v;render();var s=document.getElementById('scr-p');if(s)s.scrollTop=0},
+ dv:function(t){S.menu=null;S.ctl=null;S.dv=t.dataset.v;render()},
+ toast:function(t){toast(t.dataset.dev,t.dataset.m)},
+ add:function(t){var d=t.dataset.dev||(S.err?S.err.dev:'p');S.menu=null;pick(d)},
+ impcancel:function(){clearInterval(S.timer);var d=S.imp.dev;S.imp=null;toast(d,'Importación cancelada');render()},
+ errx:function(){S.err=null;render()},
+ play:function(t){var f=find(+t.dataset.id);toast(t.closest('#desk')?'d':'p','Abre el reproductor normal: «'+f.title+'»'+(f.pos&&!f.done?', desde donde lo dejaste':''))},
+ more:function(t){var m={id:+t.dataset.id,dev:t.dataset.dev,ctx:t.dataset.ctx},o=S.menu&&mk(S.menu)===mk(m);S.ctl=null;S.menu=o?null:m;render();var i=document.querySelector('.menu button');if(S.menu&&i)i.focus()},
+ queue:function(t){var f=find(+t.dataset.id),dv=S.menu.dev;S.menu=null;render();toast(dv,'Añadido a Siguiente: «'+f.title+'»')},
+ heard:function(t){var f=find(+t.dataset.id),b=S.menu;f.done=!f.done;f.pos=f.done?f.dur:0;S.menu=null;render();var n=document.querySelector('[data-k="'+mk(b)+'"]');if(n)n.focus();toast(b.dev,f.done?'Marcado como escuchado':'Marcado como no escuchado')},
+ rename:function(t){S.dlg={type:'rename',id:+t.dataset.id,dev:S.menu.dev,from:mk(S.menu)};S.menu=null;render()},
+ delete:function(t){S.dlg={type:'delete',id:+t.dataset.id,dev:S.menu.dev,from:mk(S.menu)};S.menu=null;render()},
+ dcancel:function(){var f=S.dlg.from;S.dlg=null;render();var n=document.querySelector('[data-k="'+f+'"]');if(n)n.focus()},
+ dok:function(){var d=S.dlg,f=find(d.id);S.dlg=null;if(d.type==='rename'){var v=document.getElementById('rn')?document.getElementById('rn').value.trim():'';if(v)f.title=v;toast(d.dev,'Renombrado')}else{S.files=S.files.filter(function(x){return x.id!==d.id});toast(d.dev,'Eliminado: «'+f.title+'». El original sigue donde estaba.')}render()},
+ set:function(t){S.st[t.dataset.key]=t.dataset.v;render()},
+ folder:function(){S.st.folder=S.st.folder?null:'Descargas/Kaos2';render()},
+ keep:function(t){var f=find(+t.dataset.id),dev=t.dataset.dev;f.keep=1;S.menu=null;render();
+  var n=document.querySelector('#'+(dev==='p'?'phone':'desk')+' [data-a="keep"]')||document.getElementById('soon-h-'+dev)||document.querySelector('[data-k="ctl-sort-'+dev+'"]');if(n)n.focus();
+  toast(dev,'Conservado: «'+f.title+'». No se borrará solo.')},
+ ctl:function(t){var dev=t.dataset.dev,w=t.dataset.w;S.menu=null;
+  if(S.ctl&&S.ctl.dev===dev&&S.ctl.w===w)return closeCtl();
+  S.ctl={dev:dev,w:w,fresh:true};render();
+  var n=document.querySelector(dev==='p'?'.sheet input:checked':'.dm [aria-checked=true]');if(n)n.focus()},
+ ctlx:function(){closeCtl()},
+ setv:function(t){var dev=t.dataset.dev,w=t.dataset.w;S.v[dev][w]=t.dataset.v;
+  if(t.tagName==='INPUT'&&S.kb){render();return}
+  var c=S.ctl;S.ctl=null;render();var n=c&&document.querySelector('[data-k="ctl-'+c.w+'-'+c.dev+'"]');if(n)n.focus()},
+ gtog:function(t){var v=S.v[t.dataset.dev],g=t.dataset.g;v.col[g]=!v.col[g];t.setAttribute('aria-expanded',String(!v.col[g]));document.getElementById(t.getAttribute('aria-controls')).hidden=!!v.col[g]}
+};
+document.addEventListener('keydown',function(){S.kb=true},true);
+document.addEventListener('pointerdown',function(){S.kb=false},true);
+document.addEventListener('click',function(e){var t=e.target.closest('[data-a]'),rr=false;
+ if(!t){if(S.menu&&!e.target.closest('.menu')){S.menu=null;rr=true}if(S.ctl&&S.ctl.dev==='d'&&!e.target.closest('.dw')){S.ctl=null;rr=true}if(rr)render();return}
+ if(t.tagName==='INPUT')return;
+ if(S.menu&&!t.closest('.menu')&&t.dataset.a!=='more'){S.menu=null;rr=true}
+ if(S.ctl&&S.ctl.dev==='d'&&!t.closest('.dw')){S.ctl=null;rr=true}
+ act[t.dataset.a](t);if(rr)render()});
+document.addEventListener('change',function(e){var t=e.target;if(!t.dataset)return;if(t.dataset.a==='set')act.set(t);else if(t.dataset.a==='setv')act.setv(t)});
+document.addEventListener('keydown',function(e){
+ if(e.key==='Escape'){if(S.dlg){return act.dcancel()}if(S.ctl)return closeCtl();if(S.menu){var m=S.menu;S.menu=null;render();var n=document.querySelector('[data-k="'+mk(m)+'"]');if(n)n.focus()}return}
+ if((S.menu||(S.ctl&&S.ctl.dev==='d'))&&/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)){var it=[].slice.call(document.querySelectorAll('.menu [role^=menuitem]')),i=it.indexOf(document.activeElement);if(i<0)return;e.preventDefault();it[e.key==='Home'?0:e.key==='End'?it.length-1:(i+(e.key==='ArrowDown'?1:it.length-1))%it.length].focus();return}
+ if(e.key==='ArrowDown'&&e.target.classList&&e.target.classList.contains('ctlb')&&e.target.dataset.dev==='d'&&!(S.ctl&&S.ctl.dev==='d'&&S.ctl.w===e.target.dataset.w)){e.preventDefault();act.ctl(e.target);return}
+ if(e.key==='Tab'&&S.ctl&&S.ctl.dev==='d'){e.preventDefault();return closeCtl()}
+ if(e.key==='Tab'&&S.ctl&&S.ctl.dev==='p'){var f=[].slice.call(document.querySelectorAll('.sheet input:checked,.sheet button'));if(!f.length)return;var a=f.indexOf(document.activeElement);if(e.shiftKey&&a<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&a===f.length-1){e.preventDefault();f[0].focus()}return}
+ if(S.dlg&&e.key==='Tab'){var g=[].slice.call(document.querySelectorAll('.dlg input,.dlg button'));if(!g.length)return;var b=g.indexOf(document.activeElement);if(e.shiftKey&&b<=0){e.preventDefault();g[g.length-1].focus()}else if(!e.shiftKey&&b===g.length-1){e.preventDefault();g[0].focus()}}
+ if(S.dlg&&e.key==='Enter'&&e.target.id==='rn'){e.preventDefault();act.dok()}});
+function plat(a){S.android=a;document.getElementById('pf-a').setAttribute('aria-pressed',a);document.getElementById('pf-i').setAttribute('aria-pressed',!a);render()}
+document.getElementById('pf-a').onclick=function(){plat(true)};document.getElementById('pf-i').onclick=function(){plat(false)};
+document.getElementById('d-imp').onclick=function(){S.pv='files';S.ctl=null;pick('p')};
+document.getElementById('d-err').onclick=function(){S.pv='files';S.ctl=null;fail('p','entrevista-final.wma')};
+document.getElementById('d-auto').onclick=function(){S.st.unp=S.st.unp==='never'?'d30':'never';S.menu=null;render()};
+document.getElementById('d-empty').onclick=function(){if(S.files.length){S.backup=S.files;S.files=[];S.pv='files'}else{S.files=S.backup||F0();S.backup=null}S.menu=null;S.ctl=null;render()};
+render();
+})();
+</script></body></html>

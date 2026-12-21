@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/download.dart';
 import '../../domain/episode_state_repository.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
@@ -61,6 +62,8 @@ Future<void> showEpisodeActionsMenu(
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
   final feed = podcast.feedUrl;
+  // A file of My files: no download, archive or detail screen.
+  final isLocal = isLocalFeedUrl(feed);
   final EpisodeState state;
   final EpisodeDownload? download;
   if (known != null) {
@@ -70,7 +73,9 @@ Future<void> showEpisodeActionsMenu(
     state = await ref
         .read(episodeStateRepositoryProvider)
         .get(feed, episode.guid);
-    download = await ref.read(downloadManagerProvider).get(feed, episode.guid);
+    download = isLocal
+        ? null
+        : await ref.read(downloadManagerProvider).get(feed, episode.guid);
   }
   final canTranscribe = await canTranscribeEpisode(ref, podcast, episode);
   if (!context.mounted) return;
@@ -89,7 +94,7 @@ Future<void> showEpisodeActionsMenu(
     items: [
       for (final item in leading)
         PopupMenuItem<Object>(value: item, child: Text(item.label)),
-      if (download == null)
+      if (download == null && !isLocal)
         PopupMenuItem(
           value: _EpisodeAction.download,
           child: Text(l10n.episodeDownload),
@@ -121,25 +126,27 @@ Future<void> showEpisodeActionsMenu(
             child: Text(l10n.episodeMenuAddLast),
           ),
       ],
-      if (state.archived)
-        PopupMenuItem(
-          value: _EpisodeAction.unarchive,
-          child: Text(l10n.episodeMenuUnarchive),
-        )
-      else
-        PopupMenuItem(
-          value: _EpisodeAction.archive,
-          child: Text(l10n.episodeMenuArchive),
-        ),
+      if (!isLocal)
+        if (state.archived)
+          PopupMenuItem(
+            value: _EpisodeAction.unarchive,
+            child: Text(l10n.episodeMenuUnarchive),
+          )
+        else
+          PopupMenuItem(
+            value: _EpisodeAction.archive,
+            child: Text(l10n.episodeMenuArchive),
+          ),
       if (canTranscribe)
         PopupMenuItem(
           value: _EpisodeAction.transcribe,
           child: Text(l10n.transcribeEpisodeAction),
         ),
-      PopupMenuItem(
-        value: _EpisodeAction.notes,
-        child: Text(l10n.episodeMenuDetails),
-      ),
+      if (!isLocal)
+        PopupMenuItem(
+          value: _EpisodeAction.notes,
+          child: Text(l10n.episodeMenuDetails),
+        ),
       if (onSelect != null)
         PopupMenuItem(
           value: _EpisodeAction.select,

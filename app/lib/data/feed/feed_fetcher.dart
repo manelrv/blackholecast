@@ -59,6 +59,18 @@ class FeedFetchException implements Exception {
       '${statusCode == null ? '' : ', $statusCode'}): $message';
 }
 
+/// Throws [FeedFetchException] unless [url] is `https` on one of [hosts].
+void requireHttpsHost(Uri url, Set<String> hosts) {
+  if (url.scheme.toLowerCase() == 'https' &&
+      hosts.contains(url.host.toLowerCase())) {
+    return;
+  }
+  throw const FeedFetchException(
+    FeedFetchErrorKind.invalidUrl,
+    'the URL is not on an allowed host',
+  );
+}
+
 /// Downloads a feed over HTTP and parses it with [FeedParser].
 ///
 /// - Every request carries [userAgent].
@@ -81,6 +93,7 @@ class FeedFetcher {
     this._maxBytes = 20 * 1024 * 1024,
     this._maxRedirects = 5,
     this._isolateMinBytes = defaultIsolateMinBytes,
+    this._httpsHosts,
   });
 
   final http.Client _client;
@@ -90,6 +103,11 @@ class FeedFetcher {
   final int _maxBytes;
   final int _maxRedirects;
   final int _isolateMinBytes;
+
+  /// When set, the feed URL and every redirect target must be `https` on one
+  /// of these hosts; a target outside them is refused before any request is
+  /// sent to it. Null (the default) keeps the usual policy: any http(s) URL.
+  final Set<String>? _httpsHosts;
 
   /// Bodies of at least this many bytes are decoded, hashed and parsed in a
   /// short-lived isolate, smaller ones in place. Measured on a desktop
@@ -111,6 +129,8 @@ class FeedFetcher {
     int maxEpisodes = defaultEpisodeCap,
   }) async {
     _requireHttp(feedUrl);
+    final httpsHosts = _httpsHosts;
+    if (httpsHosts != null) requireHttpsHost(feedUrl, httpsHosts);
     if (feedUrl.userInfo.isNotEmpty &&
         credentialsFromUserInfo(feedUrl) == null) {
       // Malformed percent escape. Fixed text: the userinfo is a secret.
@@ -147,6 +167,7 @@ class FeedFetcher {
     int maxEpisodes,
     _Cancelled cancelled,
   ) async {
+    final httpsHosts = _httpsHosts;
     final subscribedUrl = _withoutUserInfo(feedUrl);
     String? authorization = _basicAuth(credentials, feedUrl);
 
@@ -208,6 +229,7 @@ class FeedFetcher {
           );
         }
         _requireHttp(target, redirect: true);
+        if (httpsHosts != null) requireHttpsHost(target, httpsHosts);
         if (target.scheme != url.scheme ||
             target.host != url.host ||
             target.port != url.port) {

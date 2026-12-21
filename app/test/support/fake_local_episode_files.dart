@@ -22,14 +22,18 @@ class FakeLocalEpisodeFiles implements LocalEpisodeFiles {
   Object? error;
   var gated = false;
 
+  /// GUIDs whose [pin] is refused (a file that is being deleted).
+  final refusePin = <String>{};
+
   /// After this many lookups the files are gone (a download removed
   /// meanwhile); null keeps them.
   int? vanishAfterLookups;
 
   @override
-  void pin(Uri feedUrl, String guid) {
+  bool pin(Uri feedUrl, String guid) {
     pinCalls.add(('pin', feedUrl, guid));
     events.add('pin:$guid');
+    return !refusePin.contains(guid);
   }
 
   @override

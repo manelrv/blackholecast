@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/listening_history.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast.dart';
 import '../../domain/plain_text.dart' show decodeHtmlEntities;
 import '../../domain/podcast_repository.dart';
@@ -98,6 +99,17 @@ class DriftHistoryRepository implements HistoryRepository {
     final deviceId = await _db.deviceId();
     final length = episode.duration ?? duration;
     await _db.transaction(() async {
+      // A file of My files that was deleted since the listen was counted (the
+      // recorder writes a moment later): no row for a file that is gone. The
+      // check shares the transaction of `LocalFileLibrary.delete`, so the
+      // delete either comes after this write and removes its row, or comes
+      // first and this writes nothing.
+      if (isLocalFeedUrl(key)) {
+        final file = await (_db.select(
+          _db.localFiles,
+        )..where((f) => f.id.equals(episode.guid))).getSingleOrNull();
+        if (file == null) return;
+      }
       final stored =
           await (_db.select(_db.listeningHistory)..where(
                 (r) => r.feedUrl.equals(key) & r.guid.equals(episode.guid),
@@ -191,10 +203,13 @@ class DriftHistoryRepository implements HistoryRepository {
             ))
             .write(_tombstone(at, deviceId));
       }
-      final first = await _db.allocateOutboxGenerations(rows.length);
+      // Entries of My files are cleared too, but never synced (S4).
+      final synced = rows.where((r) => !isLocalFeedUrl(r.feedUrl)).toList();
+      if (synced.isEmpty) return rows.length;
+      final first = await _db.allocateOutboxGenerations(synced.length);
       await _db.batch((batch) {
         batch.insertAll(_db.syncOutbox, [
-          for (final (i, r) in rows.indexed)
+          for (final (i, r) in synced.indexed)
             SyncOutboxCompanion.insert(
               kind: SyncKind.history,
               itemKey: episodeStateKey(r.feedUrl, r.guid),

@@ -68,6 +68,16 @@ class AudioConnectionLost {
   String toString() => 'AudioConnectionLost';
 }
 
+/// [PlaybackState.error] for a file of My files that cannot be played because
+/// the automatic deletion is taking it right now (its pin was refused). Nothing
+/// was looked up or loaded; Resume or a new play tries again.
+class LocalFileUnavailable {
+  const LocalFileUnavailable();
+
+  @override
+  String toString() => 'LocalFileUnavailable';
+}
+
 /// What the player is doing right now. Immutable; [idle] means nothing is
 /// loaded.
 class PlaybackState {
@@ -322,6 +332,14 @@ abstract interface class EpisodePlayer {
   Future<void> playStation(RadioStation station);
 
   Future<void> pause();
+
+  /// Stops and forgets what is loaded (an episode or a station): the state
+  /// goes back to nothing loaded, with a new [PlaybackState.loadId], the
+  /// source is released and what the source still reports is ignored. Does
+  /// nothing when nothing is loaded. Unlike [pause] the item no longer shows
+  /// in the mini player, so it is what runs before the file behind it is
+  /// deleted.
+  Future<void> unload();
 
   /// Continues the loaded episode; retries it after an error. For a station it
   /// goes back to the live edge: a paused station is reconnected, not resumed.

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/download.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/transcription_jobs.dart';
 import '../../state/providers.dart';
 import 'transcript_sheet.dart' show hasReadableTranscript;
@@ -149,10 +150,14 @@ final transcriptEntryProvider = Provider.autoDispose<TranscriptEntry>((ref) {
     return const TranscriptEntry(TranscriptEntryKind.transcript);
   }
   if (!onDevice) return const TranscriptEntry(TranscriptEntryKind.none);
-  final isDownloaded = ref.watch(
-    podcastDownloadsProvider(key.feedUrl)
-        .select((v) => v.value?[key.guid]?.status == DownloadStatus.downloaded),
-  );
+  // A file of My files is already on the device: nothing to download first.
+  final isDownloaded =
+      isLocalFeedUrl(key.feedUrl) ||
+      ref.watch(
+        podcastDownloadsProvider(key.feedUrl).select(
+          (v) => v.value?[key.guid]?.status == DownloadStatus.downloaded,
+        ),
+      );
   return TranscriptEntry(
     isDownloaded
         ? TranscriptEntryKind.generate

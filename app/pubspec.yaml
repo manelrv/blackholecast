@@ -65,6 +65,9 @@ dependencies:
   just_audio_windows: ^0.2.4
   audio_service_win: ^0.1.0
   cupertino_http: ^3.2.0
+  # My files (I42, S6): ID3 and MP4 tags and the embedded cover of imported
+  # audio. Pure Dart, MIT.
+  audio_metadata_reader: ^1.8.1
 
 # just_audio 0.10.6 with two patches (adjustable silence skipping on Android;
 # ICY metadata reset on every load on all platforms, for live radio);

@@ -10,6 +10,11 @@ import '../../domain/opml_files.dart';
 /// listens. Cold start: native keeps the files opened before Dart was ready;
 /// [listen] collects them once with `takePending` (native then forwards later
 /// files with `open`). Malformed payloads are ignored.
+///
+/// An audio file (T5) arrives as `{name, audio: true, path}` (or `{name,
+/// audio: true, error}`): native copied it to a scratch file, because audio is
+/// too big for the byte payload. A `path` outside the incoming-audio folder
+/// ([isIncomingAudioPath]) is not trusted: the file arrives as unreadable.
 class MethodChannelIncomingOpmlSource implements IncomingOpmlSource {
   MethodChannelIncomingOpmlSource({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('blackholecast/opml_open');
@@ -47,6 +52,26 @@ class MethodChannelIncomingOpmlSource implements IncomingOpmlSource {
     final name = payload['name'];
     if (name is! String) return null;
     final error = payload['error'];
+    if (payload['audio'] == true) {
+      final path = payload['path'];
+      if (error is String) {
+        return OpenedOpmlFile(
+          fileName: name,
+          audio: true,
+          failure: error == 'tooLarge'
+              ? OpenedOpmlFailure.tooLarge
+              : OpenedOpmlFailure.unreadable,
+        );
+      }
+      if (path is! String) return null;
+      return isIncomingAudioPath(path)
+          ? OpenedOpmlFile(fileName: name, audio: true, path: path)
+          : OpenedOpmlFile(
+              fileName: name,
+              audio: true,
+              failure: OpenedOpmlFailure.unreadable,
+            );
+    }
     if (error is String) {
       return OpenedOpmlFile(
         fileName: name,

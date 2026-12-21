@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/download.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcription_jobs.dart';
@@ -164,6 +165,11 @@ Future<void> transcribeEpisode(
   Podcast podcast,
   Episode episode,
 ) async {
+  // A file of My files is already on the device: straight to the sheet.
+  if (isLocalFeedUrl(podcast.feedUrl)) {
+    await showTranscriptSheet(context, podcast: podcast, episode: episode);
+    return;
+  }
   final manager = ref.read(downloadManagerProvider);
   final pending = ref.read(pendingTranscriptionsProvider.notifier);
   final active = ref.read(transcriptionJobsProvider).active;

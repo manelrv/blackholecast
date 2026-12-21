@@ -67,6 +67,8 @@ import '../data/database/sync_keys.dart' show LocalSettings;
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_auto_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
+import '../data/local_files/drift_local_file_library.dart';
+import '../data/local_files/local_files_episode_files.dart';
 import '../data/network/connectivity_network_status.dart';
 import '../data/transcription/device_storage.dart';
 import '../data/transcription/engine_transcription_jobs.dart';
@@ -92,7 +94,9 @@ import '../domain/data_import.dart';
 import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
+import '../domain/file_drop.dart';
 import '../domain/downloader.dart';
+import '../domain/local_files.dart';
 import '../domain/clip_player.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_list.dart';
@@ -504,14 +508,19 @@ final transcriptIndexProvider = Provider<TranscriptIndex>(
 /// downloads (kept when a download is deleted), excluded from backups like the
 /// models.
 final generatedTranscriptStoreProvider = Provider<GeneratedTranscriptStore>(
-  (ref) => GeneratedTranscriptStore(
-    directory: () async {
-      final support = await appDataDirectory();
-      return Directory('${support.path}/generated_transcripts');
-    },
-    storage: PlatformDeviceStorage(),
-  ),
+  (ref) => openGeneratedTranscriptStore(),
 );
+
+/// The store of the transcripts generated on this device (one folder; every
+/// instance sees the same files).
+GeneratedTranscriptStore openGeneratedTranscriptStore() =>
+    GeneratedTranscriptStore(
+      directory: () async {
+        final support = await appDataDirectory();
+        return Directory('${support.path}/generated_transcripts');
+      },
+      storage: PlatformDeviceStorage(),
+    );
 
 /// Builds the "Export all your data" ZIP (D22 phase 5). Tests override it
 /// with a fake.
@@ -770,7 +779,7 @@ final transcriptionJobsProvider = Provider<TranscriptionJobs>((ref) {
   final jobs = EngineTranscriptionJobs(
     engine: ref.watch(transcriptionEngineProvider),
     models: ref.watch(transcriptionModelManagerProvider),
-    files: ref.watch(downloadManagerProvider),
+    files: ref.watch(localEpisodeFilesProvider),
     transcripts: ref.watch(episodeTranscriptsProvider),
     thermal: ref.watch(thermalMonitorProvider),
     foreground: ref.watch(transcriptionForegroundProvider),
@@ -848,6 +857,44 @@ final podcastDownloadsProvider =
           ref.watch(downloadManagerProvider).watchPodcast(feedUrl),
     );
 
+/// The user's own audio files (My files, I42). One instance; `bootstrapAudio`
+/// overrides it with the one the player resolves local files with.
+final localFileLibraryProvider = Provider<LocalFileLibrary>(
+  (ref) => DriftLocalFileLibrary(
+    ref.watch(databaseProvider),
+    transcripts: ref.watch(generatedTranscriptStoreProvider),
+  ),
+);
+
+/// Where the audio of an episode or a file of My files is on the device: the
+/// player's and the transcription's one lookup (a file of My files first, then
+/// the downloads).
+final localEpisodeFilesProvider = Provider<LocalEpisodeFiles>(
+  (ref) => LocalFilesEpisodeFiles(
+    ref.watch(localFileLibraryProvider),
+    ref.watch(downloadManagerProvider),
+  ),
+);
+
+/// The files of My files, newest first. The first read of a session also asks
+/// the library to complete the untagged iVoox files from the followed podcasts
+/// (S15; local data only, a no-op when nothing matches, and the list updates
+/// itself when it changes a row).
+final localFilesProvider = StreamProvider<List<LocalFile>>((ref) {
+  final library = ref.watch(localFileLibraryProvider);
+  unawaited(
+    library.completeFromFollowed().then<void>((_) {}).catchError((Object e) {
+      debugPrint('My files completion failed (${e.runtimeType}).');
+    }),
+  );
+  return library.watchAll();
+});
+
+/// Bytes the copies of My files use.
+final localFilesBytesProvider = StreamProvider<int>(
+  (ref) => ref.watch(localFileLibraryProvider).watchTotalBytes(),
+);
+
 /// Bytes used by downloaded episodes.
 final downloadedBytesProvider = StreamProvider<int>(
   (ref) => ref.watch(downloadManagerProvider).watchTotalBytes(),
@@ -872,6 +919,12 @@ final opmlFilePickerProvider = Provider<OpmlFilePicker>(
 /// overridden in `main` where the platform has a native side.
 final incomingOpmlSourceProvider = Provider<IncomingOpmlSource>(
   (ref) => const NoIncomingOpmlSource(),
+);
+
+/// Files dragged onto the window (macOS); overridden in `main` where the
+/// platform has a native side.
+final fileDropSourceProvider = Provider<FileDropSource>(
+  (ref) => const NoFileDropSource(),
 );
 
 /// Where exports go: the share sheet on iOS and Android, the system save
@@ -904,7 +957,10 @@ final Provider<EpisodePlayer> episodePlayerProvider = Provider<EpisodePlayer>((
 ) {
   final player = JustAudioEpisodePlayer(
     states: ref.watch(episodeStateRepositoryProvider),
-    localFiles: ref.watch(downloadManagerProvider),
+    localFiles: LocalFilesEpisodeFiles(
+      ref.watch(localFileLibraryProvider),
+      ref.watch(downloadManagerProvider),
+    ),
     podcastSettings: ref.watch(podcastPlaybackSettingsRepositoryProvider),
     chapters: ref.watch(episodeChaptersProvider),
   );
@@ -1439,7 +1495,11 @@ final continueListeningProvider = Provider<List<ContinueItem>>((ref) {
   final started = ref.watch(startedEpisodesProvider).value;
   final podcasts = ref.watch(subscriptionsProvider).value;
   if (started == null || podcasts == null) return const [];
-  return continueListening(started, podcasts);
+  return continueListening(
+    started,
+    podcasts,
+    localFiles: ref.watch(localFilesProvider).value ?? const [],
+  );
 });
 
 /// The in-app playback message, including a stream stalled without an error.

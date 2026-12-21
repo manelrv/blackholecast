@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/generated_transcript_sync.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import 'app_database.dart';
 import 'sync_keys.dart';
@@ -56,6 +57,9 @@ class DriftGeneratedTranscripts
     DateTime? created, {
     required bool replace,
   }) async {
+    // The ledger exists to sync (and to count the server quota): a file of My
+    // files keeps its transcript on the device only (S4).
+    if (isLocalFeedUrl(feedUrl)) return;
     try {
       final feed = normalizeFeedUrl(feedUrl).toString();
       final id = generatedTranscriptId(feedUrl, guid);
@@ -103,6 +107,11 @@ class DriftGeneratedTranscripts
   /// Tombstones the live rows of [episodes], one stamp each, in one
   /// transaction.
   Future<void> _tombstone(List<(Uri, String)> episodes) async {
+    episodes = [
+      for (final e in episodes)
+        if (!isLocalFeedUrl(e.$1)) e,
+    ];
+    if (episodes.isEmpty) return;
     try {
       final deviceId = await _db.deviceId();
       await _db.transaction(() async {

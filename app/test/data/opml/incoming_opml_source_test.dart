@@ -115,4 +115,82 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(got, isEmpty);
   });
+
+  group('audio files (T5)', () {
+    const staged = '/cache/incoming_audio/7d2f.mp3';
+
+    test(
+      'an audio payload carries the name and the scratch path, no bytes',
+      () async {
+        final got = <OpenedOpmlFile>[];
+        MethodChannelIncomingOpmlSource().listen(got.add);
+        await nativeOpen({
+          'name': 'My song.mp3',
+          'audio': true,
+          'path': staged,
+        });
+        expect(got, hasLength(1));
+        expect(got.single.audio, isTrue);
+        expect(got.single.fileName, 'My song.mp3');
+        expect(got.single.path, staged);
+        expect(got.single.bytes, isNull);
+        expect(got.single.failure, isNull);
+      },
+    );
+
+    test('an audio file native could not copy arrives as unreadable', () async {
+      final got = <OpenedOpmlFile>[];
+      MethodChannelIncomingOpmlSource().listen(got.add);
+      await nativeOpen({'name': 'a.mp3', 'audio': true, 'error': 'unreadable'});
+      expect(got.single.audio, isTrue);
+      expect(got.single.path, isNull);
+      expect(got.single.failure, OpenedOpmlFailure.unreadable);
+    });
+
+    test('a path outside the incoming-audio folder is never trusted', () async {
+      final got = <OpenedOpmlFile>[];
+      MethodChannelIncomingOpmlSource().listen(got.add);
+      for (final path in [
+        '/storage/emulated/0/Music/a.mp3',
+        '/cache/incoming_audio/../secret.mp3',
+        'incoming_audio/a.mp3',
+        '',
+      ]) {
+        await nativeOpen({'name': 'a.mp3', 'audio': true, 'path': path});
+      }
+      expect(got.map((f) => f.path), everyElement(isNull));
+      expect(
+        got.map((f) => f.failure),
+        everyElement(OpenedOpmlFailure.unreadable),
+      );
+      expect(got, hasLength(4));
+    });
+
+    test(
+      'an audio file native refused as too large keeps that reason',
+      () async {
+        final got = <OpenedOpmlFile>[];
+        MethodChannelIncomingOpmlSource().listen(got.add);
+        await nativeOpen({'name': 'a.wav', 'audio': true, 'error': 'tooLarge'});
+        expect(got.single.audio, isTrue);
+        expect(got.single.failure, OpenedOpmlFailure.tooLarge);
+      },
+    );
+
+    test('an audio payload without a path or an error is ignored', () async {
+      final got = <OpenedOpmlFile>[];
+      MethodChannelIncomingOpmlSource().listen(got.add);
+      await nativeOpen({'name': 'a.mp3', 'audio': true});
+      expect(got, isEmpty);
+    });
+
+    test('an OPML payload keeps decoding as before', () async {
+      final got = <OpenedOpmlFile>[];
+      MethodChannelIncomingOpmlSource().listen(got.add);
+      await nativeOpen(payload('podcasts.opml', [1, 2]));
+      expect(got.single.audio, isFalse);
+      expect(got.single.path, isNull);
+      expect(got.single.bytes, [1, 2]);
+    });
+  });
 }

@@ -12,6 +12,7 @@ import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/l10n/generated/app_localizations_es.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/ui/episode/transcribe_episode.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/transcript_card.dart';
 import 'package:blackholecast/ui/player/transcript_generate_panel.dart';
@@ -25,6 +26,7 @@ import '../support/fake_download_manager.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_transcripts.dart';
 import '../support/fake_model_manager.dart';
+import '../support/local_file_samples.dart';
 import '../support/fake_network_status.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
@@ -162,6 +164,73 @@ String size(TranscriptionModelId id) =>
     formatBytes(transcriptionModel(id).bytes, 'en');
 
 void main() {
+  group('My files', () {
+    final file = localFileOf(
+      'a',
+      title: 'Lecture',
+      duration: const Duration(minutes: 40),
+    );
+
+    /// The app with [file] playing and nothing downloaded.
+    Future<Rig> openWithFile(WidgetTester tester) async {
+      final rig = await open(tester, isDownloaded: false, openPlayer: false);
+      rig.player.emit(
+        PlaybackState(
+          podcast: file.podcast,
+          episode: file.episode,
+          playing: true,
+          duration: file.duration,
+        ),
+      );
+      await tester.pumpAndSettle();
+      return rig;
+    }
+
+    testWidgets('the player offers "Transcribe" for a file with no download, '
+        'and it opens the sheet', (tester) async {
+      await openWithFile(tester);
+      await tester.tap(find.byType(MiniPlayer));
+      await tester.pumpAndSettle();
+      expect(generateCard, findsOneWidget);
+      expect(needsDownloadCard, findsNothing);
+      await tester.tap(generateCard);
+      await tester.pumpAndSettle();
+      expect(sheet, findsOneWidget);
+    });
+
+    testWidgets('the Transcribe action of a menu opens the sheet without '
+        'asking to download', (tester) async {
+      await openWithFile(tester);
+      tester
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push<void>(
+            MaterialPageRoute(
+              builder: (_) => Scaffold(
+                body: Consumer(
+                  builder: (context, ref, _) => TextButton(
+                    key: const ValueKey('run-transcribe'),
+                    onPressed: () => unawaited(
+                      transcribeEpisode(
+                        context,
+                        ref,
+                        file.podcast,
+                        file.episode,
+                      ),
+                    ),
+                    child: const Text('go'),
+                  ),
+                ),
+              ),
+            ),
+          );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('run-transcribe')));
+      await tester.pumpAndSettle();
+      expect(sheet, findsOneWidget);
+      expect(find.text(l10n.transcribeDownloadConfirm), findsNothing);
+    });
+  });
+
   group('player card', () {
     testWidgets('downloaded, no transcript: "Transcribe this episode" card '
         'opens the sheet', (tester) async {

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'bookmark_note_sheet.dart';
 import 'bookmark_tile.dart';
 import '../../domain/bookmark.dart';
+import '../../domain/local_files.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
@@ -38,7 +39,17 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
 
   /// The subscribed podcast and its episode a bookmark names; either may be
   /// null (unsubscribed, or an episode the feed dropped).
-  (Podcast?, Episode?) _resolve(List<Podcast> podcasts, Bookmark b) {
+  (Podcast?, Episode?) _resolve(
+    List<Podcast> podcasts,
+    List<LocalFile> files,
+    Bookmark b,
+  ) {
+    if (isLocalFeedUrl(b.feedUrl)) {
+      for (final f in files) {
+        if (f.id == b.guid) return (f.podcast, f.episode);
+      }
+      return (null, null);
+    }
     final feed = normalizeFeedUrl(b.feedUrl);
     for (final p in podcasts) {
       if (normalizeFeedUrl(p.feedUrl) != feed) continue;
@@ -76,6 +87,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
     final shown =
         ref.watch(allBookmarksProvider(_query)).value ?? const <Bookmark>[];
     final podcasts = ref.watch(subscriptionsProvider).value ?? const [];
+    final files = ref.watch(localFilesProvider).value ?? const <LocalFile>[];
     final play = ref.watch(playMomentProvider);
     return Scaffold(
       body: SafeArea(
@@ -112,7 +124,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
                 for (final b in shown)
                   Builder(
                     builder: (context) {
-                      final (podcast, episode) = _resolve(podcasts, b);
+                      final (podcast, episode) = _resolve(podcasts, files, b);
                       final playable = podcast != null && episode != null;
                       return BookmarkTile(
                         key: ValueKey(b.id),

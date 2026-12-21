@@ -8,6 +8,7 @@ import '../../domain/download.dart';
 import '../../domain/download_manager.dart';
 import '../../domain/download_pins.dart';
 import '../../domain/episode_state_repository.dart' show EpisodeRef;
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/episode_companions.dart';
 import '../../domain/podcast_download_settings.dart'
     show defaultKeepLimit, keepLimitOptions;
@@ -675,6 +676,8 @@ class DriftDownloadManager implements DownloadManager {
     bool temporary = false,
     AutoEnqueueGuard? guard,
   }) => _run(() async {
+    // A file of My files is already on the device and its URL is no address.
+    if (isLocalFeedUrl(podcast.feedUrl)) return;
     final feed = _key(podcast.feedUrl);
     // The user asking for an episode the queue downloaded keeps it.
     if (!temporary) _temporary.remove((feed, episode.guid));
@@ -973,7 +976,10 @@ class DriftDownloadManager implements DownloadManager {
   });
 
   @override
-  void pin(Uri feedUrl, String guid) => _pins.pin(feedUrl, guid);
+  bool pin(Uri feedUrl, String guid) {
+    _pins.pin(feedUrl, guid);
+    return true;
+  }
 
   @override
   void unpin(Uri feedUrl, String guid) {

@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 
+import '../../domain/local_files.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../../domain/queue_repository.dart';
+import '../local_files/drift_local_file_library.dart'
+    show defaultLocalFilesDirectory, localFileFromRow;
 import 'app_database.dart';
 import 'row_mapping.dart';
 
@@ -21,45 +26,94 @@ import 'row_mapping.dart';
 /// been fetched yet stay (T5): a queue received from another device can name
 /// episodes of a podcast this device has not refreshed, and they show once its
 /// feed is stored.
+///
+/// Files of My files (I42, S7) queue under their reserved feed URL and id,
+/// next to episodes: they show while their `local_files` row exists, and
+/// deleting the file removes them (`DriftLocalFileLibrary.delete`). They never
+/// leave the device (S4): a change that only touches them is not stamped and
+/// queues no sync entry, and the sync leaves them out of the list it sends.
 class DriftQueueRepository implements QueueRepository {
-  DriftQueueRepository(this._db, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+  DriftQueueRepository(
+    this._db, {
+    DateTime Function()? clock,
+    Future<Directory> Function()? directory,
+  }) : _clock = clock ?? DateTime.now,
+       _directory = directory ?? defaultLocalFilesDirectory;
 
   final AppDatabase _db;
   final DateTime Function() _clock;
 
+  /// The folder of the copies of My files (their covers are paths in it).
+  final Future<Directory> Function() _directory;
+
   String _key(Podcast podcast) => normalizeFeedUrl(podcast.feedUrl).toString();
 
   @override
-  Stream<List<QueueEntry>> watch() => _entriesQuery().watch().map(_toEntries);
+  Stream<List<QueueEntry>> watch() =>
+      _entriesQuery().watch().asyncMap(_toEntries);
 
+  /// The queue rows with what they point at: an episode of a live podcast, or
+  /// a file of My files. A row whose target is missing is not part of the view
+  /// (see [_isShown]).
   JoinedSelectStatement<HasResultSet, dynamic> _entriesQuery() {
     final items = _db.queueItems;
     return _db.select(items).join([
-      innerJoin(
+      leftOuterJoin(
         _db.episodes,
         _db.episodes.feedUrl.equalsExp(items.feedUrl) &
             _db.episodes.guid.equalsExp(items.guid),
       ),
       // A removed podcast has no queue: its rows stay out of the view.
-      innerJoin(
+      leftOuterJoin(
         _db.podcasts,
         _db.podcasts.feedUrl.equalsExp(items.feedUrl) &
             _db.podcasts.removed.equals(false),
       ),
+      leftOuterJoin(
+        _db.localFiles,
+        items.feedUrl.equals(localFilesFeedUrlText) &
+            _db.localFiles.id.equalsExp(items.guid),
+      ),
     ])..orderBy([OrderingTerm.asc(items.position)]);
   }
 
-  List<QueueEntry> _toEntries(List<TypedResult> rows) => List.unmodifiable([
-    for (final row in rows)
-      QueueEntry(
-        podcast: podcastFromRow(row.readTable(_db.podcasts), const []),
-        episode: episodeFromRow(row.readTable(_db.episodes)),
-      ),
-  ]);
+  bool _isShown(TypedResult row) {
+    if (isLocalFeedUrl(row.readTable(_db.queueItems).feedUrl)) {
+      return row.readTableOrNull(_db.localFiles) != null;
+    }
+    return row.readTableOrNull(_db.episodes) != null &&
+        row.readTableOrNull(_db.podcasts) != null;
+  }
+
+  Future<List<QueueEntry>> _toEntries(List<TypedResult> rows) async {
+    final shown = rows.where(_isShown).toList();
+    final folder = shown.any((r) => r.readTableOrNull(_db.localFiles) != null)
+        ? (await _directory()).path
+        : '';
+    return List.unmodifiable([
+      for (final row in shown)
+        if (row.readTableOrNull(_db.localFiles) case final file?)
+          () {
+            final local = localFileFromRow(file, folder);
+            return QueueEntry(podcast: local.podcast, episode: local.episode);
+          }()
+        else
+          QueueEntry(
+            podcast: podcastFromRow(row.readTable(_db.podcasts), const []),
+            episode: episodeFromRow(row.readTable(_db.episodes)),
+          ),
+    ]);
+  }
 
   /// Runs [body] in a transaction; stamps the queue when it reports a change.
-  Future<T> _write<T>(Future<(T, bool)> Function() body) async {
+  ///
+  /// The stamp (and the `queue` outbox entry it records) follows the subject
+  /// of the action, not the outcome: a write whose subject is a normal
+  /// episode stamps whatever the order ends up as, as before My files; a write
+  /// whose subject is only files of My files ([_Subject.localOnly]) never does
+  /// (S4: they never leave the device), unless it also dropped orphaned rows
+  /// of normal episodes.
+  Future<T> _write<T>(Future<(T, bool)> Function(_Subject subject) body) async {
     final deviceId = await _db.deviceId();
     final now = _clock();
     return _db.transaction(() async {
@@ -78,8 +132,11 @@ class DriftQueueRepository implements QueueRepository {
       );
       // Dropping orphans is a change of the queue like any other.
       if (dropped > 0) await _db.renumberQueue();
-      final (result, changed) = await body();
-      if (changed || dropped > 0) await _db.stampQueue(now, deviceId);
+      final subject = _Subject();
+      final (result, changed) = await body(subject);
+      if (dropped > 0 || (changed && !subject.localOnly)) {
+        await _db.stampQueue(now, deviceId);
+      }
       return result;
     });
   }
@@ -89,21 +146,30 @@ class DriftQueueRepository implements QueueRepository {
   )..orderBy([(t) => OrderingTerm.asc(t.position)])).get();
 
   Future<void> _add(Podcast podcast, Episode episode, {required bool first}) =>
-      _write(() async {
+      _write((subject) async {
         final feedUrl = _key(podcast);
-        final stored =
-            await (_db.select(_db.episodes)..where(
-                  (e) =>
-                      e.feedUrl.equals(feedUrl) & e.guid.equals(episode.guid),
-                ))
-                .getSingleOrNull();
-        if (stored == null) return (null, false);
-        // A removed podcast cannot be queued (a stale tap after a remote
-        // unsubscribe).
-        final owner = await (_db.select(
-          _db.podcasts,
-        )..where((p) => p.feedUrl.equals(feedUrl))).getSingleOrNull();
-        if (owner?.removed ?? false) return (null, false);
+        subject.localOnly = isLocalFeedUrl(feedUrl);
+        if (isLocalFeedUrl(feedUrl)) {
+          // A file that was deleted meanwhile (a stale tap) cannot be queued.
+          final file = await (_db.select(
+            _db.localFiles,
+          )..where((f) => f.id.equals(episode.guid))).getSingleOrNull();
+          if (file == null) return (null, false);
+        } else {
+          final stored =
+              await (_db.select(_db.episodes)..where(
+                    (e) =>
+                        e.feedUrl.equals(feedUrl) & e.guid.equals(episode.guid),
+                  ))
+                  .getSingleOrNull();
+          if (stored == null) return (null, false);
+          // A removed podcast cannot be queued (a stale tap after a remote
+          // unsubscribe).
+          final owner = await (_db.select(
+            _db.podcasts,
+          )..where((p) => p.feedUrl.equals(feedUrl))).getSingleOrNull();
+          if (owner?.removed ?? false) return (null, false);
+        }
         final rows = await _rows();
         final position = first || rows.isEmpty
             ? -1
@@ -132,12 +198,12 @@ class DriftQueueRepository implements QueueRepository {
       _add(podcast, episode, first: false);
 
   @override
-  Future<void> move(int oldIndex, int newIndex) => _write(() async {
+  Future<void> move(int oldIndex, int newIndex) => _write((subject) async {
     final rows = await _rows();
     // The indexes are positions in what watch() shows. Rows that are not
     // shown (their feed is not stored yet) keep their slots.
     final shown = {
-      for (final row in await _entriesQuery().get())
+      for (final row in (await _entriesQuery().get()).where(_isShown))
         (
           row.readTable(_db.queueItems).feedUrl,
           row.readTable(_db.queueItems).guid,
@@ -152,6 +218,7 @@ class DriftQueueRepository implements QueueRepository {
     RangeError.checkValidIndex(newIndex, visible, 'newIndex');
     if (oldIndex == newIndex) return (null, false);
     final moved = visible[oldIndex];
+    subject.localOnly = isLocalFeedUrl(moved.feedUrl);
     final order = [...visible]..removeAt(oldIndex);
     order.insert(newIndex, moved);
     var next = 0;
@@ -166,29 +233,34 @@ class DriftQueueRepository implements QueueRepository {
   });
 
   @override
-  Future<void> remove(Podcast podcast, Episode episode) => _write(() async {
-    final feedUrl = _key(podcast);
-    final removed =
-        await (_db.delete(_db.queueItems)..where(
-              (t) => t.feedUrl.equals(feedUrl) & t.guid.equals(episode.guid),
-            ))
-            .go();
-    if (removed == 0) return (null, false);
-    await _db.renumberQueue();
-    return (null, true);
-  });
+  Future<void> remove(Podcast podcast, Episode episode) =>
+      _write((subject) async {
+        final feedUrl = _key(podcast);
+        subject.localOnly = isLocalFeedUrl(feedUrl);
+        final removed =
+            await (_db.delete(_db.queueItems)..where(
+                  (t) =>
+                      t.feedUrl.equals(feedUrl) & t.guid.equals(episode.guid),
+                ))
+                .go();
+        if (removed == 0) return (null, false);
+        await _db.renumberQueue();
+        return (null, true);
+      });
 
   @override
-  Future<void> clear() => _write(() async {
+  Future<void> clear() => _write((subject) async {
+    subject.localOnly = (await _rows()).every((r) => isLocalFeedUrl(r.feedUrl));
     final removed = await _db.delete(_db.queueItems).go();
     return (null, removed > 0);
   });
 
   @override
-  Future<QueueEntry?> takeFirst() => _write(() async {
-    final entries = _toEntries(await _entriesQuery().get());
+  Future<QueueEntry?> takeFirst() => _write((subject) async {
+    final entries = await _toEntries(await _entriesQuery().get());
     if (entries.isEmpty) return (null, false);
     final first = entries.first;
+    subject.localOnly = isLocalFeedUrl(first.podcast.feedUrl);
     final feedUrl = normalizeFeedUrl(first.podcast.feedUrl).toString();
     await (_db.delete(_db.queueItems)..where(
           (t) => t.feedUrl.equals(feedUrl) & t.guid.equals(first.episode.guid),
@@ -197,4 +269,10 @@ class DriftQueueRepository implements QueueRepository {
     await _db.renumberQueue();
     return (first, true);
   });
+}
+
+/// What an action of the queue is about, set by its body.
+class _Subject {
+  /// Whether the action touches only files of My files.
+  bool localOnly = false;
 }

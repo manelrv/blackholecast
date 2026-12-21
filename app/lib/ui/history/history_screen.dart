@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/library_view.dart' show foldForSearch;
 import '../../domain/listening_history.dart';
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../episode/episode_detail_screen.dart';
 import '../episode/episode_actions_menu.dart';
@@ -344,6 +345,13 @@ class _HistoryTile extends ConsumerWidget {
   final String time;
   final VoidCallback onRemove;
 
+  /// The podcast of the entry; for a file of My files its album (or artist),
+  /// else "My files".
+  String _source(BuildContext context) =>
+      isLocalFeedUrl(entry.feedUrl) && entry.podcastTitle.trim().isEmpty
+      ? AppLocalizations.of(context).myFilesTitle
+      : entry.podcastTitle;
+
   Future<void> _showMenu(BuildContext context, WidgetRef ref, {Offset? at}) {
     final l10n = AppLocalizations.of(context);
     return showEpisodeActionsMenu(
@@ -401,13 +409,18 @@ class _HistoryTile extends ConsumerWidget {
               ),
             ),
             subtitle: Text(
-              '${entry.podcastTitle} · $time',
+              '${_source(context)} · $time',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
             ),
+            // A file of My files has no detail screen: a tap plays it.
             onTap: () => unawaited(
-              openEpisodeDetail(context, entry.podcast, entry.episode),
+              isLocalFeedUrl(entry.feedUrl)
+                  ? ref
+                        .read(queueAdvancerProvider)
+                        .playNow(entry.podcast, entry.episode)
+                  : openEpisodeDetail(context, entry.podcast, entry.episode),
             ),
             onLongPress: () => unawaited(_showMenu(context, ref)),
           ),

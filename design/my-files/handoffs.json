@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "04-lista-ordenar-agrupar.html",
+  "handoffs": {
+    "04-lista-ordenar-agrupar.html": {
+      "status": "sent",
+      "queued": false,
+      "sentAt": "2026-12-19T11:33:06.717Z",
+      "startedAt": null,
+      "implementedAt": null,
+      "feature": "odd/tasks/i42-local-audio.md"
+    }
+  }
+}

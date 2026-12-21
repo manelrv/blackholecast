@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 
 import '../../domain/continue_listening.dart' show continueListeningLimit;
 import '../../domain/episode_state_repository.dart';
+import '../../domain/local_files.dart'
+    show isLocalFeedUrl, localFilesFeedUrlText;
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
 import 'change_watch.dart';
@@ -113,12 +115,25 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
               .getSingleOrNull())
           ?.updatedAt;
 
+  /// Whether [guid] under [key] is a file of My files that was deleted. Its
+  /// state goes with it (`LocalFileLibrary.delete`), and a late write (the
+  /// player's last position, a natural end) must not bring it back: a row for
+  /// a file that does not exist would stay forever. Checked inside the write's
+  /// transaction, which SQLite serializes with the delete's.
+  Future<bool> _deletedLocalFile(String key, String guid) async =>
+      isLocalFeedUrl(key) &&
+      await (_db.select(
+            _db.localFiles,
+          )..where((f) => f.id.equals(guid))).getSingleOrNull() ==
+          null;
+
   @override
   Future<void> savePosition(Uri feedUrl, String guid, Duration position) async {
     final ms = position.isNegative ? 0 : position.inMilliseconds;
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     await _db.transaction(() async {
+      if (await _deletedLocalFile(key, guid)) return;
       final now = await _db.allocateStamp(
         _clock(),
         after: await _storedStamp(key, guid),
@@ -150,6 +165,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     final transition = await _db.transaction(() async {
+      if (await _deletedLocalFile(key, guid)) return false;
       final before =
           await (_db.select(_db.episodeStates)
                 ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
@@ -166,7 +182,12 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
               guid: guid,
               positionMs: const Value(0),
               played: const Value(true),
-              playedAt: Value(playedAt),
+              // A file of My files is never synced and its auto-deletion
+              // counts real time: the raw device clock, with no learned sync
+              // offset and no stamp counter (S9).
+              playedAt: Value(
+                isLocalFeedUrl(key) ? _clock().toUtc() : playedAt,
+              ),
               updatedAt: now,
               deviceId: deviceId,
             ),
@@ -183,6 +204,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     await _db.transaction(() async {
+      if (await _deletedLocalFile(key, guid)) return;
       final now = await _db.allocateStamp(
         _clock(),
         after: await _storedStamp(key, guid),
@@ -349,34 +371,42 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
   }
 
   /// Started episodes of subscribed podcasts that still have the episode
-  /// stored: exactly what the library's row can show (see
-  /// `continueListening`), so the filter and the LIMIT run in SQL and the
-  /// stream never carries more than [continueListeningLimit] rows.
+  /// stored, and started files of My files that are still stored: exactly
+  /// what the library's row can show (see `continueListening`), so the filter
+  /// and the LIMIT run in SQL and the stream never carries more than
+  /// [continueListeningLimit] rows.
   @override
   Stream<List<StartedEpisode>> watchStarted() {
     final s = _db.episodeStates;
     final a = _db.episodeArchive;
     final p = _db.podcasts;
     final e = _db.episodes;
+    final f = _db.localFiles;
     final query =
         _db.select(s).join([
             leftOuterJoin(
               a,
               a.feedUrl.equalsExp(s.feedUrl) & a.guid.equalsExp(s.guid),
             ),
-            innerJoin(
+            leftOuterJoin(
               p,
               p.feedUrl.equalsExp(s.feedUrl) & p.removed.equals(false),
             ),
-            innerJoin(
+            leftOuterJoin(
               e,
               e.feedUrl.equalsExp(s.feedUrl) & e.guid.equalsExp(s.guid),
+            ),
+            leftOuterJoin(
+              f,
+              s.feedUrl.equals(localFilesFeedUrlText) & f.id.equalsExp(s.guid),
             ),
           ])
           ..where(
             s.positionMs.isBiggerThanValue(0) &
                 s.played.equals(false) &
-                (a.archived.isNull() | a.archived.equals(false)),
+                (a.archived.isNull() | a.archived.equals(false)) &
+                ((p.feedUrl.isNotNull() & e.guid.isNotNull()) |
+                    f.id.isNotNull()),
           )
           ..orderBy([
             OrderingTerm.desc(s.updatedAt),

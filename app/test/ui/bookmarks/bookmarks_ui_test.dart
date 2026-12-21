@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/bookmarks/bookmarks_screen.dart';
@@ -14,6 +15,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/fake_bookmark_repository.dart';
 import '../../support/fake_episode_player.dart';
 import '../../support/fake_episode_state_repository.dart';
+import '../../support/fake_local_files.dart';
+import '../../support/local_file_samples.dart';
 import '../../support/fake_podcast_repository.dart';
 import '../../support/pump_app.dart';
 
@@ -103,6 +106,51 @@ Future<void> _openBookmarksScreen(WidgetTester tester) async {
 Finder get _noteField => find.byKey(const ValueKey('bookmark-note-field'));
 
 void main() {
+  group('My files', () {
+    final file = localFileOf('a', title: 'Lecture', album: 'Course');
+    Bookmark onFile(String id, int seconds) => Bookmark(
+      id: '3f2504e0-4f89-41d3-9a0c-0000000000a1',
+      feedUrl: localFilesFeedUrl,
+      guid: id,
+      position: Duration(seconds: seconds),
+      note: 'proof',
+      createdAt: DateTime.utc(2026, 11, 20, 12),
+    );
+
+    testWidgets('a bookmark on a file shows its title and a tap plays it '
+        'from that moment', (tester) async {
+      final player = FakeEpisodePlayer();
+      await pumpApp(
+        tester,
+        FakePodcastRepository([_alpha]),
+        player: player,
+        bookmarks: FakeBookmarkRepository([onFile('a', 90)]),
+        localFiles: FakeLocalFileLibrary([file]),
+      );
+      await _openBookmarksScreen(tester);
+      expect(find.text('Lecture'), findsOneWidget);
+      expect(find.text(l10n.bookmarkUnavailable), findsNothing);
+      await tester.tap(find.text('proof'));
+      await tester.pumpAndSettle();
+      expect(player.playCalls.single.$1.feedUrl, localFilesFeedUrl);
+      expect(player.playCalls.single.$2.guid, 'a');
+    });
+
+    testWidgets('a bookmark whose file is gone is unavailable, like an '
+        'episode that left the feed', (tester) async {
+      final player = FakeEpisodePlayer();
+      await pumpApp(
+        tester,
+        FakePodcastRepository([_alpha]),
+        player: player,
+        bookmarks: FakeBookmarkRepository([onFile('gone', 90)]),
+        localFiles: FakeLocalFileLibrary([file]),
+      );
+      await _openBookmarksScreen(tester);
+      expect(find.text(l10n.bookmarkUnavailable), findsOneWidget);
+    });
+  });
+
   group('player', () {
     testWidgets('the button saves a bookmark at the position, no note', (
       tester,

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:blackholecast/data/images/cover_cache_manager.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
@@ -46,6 +48,27 @@ void main() {
     expect(icon(), findsOneWidget);
     expect(find.byType(CachedNetworkImage), findsNothing);
     expect(cache.imageRequests, isEmpty);
+  });
+
+  testWidgets('a file url is read from disk, asks the cache for nothing and '
+      'falls back to the placeholder when the file is missing', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('cover_file');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    await pump(
+      tester,
+      CoverImage(url: Uri.file('${dir.path}/missing.jpg'), size: 48),
+    );
+    // The disk read runs outside the fake clock.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pump();
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(CachedNetworkImage), findsNothing);
+    expect(cache.imageRequests, isEmpty);
+    expect(icon(), findsOneWidget);
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(image.image, isA<ResizeImage>());
   });
 
   testWidgets('a failed load keeps the placeholder', (tester) async {

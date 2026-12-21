@@ -1,5 +1,6 @@
 import 'package:blackholecast/domain/continue_listening.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,6 +20,33 @@ StartedEpisode _started(Podcast p, String guid, [int seconds = 10]) =>
     StartedEpisode(EpisodeRef(p.feedUrl, guid), Duration(seconds: seconds));
 
 void main() {
+  test('a started file of My files pairs with its stored file; one that is '
+      'gone is left out', () {
+    final a = _podcast('a', ['a1']);
+    final file = LocalFile(
+      id: 'f1',
+      title: 'Lecture',
+      path: '/x/f1.mp3',
+      originalName: 'f1.mp3',
+      sizeBytes: 1,
+      mimeType: 'audio/mpeg',
+      addedAt: DateTime.utc(2026),
+    );
+    StartedEpisode onFile(String id, int seconds) => StartedEpisode(
+      EpisodeRef(localFilesFeedUrl, id),
+      Duration(seconds: seconds),
+    );
+    final items = continueListening(
+      [onFile('f1', 30), _started(a, 'a1', 9), onFile('gone', 5)],
+      [a],
+      localFiles: [file],
+    );
+    expect(items.map((i) => i.episode.guid), ['f1', 'a1']);
+    expect(items.first.podcast.feedUrl, localFilesFeedUrl);
+    expect(items.first.episode.title, 'Lecture');
+    expect(items.first.position, const Duration(seconds: 30));
+  });
+
   test('keeps the order of the started list and pairs podcast and episode', () {
     final a = _podcast('a', ['a1', 'a2']);
     final b = _podcast('b', ['b1']);

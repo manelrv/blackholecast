@@ -4,6 +4,7 @@ import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/history/history_screen.dart';
@@ -15,7 +16,9 @@ import 'package:material_ui/material_ui.dart';
 import '../support/fake_episode_transcripts.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
+import '../support/fake_local_files.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/local_file_samples.dart';
 import '../support/pump_app.dart';
 
 final l10n = lookupAppLocalizations(const Locale('en'));
@@ -66,6 +69,7 @@ void main() {
     void Function(FakeEpisodeStateRepository)? seed,
     FakeEpisodeTranscripts? transcripts,
     bool onDevice = false,
+    List<LocalFile> files = const [],
   }) async {
     final states = FakeEpisodeStateRepository();
     seed?.call(states);
@@ -74,6 +78,7 @@ void main() {
       FakePodcastRepository(podcasts ?? [alpha, beta]),
       episodeStates: states,
       onEpisodeTap: onTap,
+      localFiles: FakeLocalFileLibrary(files),
       transcripts: transcripts,
       overrides: [
         platformServicesProvider.overrideWithValue(
@@ -94,6 +99,49 @@ void main() {
     expect(find.text(l10n.continueListeningTitle), findsOneWidget);
     await openTab(tester, ShellTab.library);
     expect(find.text(l10n.continueListeningTitle), findsNothing);
+  });
+
+  testWidgets('a file of My files in progress is on the row with its title '
+      'and a tap resumes it', (tester) async {
+    final file = localFileOf(
+      'f1',
+      title: 'Lecture',
+      album: 'Course',
+      duration: _thirty,
+    );
+    (Podcast, Episode)? tapped;
+    await open(
+      tester,
+      files: [file],
+      onTap: (p, e) => tapped = (p, e),
+      seed: (s) {
+        s.seed(
+          alpha.feedUrl,
+          'one',
+          const EpisodeState(position: Duration(minutes: 1)),
+        );
+        s.seed(
+          localFilesFeedUrl,
+          'f1',
+          const EpisodeState(position: Duration(minutes: 10)),
+        );
+        // A file that was deleted: nothing to show.
+        s.seed(
+          localFilesFeedUrl,
+          'gone',
+          const EpisodeState(position: Duration(minutes: 3)),
+        );
+      },
+    );
+    expect(order(tester), ['f1', 'one']);
+    expect(
+      find.descendant(of: card('f1'), matching: find.text('Lecture')),
+      findsOneWidget,
+    );
+    await tester.tap(card('f1'));
+    await tester.pump();
+    expect(tapped!.$1.feedUrl, localFilesFeedUrl);
+    expect(tapped!.$2.guid, 'f1');
   });
 
   testWidgets('hidden when nothing was started', (tester) async {

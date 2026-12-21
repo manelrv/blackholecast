@@ -60,8 +60,10 @@ abstract interface class LocalEpisodeFiles {
   /// The player holds this episode (call it before [localPath]): its download
   /// is not deleted automatically while pinned (see
   /// [DownloadManager.deleteAutomatically]). Deleting by the user is not
-  /// affected.
-  void pin(Uri feedUrl, String guid);
+  /// affected. False when the pin is refused: only a file of My files that is
+  /// being deleted right now (the player then goes on without it, and must not
+  /// [unpin] what it does not hold); downloads always grant it.
+  bool pin(Uri feedUrl, String guid);
 
   /// Releases the episode; automatic deletions that waited for it run again.
   void unpin(Uri feedUrl, String guid);

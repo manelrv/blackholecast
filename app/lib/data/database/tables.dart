@@ -298,6 +298,48 @@ class RadioFavourites extends Table {
   Set<Column> get primaryKey => {stationId};
 }
 
+/// "My files" (I42, S1, S3, S6, v24): audio files the user added, copied into
+/// the app's own storage. Device-local and never synced (S4): nothing about
+/// these rows or their listening ever reaches the sync outbox.
+///
+/// [id] is a random 128-bit id (32 hex digits), the item's identity: it is the
+/// episode GUID under the reserved feed URL (`localFilesFeedUrl`), so the
+/// listening state lives in `episode_states` like any episode's (position,
+/// played, `played_at` for the auto-delete of S9) with no row in `podcasts` or
+/// `episodes`. [fileName] is the bare name of the copy inside the "my_files"
+/// folder of the app data directory, [coverFileName] that of the embedded
+/// cover saved beside it (null when the tags have none): only names are
+/// stored, because the container path can change between launches on iOS.
+/// [title] is what the tags said, else the file name without its extension;
+/// [renamedTitle] is the user's own title, which wins when set. [durationMs]
+/// comes from the tags (null when they do not say; the player learns it
+/// when it plays the file). [originalName] is the source file's name, [sizeBytes]
+/// the copy's size and [mimeType] the type chosen from its content. [addedAt]
+/// is when it was imported (UTC; the age rule of S9).
+@DataClassName('LocalFileRow')
+class LocalFiles extends Table {
+  TextColumn get id => text()();
+  TextColumn get title => text()();
+  TextColumn get artist => text().nullable()();
+  TextColumn get album => text().nullable()();
+  IntColumn get durationMs => integer().nullable()();
+  TextColumn get fileName => text()();
+  TextColumn get coverFileName => text().nullable()();
+  TextColumn get originalName => text()();
+  IntColumn get sizeBytes => integer()();
+  TextColumn get mimeType => text()();
+  DateTimeColumn get addedAt => dateTime()();
+  TextColumn get renamedTitle => text().nullable()();
+
+  /// Whether [title] is settled (v25, S6/S15): true when a tag gave it or a
+  /// followed podcast's episode completed it; false only for the file-name
+  /// fallback that may still be completed. A settled title is never replaced.
+  BoolColumn get titleFinal => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Key/value store; holds `device_id`.
 @DataClassName('SettingRow')
 class Settings extends Table {

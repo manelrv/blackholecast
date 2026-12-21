@@ -1,3 +1,5 @@
+import '../../domain/local_files.dart' show isLocalFeedUrl;
+
 /// The kinds of item in `sync_outbox` (one per synced item type).
 abstract final class SyncKind {
   /// Key: the normalized feed URL.
@@ -74,6 +76,26 @@ String statsKey(String day, String feedUrl, String deviceId) =>
   final i = key.indexOf('\n');
   if (i <= 0 || i == key.length - 1) return null;
   return (key.substring(0, i), key.substring(i + 1));
+}
+
+/// Whether the outbox item [kind] / [itemKey] belongs to My files (I42, S4):
+/// its feed URL is the reserved one (`isLocalFeedUrl`). Such an item never
+/// syncs: every writer of `sync_outbox` (`AppDatabase.enqueueSync`, the full
+/// snapshot, clearing the history) and the plan that builds requests ask this
+/// one rule. Kinds whose key holds no feed URL are never local.
+bool isLocalOnlySyncItem(String kind, String itemKey) {
+  final feedUrl = switch (kind) {
+    SyncKind.subscription ||
+    SyncKind.podcastSettings ||
+    SyncKind.podcastFolder ||
+    SyncKind.episodeSort => itemKey,
+    SyncKind.episodeState ||
+    SyncKind.history ||
+    SyncKind.episodeArchive => parseEpisodeStateKey(itemKey)?.$1,
+    SyncKind.listeningStats => parseStatsKey(itemKey)?.$2,
+    _ => null,
+  };
+  return isLocalFeedUrl(feedUrl);
 }
 
 /// Sync bookkeeping kept in the `settings` key/value table (device-local).
@@ -212,6 +234,50 @@ abstract final class LocalSettings {
   /// was turned on, in UTC milliseconds; absent (or anything else) is off.
   /// Device only, never in [SyncedSettings.keys].
   static const autoTranscription = 'auto_transcription';
+
+  /// How the My files list is ordered and grouped, and which groups are open
+  /// (I42, S10, S12): one JSON object (`sort`, `group`, `expanded`); anything
+  /// unreadable reads as the defaults. A device preference, never in
+  /// [SyncedSettings.keys].
+  static const myFilesView = 'my_files_view';
+
+  /// The folder of the last file added to My files (I42, S17), a plain path:
+  /// the desktop picker opens there. A device preference (a path names this
+  /// device's folders), never in [SyncedSettings.keys].
+  static const myFilesImportFolder = 'my_files_import_folder';
+
+  /// The two automatic-deletion settings of My files (I42, S9): one JSON object
+  /// (`played`, `unplayed`, enum names); anything unreadable or unknown reads
+  /// as Never. A device preference, never in [SyncedSettings.keys].
+  static const myFilesAutoDelete = 'my_files_auto_delete';
+
+  /// What the device remembers per file for that deletion (I42, S9): one JSON
+  /// object (`warned`: file id to the UTC milliseconds it entered "Will be
+  /// deleted soon"; `kept`: the ids the user keeps). File ids of this device,
+  /// so never in [SyncedSettings.keys].
+  static const myFilesAutoDeleteMarks = 'my_files_auto_delete_marks';
+
+  /// Written with the first clean marks row and never removed: "the marks row
+  /// has existed". A missing marks row with this present means lost Keeps, not
+  /// "never set up" (I42, S9). Device only, never in [SyncedSettings.keys].
+  static const myFilesAutoDeleteMarksExisted =
+      'my_files_auto_delete_marks_existed';
+
+  /// The Android folder watched for new audio (I42, T7): a JSON object `{uri,
+  /// name}`, the document tree URI the user chose and its display name. A
+  /// device preference (a persisted permission names this device's storage),
+  /// never in [SyncedSettings.keys].
+  static const watchedFolder = 'watched_folder';
+
+  /// The documents of each watched folder already handled (I42, T7): a JSON
+  /// object `{treeUri: {documentId: lastModifiedMs}}`, so nothing is imported
+  /// twice, even after the copy was deleted from My files. Never in
+  /// [SyncedSettings.keys].
+  static const watchedFolderImported = 'watched_folder_imported';
+
+  /// Why the watched folder was turned off (a `WatchedFolderProblem` name),
+  /// until the user chooses a folder again. Never in [SyncedSettings.keys].
+  static const watchedFolderProblem = 'watched_folder_problem';
 
   /// The Library's podcast view: `folders` or `all`; anything else reads as
   /// `folders`. A device preference, never in [SyncedSettings.keys].

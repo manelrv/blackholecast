@@ -1,0 +1,35 @@
+{
+  "title": "Mis archivos (I42)",
+  "brief": "Biblioteca de audios propios del usuario (episodios bajados con otra app, mp3 copiados al móvil). Se copian dentro de la app, se reproducen en el reproductor normal (progreso, Siguiente, historial, Continuar escuchando), nunca se sincronizan. Entran por selector «Añadir audio», Abrir con/Compartir (iOS, Android), arrastrar en escritorio y una carpeta vigilada en Android. Título/portada de las etiquetas ID3/MP4, si faltan el nombre del archivo. Autoborrado en Ajustes (ambos Nunca por defecto): escuchados al terminar o 1/7/30 días después; sin escuchar tras X días desde que se añadieron, marcados antes como «Se borrará pronto». Entrada dentro de Biblioteca (móvil) y en la barra lateral bajo las carpetas (escritorio). Sistema Event edition, oscuro, móvil 390×844 + escritorio, interfaz en español.",
+  "feature": "odd/tasks/i42-local-audio.md",
+  "artboards": [
+    {
+      "file": "01-lista-como-descargas.html",
+      "title": "01 · Lista sencilla, como Descargas",
+      "tradeoff": "Familiar y densa: una fila en Biblioteca abre una lista plana con progreso y menú por archivo; el autoborrado vive en Ajustes › Almacenamiento. Poca personalidad y nada agrupa muchos archivos",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "02-como-un-podcast-propio.html",
+      "title": "02 · Como un podcast propio",
+      "tradeoff": "Cero aprendizaje: «Mis archivos» es una portada más en la cuadrícula y su pantalla imita la de un podcast (filtros, ajustes en la hoja del podcast, autoborrado incluido). Puede confundirse con un podcast real y mezcla archivos sueltos de origen distinto",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "03-agrupado-por-album.html",
+      "title": "03 · Agrupado por álbum y con «Se borrará pronto» arriba",
+      "tradeoff": "Escala con muchos archivos (agrupa por álbum/artista de las etiquetas) y deja a la vista lo que se va a borrar. Más estructura y más pantalla para pocos archivos; depende de que las etiquetas sean buenas",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "04-lista-ordenar-agrupar.html",
+      "title": "04 · Lista + ordenar/agrupar + «Se borrará pronto» (01 + 03)",
+      "tradeoff": "La claridad de la lista 01 con orden y agrupación opcionales (por defecto: recientes, sin agrupar) y la sección de borrado de la 03 solo cuando hay algo por borrar. Una barra más de controles sobre la lista",
+      "width": 1720,
+      "height": 1130
+    }
+  ]
+}

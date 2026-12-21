@@ -33,6 +33,8 @@ import '../data/database/settings_playback_effects.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
 import '../data/feed/feed_fetcher.dart';
+import '../data/local_files/drift_local_file_library.dart';
+import '../data/local_files/local_files_episode_files.dart';
 import '../data/player/android_effects.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/effect_routing_episode_player.dart';
@@ -63,6 +65,8 @@ import '../domain/podcast_effects.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
+import '../data/file_drop/method_channel_file_drop_source.dart';
+import '../data/local_files/method_channel_watched_folder.dart';
 import '../data/opml/incoming_opml_source.dart';
 import '../data/shortcuts/intents_shortcut_source.dart';
 import '../data/shortcuts/quick_actions_platform.dart';
@@ -70,6 +74,7 @@ import '../data/window/method_channel_desktop_window.dart';
 import '../data/window/method_channel_window_controls_source.dart';
 import '../domain/sleep_timer.dart';
 import '../state/first_run.dart';
+import '../state/watched_folder.dart';
 import '../state/whats_new.dart';
 import '../state/providers.dart';
 import '../state/radio.dart'
@@ -187,8 +192,8 @@ Future<void> _setUpSession(EpisodePlayer player) async {
   );
 }
 
-/// How long [bootstrapAudio] waits for `AudioService.init` before starting
-/// with foreground-only playback.
+/// How long [bootstrapAudio] waits for `AudioService.init`, and again for the
+/// audio session setup, before starting with foreground-only playback.
 const audioServiceInitTimeout = Duration(seconds: 10);
 
 /// Starts the platform side of background audio and returns the provider
@@ -286,9 +291,15 @@ Future<List<Override>> bootstrapAudio({
   );
   final states = DriftEpisodeStateRepository(db);
   final podcastSettings = DriftPodcastPlaybackSettingsRepository(db);
+  // The player resolves a file of My files (I42) before the downloads.
+  final localFiles = DriftLocalFileLibrary(
+    db,
+    transcripts: openGeneratedTranscriptStore(),
+  );
+  final playable = LocalFilesEpisodeFiles(localFiles, downloads);
   final player = createPlayer != null
-      ? createPlayer(states, downloads, podcastSettings)
-      : _createPlayer(states, downloads, podcastSettings, chapters, effects);
+      ? createPlayer(states, playable, podcastSettings)
+      : _createPlayer(states, playable, podcastSettings, chapters, effects);
   // Highlight clips are previews: the three observers ignore the player while
   // one plays.
   final clips = ClipController(player, states: () => states);
@@ -423,6 +434,7 @@ Future<List<Override>> bootstrapAudio({
         final items = continueListening(
           await states.watchStarted().first,
           await podcasts.watchSubscriptions().first,
+          localFiles: await localFiles.watchAll().first,
         );
         if (items.isEmpty) return false;
         await advancer.playNow(items.first.podcast, items.first.episode);
@@ -436,11 +448,20 @@ Future<List<Override>> bootstrapAudio({
     });
   }
   try {
-    await (setUpSession ?? _setUpSession)(player);
+    // Bounded like the service: a platform call that never answers must not
+    // keep the first frame waiting for an optional policy.
+    await (setUpSession ?? _setUpSession)(player)
+        .timeout(initTimeout ?? audioServiceInitTimeout);
   } catch (e) {
     debugPrint('Audio session setup failed (${e.runtimeType}).');
   }
 
+  // Copies left by an import or a delete that was interrupted.
+  unawaited(
+    localFiles.removeStrays().catchError((Object e) {
+      debugPrint('My files cleanup failed (${e.runtimeType}).');
+    }),
+  );
   unawaited(
     downloads.start().catchError((Object e) {
       debugPrint('Downloads unavailable (${e.runtimeType}).');
@@ -475,6 +496,7 @@ Future<List<Override>> bootstrapAudio({
     lastStationStoreProvider.overrideWithValue(SettingsLastStationStore(db)),
     playbackEffectsStoreProvider.overrideWithValue(effects),
     downloadManagerProvider.overrideWithValue(downloads),
+    localFileLibraryProvider.overrideWithValue(localFiles),
     episodeChaptersProvider.overrideWithValue(chapters),
     episodeStateRepositoryProvider.overrideWithValue(states),
     episodePlayerProvider.overrideWithValue(player),
@@ -505,6 +527,12 @@ Future<List<Override>> bootstrapAudio({
     if (currentPlatformServices.openedFiles)
       incomingOpmlSourceProvider.overrideWithValue(
         MethodChannelIncomingOpmlSource(),
+      ),
+    if (currentPlatformServices.fileDrop)
+      fileDropSourceProvider.overrideWithValue(MethodChannelFileDropSource()),
+    if (currentPlatformServices.watchedFolder)
+      watchedFolderPlatformProvider.overrideWithValue(
+        MethodChannelWatchedFolder(),
       ),
     if (handler != null) audioHandlerProvider.overrideWithValue(handler),
   ];

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +10,8 @@ import '../theme/bhc_colors.dart' show BhcMotion;
 import '../theme/bhc_shapes.dart';
 
 /// Podcast cover; a placeholder icon when there is no URL or the image cannot
-/// be loaded. Rounded square by default ([radius]; without it, 0.8 of the
+/// be loaded. A `file:` URL (the cover of a file of My files, a copy in the
+/// app's storage) is read from disk, not fetched or cached. Rounded square by default ([radius]; without it, 0.8 of the
 /// theme's [BhcShapes.row]; the artboard uses [BhcShapes.row] for list rows
 /// and [BhcShapes.tile] for tiles); the hero shape ([circle]) for the player.
 ///
@@ -54,6 +57,20 @@ class CoverImage extends ConsumerWidget {
     final Widget image;
     if (imageUrl == null) {
       image = placeholder;
+    } else if (imageUrl.scheme == 'file') {
+      final media = MediaQuery.of(context);
+      image = Image.file(
+        File.fromUri(imageUrl),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        cacheWidth: (size * media.devicePixelRatio).round().clamp(
+          1,
+          coverDiskSide,
+        ),
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => placeholder,
+      );
     } else {
       final media = MediaQuery.of(context);
       final decoded = (size * media.devicePixelRatio).round().clamp(

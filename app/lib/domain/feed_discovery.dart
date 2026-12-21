@@ -55,19 +55,23 @@ class FeedDiscovery {
   /// The `webFeed` of the schema.org data of an iVoox podcast page when it is
   /// an http(s) URL outside iVoox (the show's real feed, which iVoox only
   /// mirrors); null when there is none.
-  static Uri? webFeed(String html) {
+  static Uri? webFeed(String html) =>
+      declaredWebFeeds(html).where((url) => !_isIvoox(url)).firstOrNull;
+
+  /// Every `webFeed` the page declares, in page order, whatever its host (an
+  /// http(s) URL with a host). [webFeed] keeps the first one outside iVoox:
+  /// an iVoox declaration never hides a later external one.
+  static Iterable<Uri> declaredWebFeeds(String html) sync* {
     for (final block in _jsonLd(html)) {
       final node = _find(block, (m) => m.containsKey('webFeed'));
       final value = node?['webFeed'];
       final url = value is String ? Uri.tryParse(value.trim()) : null;
       if (url != null &&
           (url.scheme == 'http' || url.scheme == 'https') &&
-          url.host.isNotEmpty &&
-          !_isIvoox(url)) {
-        return url;
+          url.host.isNotEmpty) {
+        yield url;
       }
     }
-    return null;
   }
 
   /// True for an iVoox episode page (`…_rf_<ID>_1.html`).

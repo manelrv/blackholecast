@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
 import '../../domain/transcript_index.dart';
@@ -110,6 +111,17 @@ extension TranscriptSearchIndex on DatabaseConnectionUser {
       ).get();
       if (downloaded.isEmpty) return;
     }
+    // A file of My files that was deleted since the lines were read: this
+    // check shares the transaction of `LocalFileLibrary.delete`, so the
+    // deletion either comes after this write (and removes its rows) or before
+    // it (and nothing is written for a file that is gone).
+    if (isLocalFeedUrl(feedUrl)) {
+      final stored = await customSelect(
+        'SELECT 1 FROM local_files WHERE id = ?',
+        variables: [Variable.withString(guid)],
+      ).get();
+      if (stored.isEmpty) return;
+    }
     await customStatement(_episodeLines, [feedUrl, guid]);
     await customStatement(_episodeEntry, [feedUrl, guid]);
     Future<void> record(TranscriptSource source, int count) => customStatement(
@@ -117,12 +129,16 @@ extension TranscriptSearchIndex on DatabaseConnectionUser {
       '(feed_url, guid, source, line_count, file_stamp) VALUES (?, ?, ?, ?, ?)',
       [feedUrl, guid, source.name, count, stamp],
     );
-    final eligible = await customSelect(
-      'SELECT 1 FROM episodes e JOIN podcasts p ON p.feed_url = e.feed_url '
-      'WHERE p.removed = 0 AND e.feed_url = ? AND e.guid = ?',
-      variables: [Variable.withString(feedUrl), Variable.withString(guid)],
-    ).get();
-    if (eligible.isEmpty) return record(TranscriptSource.refused, 0);
+    // A file of My files is eligible while its row is stored (checked above);
+    // an episode while it is stored under a subscribed podcast.
+    final eligible =
+        isLocalFeedUrl(feedUrl) ||
+        (await customSelect(
+          'SELECT 1 FROM episodes e JOIN podcasts p ON p.feed_url = e.feed_url '
+          'WHERE p.removed = 0 AND e.feed_url = ? AND e.guid = ?',
+          variables: [Variable.withString(feedUrl), Variable.withString(guid)],
+        ).get()).isNotEmpty;
+    if (!eligible) return record(TranscriptSource.refused, 0);
     if (lines.isEmpty) return record(source, 0);
     await batch((b) {
       for (final line in lines) {

@@ -38,6 +38,11 @@ class PodcastEffects implements PlaybackEffectsSource, PodcastEffectsFollower {
   PodcastPlaybackSettings _own = const PodcastPlaybackSettings();
   Uri? _feed;
   Future<void>? _ready;
+
+  /// The wait of the follow whose first value has not come yet: completed when
+  /// a newer follow (or dispose) replaces it, so nobody waits for a podcast
+  /// that is no longer followed.
+  Completer<void>? _pending;
   late PlaybackEffects _last;
   var _disposed = false;
 
@@ -61,6 +66,7 @@ class PodcastEffects implements PlaybackEffectsSource, PodcastEffectsFollower {
     final old = _sub;
     _sub = null;
     if (old != null) unawaited(old.cancel());
+    _releasePending();
     _feed = feedUrl;
     _own = const PodcastPlaybackSettings();
     if (feedUrl == null) {
@@ -69,10 +75,12 @@ class PodcastEffects implements PlaybackEffectsSource, PodcastEffectsFollower {
       return _ready!;
     }
     final first = Completer<void>();
+    _pending = first;
     void value(PodcastPlaybackSettings own) {
       if (_disposed || feedUrl != _feed) return;
       _own = own;
       if (!first.isCompleted) first.complete();
+      if (identical(_pending, first)) _pending = null;
       _emitIfChanged();
     }
 
@@ -90,9 +98,16 @@ class PodcastEffects implements PlaybackEffectsSource, PodcastEffectsFollower {
     return _ready = first.future;
   }
 
+  void _releasePending() {
+    final pending = _pending;
+    _pending = null;
+    if (pending != null && !pending.isCompleted) pending.complete();
+  }
+
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _releasePending();
     await _globalSub.cancel();
     await _sub?.cancel();
     _sub = null;

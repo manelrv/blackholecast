@@ -1,4 +1,5 @@
 import 'package:blackholecast/domain/listening_stats.dart';
+import 'package:blackholecast/domain/local_files.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/stats/stats_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
@@ -131,6 +132,30 @@ DateTime? fromOf(FakeListeningStatsRepository r) => r.watched.last.$1.from;
 DateTime? toOf(FakeListeningStatsRepository r) => r.watched.last.$1.to;
 
 void main() {
+  testWidgets('the time on files of My files is listed as "My files", with '
+      'no cover of one of them', (tester) async {
+    await open(
+      tester,
+      statsFor: (_, _) => ListeningStats(
+        total: StatsTotals(listened: min(40)),
+        podcasts: [
+          PodcastStats(
+            feedUrl: localFilesFeedUrl,
+            title: 'my-files',
+            imageUrl: Uri.file('/files/a.cover.jpg'),
+            listened: min(30),
+          ),
+          podcast('Alpha', 10),
+        ],
+      ),
+    );
+    expect(find.text(en.myFilesTitle), findsOneWidget);
+    expect(find.text('my-files'), findsNothing);
+    expect(find.text('Alpha'), findsOneWidget);
+    final covers = tester.widgetList<CoverImage>(find.byType(CoverImage));
+    expect(covers.map((c) => c.url), [null, null]);
+  });
+
   testWidgets('the You tab opens the statistics', (tester) async {
     final repo = FakeListeningStatsRepository();
     await pumpApp(
