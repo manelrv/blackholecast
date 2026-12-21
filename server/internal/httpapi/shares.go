@@ -63,6 +63,7 @@ const (
 	maxShareDescRunes  = 300
 	maxShareGUIDBytes  = maxGUIDBytes
 	maxShareStationID  = 80
+	maxShareDuration   = 2 * 86400 // seconds
 	maxShareCodeTries  = 5
 
 	// shareCodeLen is the length of a new code. The alphabet has no
@@ -89,6 +90,8 @@ type shareJSON struct {
 	PodcastTitle *string `json:"podcastTitle"`
 	ImageURL     *string `json:"imageUrl"`
 	Description  *string `json:"description"`
+	// DurationSeconds is the episode length when known, else null.
+	DurationSeconds *int `json:"durationSeconds"`
 }
 
 func nullable(s string) *string {
@@ -101,7 +104,11 @@ func nullable(s string) *string {
 func (c config) shareURL(code string) string { return "https://" + c.shareHost + "/" + code }
 
 func toShareJSON(cfg config, s store.Share) shareJSON {
-	return shareJSON{
+	var duration *int
+	if s.DurationSeconds > 0 {
+		duration = &s.DurationSeconds
+	}
+	return shareJSON{DurationSeconds: duration,
 		Code: s.Code, URL: cfg.shareURL(s.Code), Kind: s.Kind,
 		FeedURL: nullable(s.FeedURL), EpisodeGUID: nullable(s.EpisodeGUID), PodcastGUID: nullable(s.PodcastGUID),
 		StationID: nullable(s.StationID), Title: s.Title, PodcastTitle: nullable(s.PodcastTitle),
@@ -121,6 +128,9 @@ type createShareRequest struct {
 	PodcastTitle *string `json:"podcastTitle"`
 	ImageURL     *string `json:"imageUrl"`
 	Description  *string `json:"description"`
+	// DurationSeconds is a pointer to a float64 so that 1.5 and 1e12 are told
+	// from a whole number instead of being cut by the decoder.
+	DurationSeconds *float64 `json:"durationSeconds"`
 }
 
 type shares struct {
@@ -265,6 +275,9 @@ func validateShare(req createShareRequest) (store.Share, string) {
 	}
 	// Fields that belong to another kind are refused rather than ignored: the
 	// app that sends them has the wrong idea of the item.
+	if req.Kind != "episode" && req.DurationSeconds != nil {
+		return s, "durationSeconds does not apply to a " + req.Kind
+	}
 	absent := func(name string, p *string) string {
 		if val(p) != "" {
 			return name + " does not apply to a " + req.Kind
@@ -286,6 +299,13 @@ func validateShare(req createShareRequest) (store.Share, string) {
 		}
 		if msg == "" && !validGUID(s.EpisodeGUID) {
 			msg = "episodeGuid must be 1 to 1024 bytes"
+		}
+		if msg == "" && req.DurationSeconds != nil {
+			d := *req.DurationSeconds
+			if d < 1 || d > maxShareDuration || d != float64(int(d)) {
+				msg = "durationSeconds must be a whole number from 1 to 172800"
+			}
+			s.DurationSeconds = int(d)
 		}
 	case "podcast":
 		msg = firstMessage(absent("episodeGuid", req.EpisodeGUID), absent("podcastTitle", req.PodcastTitle), absent("stationId", req.StationID))
@@ -354,7 +374,7 @@ func firstMessage(msgs ...string) string {
 // shareFields are the exact (case-sensitive) names of createShareRequest.
 var shareFields = map[string]bool{
 	"kind": true, "feedUrl": true, "episodeGuid": true, "podcastGuid": true, "stationId": true,
-	"title": true, "podcastTitle": true, "imageUrl": true, "description": true,
+	"title": true, "podcastTitle": true, "imageUrl": true, "description": true, "durationSeconds": true,
 }
 
 // decodeStrictBody is decodeBodyLimit that also refuses a field the schema does
@@ -379,6 +399,12 @@ func decodeStrictBody(w http.ResponseWriter, r *http.Request, v any, limit int64
 		badRequest(w, "body must be a single JSON object")
 		return false
 	}
+	// Decoding into a map keeps the last of a repeated name and drops the
+	// others: a body that says "durationSeconds" twice is refused instead.
+	if hasDuplicateKey(raw) {
+		badRequest(w, "body has a field name that is repeated")
+		return false
+	}
 	for name := range fields {
 		if !shareFields[name] {
 			badRequest(w, "body has a field that is not in the documented schema")
@@ -390,6 +416,33 @@ func decodeStrictBody(w http.ResponseWriter, r *http.Request, v any, limit int64
 		return false
 	}
 	return true
+}
+
+// hasDuplicateKey reports whether the top-level object of raw (already known
+// to be one valid JSON object) names a field twice. Names are compared after
+// unescaping, so "title" and "tit\u006ce" are the same name.
+func hasDuplicateKey(raw []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if _, err := dec.Token(); err != nil { // the opening brace
+		return false
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		name, ok := tok.(string)
+		if err != nil || !ok {
+			return false
+		}
+		if seen[name] {
+			return true
+		}
+		seen[name] = true
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return false
+		}
+	}
+	return false
 }
 
 // validShareURL is validSubmitURL (http or https, no userinfo, no secret-looking

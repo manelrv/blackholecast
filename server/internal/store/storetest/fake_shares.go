@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"time"
 
@@ -22,7 +23,13 @@ func (f *Fake) UpsertShare(_ context.Context, s store.Share, now time.Time) (sto
 	identity := s.Identity()
 	for code, old := range f.shares {
 		if old.Identity() == identity {
+			if old.ImageURL != s.ImageURL {
+				old.Tint = nil
+			}
 			old.Title, old.PodcastTitle, old.ImageURL, old.Description, old.PodcastGUID = s.Title, s.PodcastTitle, s.ImageURL, s.Description, s.PodcastGUID
+			if s.DurationSeconds > 0 {
+				old.DurationSeconds = s.DurationSeconds
+			}
 			old.UpdatedAt = now.UTC()
 			f.shares[code] = old
 			return old, false, nil
@@ -34,6 +41,24 @@ func (f *Fake) UpsertShare(_ context.Context, s store.Share, now time.Time) (sto
 	s.CreatedAt, s.UpdatedAt = now.UTC(), now.UTC()
 	f.shares[s.Code] = s
 	return s, true, nil
+}
+
+func (f *Fake) SetShareTint(_ context.Context, code, imageURL string, tint int) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.failure(); err != nil {
+		return false, err
+	}
+	if tint < 0 || tint > 11 {
+		return false, errors.New("fake: share tint out of range")
+	}
+	s, ok := f.shares[code]
+	if !ok || s.ImageURL != imageURL || (s.Tint != nil && *s.Tint == tint) {
+		return false, nil
+	}
+	s.Tint = &tint
+	f.shares[code] = s
+	return true, nil
 }
 
 func (f *Fake) GetShare(_ context.Context, code string) (store.Share, error) {

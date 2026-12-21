@@ -144,6 +144,7 @@ void main() {
         'title': 'Pilot',
         'podcastTitle': 'Alpha',
         'description': 'Notes',
+        'durationSeconds': 7200,
       });
       expect(env.sharer.texts, [
         'I listened to “Pilot” from Alpha on BlackholeCast. Listen here: '

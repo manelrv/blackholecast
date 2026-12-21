@@ -2,11 +2,12 @@ package httpapi
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -94,6 +95,7 @@ func NewShareHandler(opts ...Option) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.limited(s.serveRoot))
 	mux.HandleFunc("GET /static/share.css", s.serveCSS)
+	mux.HandleFunc("GET /static/fonts/{name}", s.serveFont)
 	mux.HandleFunc("GET /.well-known/apple-app-site-association", s.serveAASA)
 	mux.HandleFunc("GET /.well-known/assetlinks.json", s.serveAssetLinks)
 	mux.HandleFunc("GET /{code}/cover", s.limited(s.serveCover))
@@ -196,6 +198,9 @@ type shareStrings struct {
 	KindEpisode, KindPodcast, KindRadio             string
 	FallbackEpisode, FallbackPodcast, FallbackRadio string
 	From                                            string // before the podcast name of an episode
+	OnAir                                           string // the pill of a radio station
+	Since                                           string // "From 12:30": %s is the minute of the link
+	Start                                           string // label of the seek bar of an episode from its start
 	NotFoundTitle, NotFoundText                     string
 	BusyTitle, BusyText                             string
 }
@@ -206,7 +211,7 @@ var shareText = map[string]shareStrings{
 		Hint:        "If you have BlackholeCast, the button opens it. If not, get the app first.",
 		KindEpisode: "Episode", KindPodcast: "Podcast", KindRadio: "Radio station",
 		FallbackEpisode: "An episode shared with BlackholeCast", FallbackPodcast: "A podcast shared with BlackholeCast", FallbackRadio: "A radio station shared with BlackholeCast",
-		From:          "from",
+		From: "from", OnAir: "On air", Since: "From %s", Start: "Start of the episode",
 		NotFoundTitle: "Link not found", NotFoundText: "This link does not exist or is no longer available.",
 		BusyTitle: "Please try again", BusyText: "This page is not available right now. Try again in a moment.",
 	},
@@ -215,7 +220,7 @@ var shareText = map[string]shareStrings{
 		Hint:        "Si tienes BlackholeCast, el botón la abre. Si no, descarga primero la app.",
 		KindEpisode: "Episodio", KindPodcast: "Podcast", KindRadio: "Emisora de radio",
 		FallbackEpisode: "Un episodio compartido con BlackholeCast", FallbackPodcast: "Un podcast compartido con BlackholeCast", FallbackRadio: "Una emisora de radio compartida con BlackholeCast",
-		From:          "de",
+		From: "de", OnAir: "En directo", Since: "Desde el %s", Start: "Inicio del episodio",
 		NotFoundTitle: "Enlace no encontrado", NotFoundText: "Este enlace no existe o ya no está disponible.",
 		BusyTitle: "Inténtalo de nuevo", BusyText: "Esta página no está disponible ahora mismo. Inténtalo de nuevo en un momento.",
 	},
@@ -224,7 +229,7 @@ var shareText = map[string]shareStrings{
 		Hint:        "Si tens BlackholeCast, el botó l'obre. Si no, descarrega primer l'app.",
 		KindEpisode: "Episodi", KindPodcast: "Podcast", KindRadio: "Emissora de ràdio",
 		FallbackEpisode: "Un episodi compartit amb BlackholeCast", FallbackPodcast: "Un podcast compartit amb BlackholeCast", FallbackRadio: "Una emissora de ràdio compartida amb BlackholeCast",
-		From:          "de",
+		From: "de", OnAir: "En directe", Since: "Des del %s", Start: "Inici de l'episodi",
 		NotFoundTitle: "Enllaç no trobat", NotFoundText: "Aquest enllaç no existeix o ja no està disponible.",
 		BusyTitle: "Torna-ho a provar", BusyText: "Aquesta pàgina no està disponible ara mateix. Torna-ho a provar d'aquí a un moment.",
 	},
@@ -235,6 +240,20 @@ var shareText = map[string]shareStrings{
 //go:embed share.css
 var shareCSS []byte
 
+// The self-hosted fonts (Space Grotesk, SIL Open Font License 1.1, with its
+// licence text), served under /static/fonts/: the page loads nothing from
+// another host.
+//
+//go:embed fonts/SpaceGrotesk-Medium.woff2 fonts/SpaceGrotesk-Bold.woff2 fonts/OFL.txt
+var shareFonts embed.FS
+
+// shareFontTypes are the files /static/fonts/{name} serves, and their types.
+var shareFontTypes = map[string]string{
+	"SpaceGrotesk-Medium.woff2": "font/woff2",
+	"SpaceGrotesk-Bold.woff2":   "font/woff2",
+	"OFL.txt":                   "text/plain; charset=utf-8",
+}
+
 type pageData struct {
 	Lang, Code string
 	S          shareStrings
@@ -242,6 +261,16 @@ type pageData struct {
 	// the item page
 	Title, Description, Kind, PodcastTitle, Feed string
 	URL, Image                                   string // absolute
+	// Class is the state of the page (episode, podcast or radio) and Tint the
+	// colour bucket of its glow: one of the palettes of share.css.
+	Class string
+	Tint  int
+	// Since is "From 12:30" for an episode link at a minute.
+	Since string
+	// Ring is the orbit ring around the cover; Seek the bar under an episode
+	// whose length is known (nil otherwise).
+	Ring *ringData
+	Seek *seekData
 	// AppURL is the `blackholecast://share/<code>` link (plus `?t=`) the "Open"
 	// button uses (the page's own https URL is same-site, which no platform
 	// hands to the app): html/template
@@ -253,46 +282,61 @@ type pageData struct {
 	NotFound      bool
 }
 
-var sharePage = template.Must(template.New("page").Parse(`<!doctype html>
-<html lang="{{.Lang}}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark light">
-<meta name="robots" content="noindex">
-{{if .NotFound}}<title>{{.Heading}} · BlackholeCast</title>
-{{else}}<title>{{.Title}} · BlackholeCast</title>
-<meta name="description" content="{{.Description}}">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="BlackholeCast">
-<meta property="og:title" content="{{.Title}}">
-<meta property="og:description" content="{{.Description}}">
-<meta property="og:url" content="{{.URL}}">
-{{if .Image}}<meta property="og:image" content="{{.Image}}">
-{{end}}<meta name="twitter:card" content="{{if .Image}}summary_large_image{{else}}summary{{end}}">
-<meta name="twitter:title" content="{{.Title}}">
-<meta name="twitter:description" content="{{.Description}}">
-{{if .Image}}<meta name="twitter:image" content="{{.Image}}">
-{{end}}{{end}}<link rel="stylesheet" href="/static/share.css">
-</head>
-<body>
-<main>
-<p class="brand">BlackholeCast</p>
-{{if .NotFound}}<h1>{{.Heading}}</h1>
-<p>{{.Text}}</p>
-<p class="actions"><a class="btn" href="{{.Landing}}">{{.S.GetApp}}</a></p>
-{{else}}<img class="cover" src="/{{.Code}}/cover" alt="" width="240" height="240">
-<p class="kind">{{.Kind}}</p>
-<h1>{{.Title}}</h1>
-{{if .PodcastTitle}}<p class="from">{{.S.From}} {{.PodcastTitle}}</p>
-{{end}}{{if .DescriptionShown}}<p class="desc">{{.DescriptionShown}}</p>
-{{end}}<p class="actions"><a class="btn" href="{{.AppURL}}">{{.S.Open}}</a> <a class="btn alt" href="{{.Landing}}">{{.S.GetApp}}</a></p>
-<p class="hint">{{.S.Hint}}</p>
-{{if .Feed}}<p class="feed">{{.S.FeedLead}} <a href="{{.Feed}}" rel="nofollow noopener">{{.S.FeedLink}}</a></p>
-{{end}}{{end}}</main>
-</body>
-</html>
-`))
+func (d pageData) IsRadio() bool { return d.Class == "radio" }
+
+// ringData is the SVG of the orbit ring, computed here because the CSP allows
+// no inline script or style: Mode is arc (an episode at a minute of a known
+// length: the amber arc, the satellite and the minute tag), still (an episode
+// otherwise: the track and the satellite on top), dash (a podcast: dotted ring
+// and a slowly orbiting satellite) or pulse (a radio station: broadcast pulses).
+type ringData struct {
+	Mode                     string
+	Dash                     string // stroke-dasharray of the arc, in percent of the circle
+	SatX, SatY               string
+	TagLabel                 string
+	TagW, TagRectX, TagTextX string
+}
+
+// seekData is the bar of an episode with a known length.
+type seekData struct {
+	From, Total, Label string
+	Value, Max         int
+}
+
+// clock formats seconds as m:ss, or h:mm:ss from one hour.
+func clock(seconds int) string {
+	if seconds >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", seconds/3600, seconds%3600/60, seconds%60)
+	}
+	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+}
+
+// arcRing is the ring of an episode link at minute t of a length of duration
+// seconds (both positive): the arc and the satellite sit at t/duration of the
+// circle, clockwise from the top, and the tag names the minute on the outer
+// side of the satellite. A minute past the end counts as the end.
+func arcRing(t, duration int) *ringData {
+	f := math.Min(float64(t)/float64(duration), 1)
+	angle := -math.Pi/2 + 2*math.Pi*f
+	x, y := 50+46*math.Cos(angle), 50+46*math.Sin(angle)
+	label := clock(t)
+	w := 22.0
+	if len(label) > 5 {
+		w = 30
+	}
+	r := &ringData{Mode: "arc", Dash: fmt.Sprintf("%.2f 100", f*100), SatX: fmt.Sprintf("%.1f", x), SatY: fmt.Sprintf("%.1f", y), TagLabel: label, TagW: fmt.Sprint(w)}
+	if x >= 50 { // the tag goes beside the satellite, away from the cover
+		r.TagRectX, r.TagTextX = "6", fmt.Sprint(6+w/2)
+	} else {
+		r.TagRectX, r.TagTextX = fmt.Sprint(-6-w), fmt.Sprint(-6-w/2)
+	}
+	return r
+}
+
+var sharePage = template.Must(template.New("page").Parse(sharePageHTML))
+
+//go:embed share_page.html
+var sharePageHTML string
 
 // DescriptionShown is the description the visitor reads: the record's own,
 // never the generic fallback that only the preview meta uses.
@@ -313,11 +357,11 @@ func (d pageData) fallback() string {
 	return d.S.FallbackRadio
 }
 
-// secureHeaders are on every page: nothing but this host's own stylesheet and
-// covers may load, nothing may frame the page, and no referrer leaves it.
+// secureHeaders are on every page: nothing but this host's own stylesheet,
+// fonts and covers may load, nothing may frame the page, and no referrer leaves it.
 func secureHeaders(w http.ResponseWriter) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Content-Type-Options", "nosniff")
 }
@@ -342,7 +386,7 @@ func (s *shareSite) render(w http.ResponseWriter, status int, cache string, d pa
 func (s *shareSite) errorPage(w http.ResponseWriter, r *http.Request, status int) {
 	lang := shareLang(r.Header.Get("Accept-Language"))
 	t := shareText[lang]
-	d := pageData{Lang: lang, S: t, Landing: siteURL[lang], NotFound: true, Heading: t.NotFoundTitle, Text: t.NotFoundText}
+	d := pageData{Lang: lang, S: t, Landing: siteURL[lang], NotFound: true, Class: "notfound", Tint: defaultCoverTint(), Heading: t.NotFoundTitle, Text: t.NotFoundText}
 	if status != http.StatusNotFound {
 		d.Heading, d.Text = t.BusyTitle, t.BusyText
 	}
@@ -364,6 +408,26 @@ func (s *shareSite) serveCSS(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(shareCSS)
 }
 
+func (s *shareSite) serveFont(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	ctype, ok := shareFontTypes[name]
+	if !ok {
+		s.errorPage(w, r, http.StatusNotFound)
+		return
+	}
+	data, err := shareFonts.ReadFile("fonts/" + name)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", ctype)
+	h.Set("Content-Length", strconv.Itoa(len(data)))
+	h.Set("Cache-Control", "public, max-age=604800")
+	h.Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(data)
+}
+
 func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	if base, ok := strings.CutSuffix(code, ".json"); ok {
@@ -380,16 +444,36 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	if m := r.URL.Query()["t"]; len(m) == 1 && rec.Kind == "episode" && shareMinute.MatchString(m[0]) {
 		url += "?t=" + m[0] // digits only: nothing else of the query reaches the page
 	}
-	d := pageData{Lang: lang, Code: rec.Code, S: t, Landing: siteURL[lang], Title: rec.Title, URL: url}
+	d := pageData{Lang: lang, Code: rec.Code, S: t, Landing: siteURL[lang], Title: rec.Title, URL: url, Class: rec.Kind, Tint: defaultCoverTint()}
+	if rec.Tint != nil {
+		d.Tint = *rec.Tint
+	}
 	d.AppURL = template.URL("blackholecast://share/" + rec.Code + strings.TrimPrefix(url, s.cfg.shareURL(rec.Code)))
 	d.Image = s.cfg.shareURL(rec.Code) + "/cover" // always: the route serves the default when the cover is unusable
 	switch rec.Kind {
 	case "episode":
 		d.Kind, d.PodcastTitle, d.Feed, d.Description = t.KindEpisode, rec.PodcastTitle, rec.FeedURL, rec.Description
+		d.Ring = &ringData{Mode: "still"}
+		at := 0
+		if m := r.URL.Query()["t"]; len(m) == 1 && shareMinute.MatchString(m[0]) {
+			at, _ = strconv.Atoi(m[0])
+		}
+		if at > 0 {
+			d.Since = fmt.Sprintf(t.Since, clock(at))
+		}
+		if dur := rec.DurationSeconds; dur > 0 {
+			d.Seek = &seekData{From: clock(at), Total: clock(dur), Label: t.Start, Value: min(at, dur), Max: dur}
+			if at > 0 {
+				d.Seek.Label = d.Since
+				d.Ring = arcRing(at, dur)
+			}
+		}
 	case "podcast":
 		d.Kind, d.Feed, d.Description = t.KindPodcast, rec.FeedURL, rec.Description
+		d.Ring = &ringData{Mode: "dash"}
 	default:
 		d.Kind, d.Description = t.KindRadio, rec.Description
+		d.Ring = &ringData{Mode: "pulse"}
 	}
 	if d.Description == "" {
 		d.Description = d.fallback()

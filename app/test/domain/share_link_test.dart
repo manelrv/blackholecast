@@ -14,13 +14,15 @@ Podcast podcast({
   description: '<p>About <b>Alpha</b></p>',
 );
 
-Episode episode({String? description, Uri? image}) => Episode(
-  guid: 'guid-1',
-  title: 'Pilot',
-  description: description,
-  imageUrl: image,
-  enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/1.mp3')),
-);
+Episode episode({String? description, Uri? image, Duration? duration}) =>
+    Episode(
+      guid: 'guid-1',
+      title: 'Pilot',
+      description: description,
+      imageUrl: image,
+      duration: duration,
+      enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/1.mp3')),
+    );
 
 void main() {
   group('ShareRequest', () {
@@ -47,6 +49,45 @@ void main() {
       final r = ShareRequest.episode(podcast(), episode());
       expect(r.toJson()['imageUrl'], 'https://img.example.com/alpha.jpg');
       expect(r.toJson().containsKey('description'), isFalse);
+    });
+
+    test('episode: the length in whole seconds when the feed says it', () {
+      final json = ShareRequest.episode(
+        podcast(),
+        episode(
+          duration: const Duration(minutes: 58, seconds: 24, milliseconds: 900),
+        ),
+      ).toJson();
+      expect(json['durationSeconds'], 3504);
+    });
+
+    test('episode: an unknown or out-of-range length is left out', () {
+      for (final d in [
+        null,
+        Duration.zero,
+        const Duration(milliseconds: 400),
+        const Duration(days: 2, seconds: 1),
+      ]) {
+        final json = ShareRequest.episode(
+          podcast(),
+          episode(duration: d),
+        ).toJson();
+        expect(json.containsKey('durationSeconds'), isFalse, reason: '$d');
+      }
+      expect(
+        ShareRequest.episode(
+          podcast(),
+          episode(duration: const Duration(days: 2)),
+        ).toJson()['durationSeconds'],
+        172800,
+      );
+    });
+
+    test('podcast and radio never send a length', () {
+      expect(
+        ShareRequest.podcast(podcast()).toJson().containsKey('durationSeconds'),
+        isFalse,
+      );
     });
 
     test('podcast: feed, title, cover and plain-text description', () {

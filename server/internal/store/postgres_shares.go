@@ -11,13 +11,17 @@ import (
 
 var _ ShareStore = (*Postgres)(nil)
 
-const shareColumns = `code, kind, feed_url, episode_guid, podcast_guid, station_id, title, podcast_title, image_url, description, created_at, updated_at`
+const shareColumns = `code, kind, feed_url, episode_guid, podcast_guid, station_id, title, podcast_title, image_url, description, duration_seconds, tint, created_at, updated_at`
 
 func scanShare(row pgx.Row) (Share, error) {
 	var s Share
+	var duration *int
 	if err := row.Scan(&s.Code, &s.Kind, &s.FeedURL, &s.EpisodeGUID, &s.PodcastGUID, &s.StationID, &s.Title,
-		&s.PodcastTitle, &s.ImageURL, &s.Description, &s.CreatedAt, &s.UpdatedAt); err != nil {
+		&s.PodcastTitle, &s.ImageURL, &s.Description, &duration, &s.Tint, &s.CreatedAt, &s.UpdatedAt); err != nil {
 		return Share{}, err
+	}
+	if duration != nil {
+		s.DurationSeconds = *duration
 	}
 	s.CreatedAt, s.UpdatedAt = s.CreatedAt.UTC(), s.UpdatedAt.UTC()
 	return s, nil
@@ -31,17 +35,20 @@ func scanShare(row pgx.Row) (Share, error) {
 func (p *Postgres) UpsertShare(ctx context.Context, s Share, now time.Time) (Share, bool, error) {
 	var created bool
 	row := p.pool.QueryRow(ctx, `INSERT INTO shares (code, identity_hash, kind, feed_url, episode_guid, podcast_guid, station_id,
-			title, podcast_title, image_url, description, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+			title, podcast_title, image_url, description, duration_seconds, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, 0), $13, $13)
 		ON CONFLICT (identity_hash) DO UPDATE SET title = EXCLUDED.title, podcast_title = EXCLUDED.podcast_title,
+			tint = CASE WHEN shares.image_url = EXCLUDED.image_url THEN shares.tint END,
 			image_url = EXCLUDED.image_url, description = EXCLUDED.description, podcast_guid = EXCLUDED.podcast_guid,
+			duration_seconds = COALESCE(EXCLUDED.duration_seconds, shares.duration_seconds),
 			updated_at = EXCLUDED.updated_at
 		RETURNING `+shareColumns+`, (xmax = 0)`,
 		s.Code, s.IdentityHash(), s.Kind, s.FeedURL, s.EpisodeGUID, s.PodcastGUID, s.StationID,
-		s.Title, s.PodcastTitle, s.ImageURL, s.Description, now)
+		s.Title, s.PodcastTitle, s.ImageURL, s.Description, s.DurationSeconds, now)
 	var out Share
+	var duration *int
 	err := row.Scan(&out.Code, &out.Kind, &out.FeedURL, &out.EpisodeGUID, &out.PodcastGUID, &out.StationID, &out.Title,
-		&out.PodcastTitle, &out.ImageURL, &out.Description, &out.CreatedAt, &out.UpdatedAt, &created)
+		&out.PodcastTitle, &out.ImageURL, &out.Description, &duration, &out.Tint, &out.CreatedAt, &out.UpdatedAt, &created)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "shares_pkey" {
 		return Share{}, false, ErrCodeTaken
@@ -49,8 +56,27 @@ func (p *Postgres) UpsertShare(ctx context.Context, s Share, now time.Time) (Sha
 	if err != nil {
 		return Share{}, false, fail("upsert share", err)
 	}
+	if duration != nil {
+		out.DurationSeconds = *duration
+	}
 	out.CreatedAt, out.UpdatedAt = out.CreatedAt.UTC(), out.UpdatedAt.UTC()
 	return out, created, nil
+}
+
+// SetShareTint stores the cover's colour bucket in one conditional statement:
+// the record must still have the cover the bucket was computed from, and a
+// different bucket. The range is checked here as well as by the column, so a
+// bad bucket is an error, not a database failure.
+func (p *Postgres) SetShareTint(ctx context.Context, code, imageURL string, tint int) (bool, error) {
+	if tint < 0 || tint > 11 {
+		return false, errors.New("store: share tint out of range")
+	}
+	tag, err := p.pool.Exec(ctx, `UPDATE shares SET tint = $2 WHERE code = $1 AND image_url = $3 AND tint IS DISTINCT FROM $2`,
+		code, tint, imageURL)
+	if err != nil {
+		return false, fail("set share tint", err)
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func (p *Postgres) GetShare(ctx context.Context, code string) (Share, error) {

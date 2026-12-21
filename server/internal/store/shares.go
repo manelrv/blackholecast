@@ -28,8 +28,15 @@ type Share struct {
 	PodcastTitle string // episodes only: the podcast the episode belongs to
 	ImageURL     string
 	Description  string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// DurationSeconds is the episode length when the app knew it; 0 means
+	// unknown (episodes only; the API answers null).
+	DurationSeconds int
+	// Tint is the colour bucket (0 to 11) of the cover, set by the share host
+	// when it processes the cover (SetShareTint); nil until then, and again
+	// when a refresh changes ImageURL.
+	Tint      *int
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // ShareKinds are the kinds of item that can be shared.
@@ -65,12 +72,20 @@ var ErrCodeTaken = errors.New("store: share code taken")
 type ShareStore interface {
 	// UpsertShare stores s. When a record with the same identity exists it
 	// keeps its code and creation time and takes the metadata of s (title,
-	// podcast title, image, description, podcast guid) with UpdatedAt = now,
+	// podcast title, image, description, podcast guid, and the duration when
+	// s.DurationSeconds is not 0: an unknown one keeps the stored one) with
+	// UpdatedAt = now,
 	// and created is false; otherwise it is stored with s.Code and
 	// CreatedAt = UpdatedAt = now, and created is true. ErrCodeTaken when a
 	// new record's code belongs to another item (nothing stored). The caller
 	// validates s.
 	UpsertShare(ctx context.Context, s Share, now time.Time) (stored Share, created bool, err error)
+	// SetShareTint stores the colour bucket (0 to 11) computed from the cover
+	// at imageURL, only when the record still has that cover and a different
+	// bucket: changed says whether a row was written. A bucket for a cover the
+	// record no longer has, an unknown code or the bucket already stored change
+	// nothing and are not errors; a bucket out of range is an error.
+	SetShareTint(ctx context.Context, code, imageURL string, tint int) (changed bool, err error)
 	// GetShare returns the record with the code; ErrNotFound when there is none.
 	GetShare(ctx context.Context, code string) (Share, error)
 	// ListSharesCreatedSince returns up to limit records created at or after

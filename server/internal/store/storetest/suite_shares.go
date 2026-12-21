@@ -15,7 +15,7 @@ func shareOf(kind, id string) store.Share {
 	s := store.Share{Code: kind[:3] + (id + "xxxxxx")[:6], Kind: kind, Title: "Title " + id, ImageURL: "https://img.example.com/" + id + ".jpg", Description: "About " + id}
 	switch kind {
 	case "episode":
-		s.FeedURL, s.EpisodeGUID, s.PodcastTitle = "https://feeds.example.com/"+id+".xml", "guid-"+id, "Show "+id
+		s.FeedURL, s.EpisodeGUID, s.PodcastTitle, s.DurationSeconds = "https://feeds.example.com/"+id+".xml", "guid-"+id, "Show "+id, 3504
 	case "podcast":
 		s.FeedURL, s.PodcastGUID = "https://feeds.example.com/"+id+".xml", "pguid-"+id
 	case "radio":
@@ -67,6 +67,114 @@ func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
 		}
 		if _, err := s.GetShare(ctx, "otherxxxx1"); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("the unused candidate code must not exist: %v", err)
+		}
+	})
+	sub("a refresh replaces the duration when sent and keeps it when absent", func(t *testing.T, s store.ShareStore) {
+		first := shareOf("episode", "a")
+		if got, _, err := s.UpsertShare(ctx, first, t0); err != nil || got.DurationSeconds != 3504 {
+			t.Fatalf("first: %+v %v", got, err)
+		}
+		longer := first
+		longer.Code, longer.DurationSeconds = "othercode1", 3600
+		if got, created, err := s.UpsertShare(ctx, longer, t0.Add(time.Hour)); err != nil || created || got.DurationSeconds != 3600 {
+			t.Fatalf("replaced: %+v created=%v err=%v", got, created, err)
+		}
+		unknown := first
+		unknown.Code, unknown.DurationSeconds = "othercode2", 0
+		got, created, err := s.UpsertShare(ctx, unknown, t0.Add(2*time.Hour))
+		if err != nil || created || got.DurationSeconds != 3600 {
+			t.Fatalf("kept: %+v created=%v err=%v", got, created, err)
+		}
+		if read, err := s.GetShare(ctx, first.Code); err != nil || read.DurationSeconds != 3600 {
+			t.Errorf("stored: %+v %v", read, err)
+		}
+		none := shareOf("episode", "b")
+		none.DurationSeconds = 0
+		if got, _, err := s.UpsertShare(ctx, none, t0); err != nil || got.DurationSeconds != 0 {
+			t.Errorf("unknown duration: %+v %v", got, err)
+		}
+	})
+	sub("the cover tint is unset on creation, set by SetShareTint and reset when the cover changes", func(t *testing.T, s store.ShareStore) {
+		first := shareOf("episode", "a")
+		got, _, err := s.UpsertShare(ctx, first, t0)
+		if err != nil || got.Tint != nil {
+			t.Fatalf("new record: %+v %v", got.Tint, err)
+		}
+		for _, tint := range []int{0, 7, 11} {
+			if changed, err := s.SetShareTint(ctx, first.Code, first.ImageURL, tint); err != nil || !changed {
+				t.Fatalf("set %d: changed=%v %v", tint, changed, err)
+			}
+			read, err := s.GetShare(ctx, first.Code)
+			if err != nil || read.Tint == nil || *read.Tint != tint {
+				t.Fatalf("after set %d: %v %v", tint, read.Tint, err)
+			}
+		}
+		// A refresh with the same cover keeps the tint, even with other metadata.
+		same := first
+		same.Code, same.Title = "othercode1", "New title"
+		if got, _, err := s.UpsertShare(ctx, same, t0.Add(time.Hour)); err != nil || got.Tint == nil || *got.Tint != 11 {
+			t.Fatalf("same cover: %v %v", got.Tint, err)
+		}
+		// Another cover: the stored tint belonged to the old one.
+		other := first
+		other.Code, other.ImageURL = "othercode2", "https://img.example.com/other.jpg"
+		if got, _, err := s.UpsertShare(ctx, other, t0.Add(2*time.Hour)); err != nil || got.Tint != nil {
+			t.Fatalf("new cover: %v %v", got.Tint, err)
+		}
+		if read, err := s.GetShare(ctx, first.Code); err != nil || read.Tint != nil {
+			t.Errorf("stored after new cover: %v %v", read.Tint, err)
+		}
+	})
+	sub("SetShareTint only changes the record it was computed for", func(t *testing.T, s store.ShareStore) {
+		in := shareOf("podcast", "a")
+		if _, _, err := s.UpsertShare(ctx, in, t0); err != nil {
+			t.Fatal(err)
+		}
+		tintOf := func() *int {
+			t.Helper()
+			r, err := s.GetShare(ctx, in.Code)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r.Tint
+		}
+		if changed, err := s.SetShareTint(ctx, in.Code, in.ImageURL, 3); err != nil || !changed {
+			t.Fatalf("first write: changed=%v %v", changed, err)
+		}
+		// The same bucket again is not a change.
+		if changed, err := s.SetShareTint(ctx, in.Code, in.ImageURL, 3); err != nil || changed {
+			t.Errorf("same bucket: changed=%v %v", changed, err)
+		}
+		// A bucket computed from another cover than the record has now is dropped.
+		if changed, err := s.SetShareTint(ctx, in.Code, "https://img.example.com/old.jpg", 9); err != nil || changed {
+			t.Errorf("stale cover: changed=%v %v", changed, err)
+		}
+		if got := tintOf(); got == nil || *got != 3 {
+			t.Errorf("stale write changed the tint: %v", got)
+		}
+		// An unknown code changes nothing.
+		if changed, err := s.SetShareTint(ctx, "nosuchcode", in.ImageURL, 3); err != nil || changed {
+			t.Errorf("unknown code: changed=%v %v", changed, err)
+		}
+		// A refresh that replaced the cover, then the old fetch finishing: still unset.
+		moved := in
+		moved.Code, moved.ImageURL = "othercode3", "https://img.example.com/new.jpg"
+		if _, _, err := s.UpsertShare(ctx, moved, t0.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if changed, err := s.SetShareTint(ctx, in.Code, in.ImageURL, 5); err != nil || changed {
+			t.Errorf("old cover after refresh: changed=%v %v", changed, err)
+		}
+		if got := tintOf(); got != nil {
+			t.Errorf("the old cover's bucket reached the new record: %d", *got)
+		}
+		for _, bad := range []int{-1, 12} {
+			if _, err := s.SetShareTint(ctx, in.Code, moved.ImageURL, bad); err == nil {
+				t.Errorf("tint %d accepted", bad)
+			}
+		}
+		if got := tintOf(); got != nil {
+			t.Errorf("a refused tint was stored: %d", *got)
 		}
 	})
 	sub("identity is the kind plus what names the item", func(t *testing.T, s store.ShareStore) {
