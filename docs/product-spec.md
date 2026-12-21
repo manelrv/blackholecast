@@ -157,7 +157,7 @@ Everything not built yet lives here, in one list: roadmap items, ideas and follo
 
 **Build 18 (0.1.2)**
 
-- The app side of D53 (what's-new sheet, server announcements) is in build 18, released to iOS testers on TestFlight (2026-12-21); build 18 was not uploaded to Google Play (the alpha track has 17). The server and the backoffice are in production since 2026-12-19. The build bump needs `app/assets/whats_new/18.json` (en, es, ca).
+- The app side of D53 (what's-new sheet, server announcements) is in build 18, released to iOS testers on TestFlight (2026-12-21); build 18 was not uploaded to Google Play (the alpha track has 17). The server and the backoffice are in production since 2026-12-19. Build 18 shipped without notes; `app/assets/whats_new/19.json` (en, es, ca) covers builds 18 and 19, and a test checks every bundled notes file parses in the three languages.
 
 **Open tester reports and requests** (from the tester inbox, checked 2026-12-19; ids refer to it)
 
