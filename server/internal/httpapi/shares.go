@@ -197,6 +197,7 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 		status := http.StatusOK
 		if created {
 			status = http.StatusCreated
+			h.cfg.stats.ShareCreated()
 		}
 		writeNoStore(w, status, toShareJSON(h.cfg, stored))
 		return

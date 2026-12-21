@@ -47,3 +47,12 @@ func (f *Fake) GetShare(_ context.Context, code string) (store.Share, error) {
 	}
 	return s, nil
 }
+
+func (f *Fake) CountShares(context.Context) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.failure(); err != nil {
+		return 0, err
+	}
+	return len(f.shares), nil
+}

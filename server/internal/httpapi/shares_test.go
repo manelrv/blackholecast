@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"blackholecast/server/internal/errsummary"
 	"blackholecast/server/internal/httpapi"
 	"blackholecast/server/internal/store"
 	"blackholecast/server/internal/store/storetest"
@@ -515,5 +516,33 @@ func TestSharePodcastGuidLimitIs200BytesAndMatchesTheContract(t *testing.T) {
 		if m == nil || m[1] != n {
 			t.Errorf("openapi maxLength of %s = %v, the server enforces %s", field, m, n)
 		}
+	}
+}
+
+func TestShareCreationsAreCountedForTheReport(t *testing.T) {
+	stats := errsummary.New(time.Now)
+	h := shareAPI(newShares(), httpapi.WithStats(stats))
+
+	if rec := postShare(h, episodeBody(nil), ""); rec.Code != http.StatusCreated {
+		t.Fatalf("first: %d", rec.Code)
+	}
+	if rec := postShare(h, episodeBody(func(m map[string]any) { m["title"] = "Again" }), ""); rec.Code != http.StatusOK {
+		t.Fatalf("repeat: %d", rec.Code)
+	}
+	if rec := postShare(h, episodeBody(func(m map[string]any) { m["kind"] = "nope" }), ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("rejected: %d", rec.Code)
+	}
+	if got := stats.SnapshotAndReset().SharesCreated; got != 1 {
+		t.Errorf("SharesCreated = %d, want 1 (201 only)", got)
+	}
+
+	failing := newShares()
+	failing.err = errors.New("boom")
+	h = shareAPI(failing, httpapi.WithStats(stats))
+	if rec := postShare(h, episodeBody(nil), ""); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("store failure: %d", rec.Code)
+	}
+	if got := stats.SnapshotAndReset().SharesCreated; got != 0 {
+		t.Errorf("SharesCreated = %d after a 500, want 0", got)
 	}
 }

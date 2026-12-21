@@ -136,4 +136,20 @@ func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
 			t.Errorf("err = %v, want ErrNotFound", err)
 		}
 	})
+	sub("count is the number of stored records, repeats included once", func(t *testing.T, s store.ShareStore) {
+		if n, err := s.CountShares(ctx); err != nil || n != 0 {
+			t.Fatalf("empty: n=%d err=%v", n, err)
+		}
+		for _, in := range []store.Share{shareOf("episode", "a"), shareOf("podcast", "b"), shareOf("radio", "c")} {
+			if _, _, err := s.UpsertShare(ctx, in, t0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, created, err := s.UpsertShare(ctx, shareOf("episode", "a"), t0.Add(time.Hour)); err != nil || created {
+			t.Fatalf("repeat: created=%v err=%v", created, err)
+		}
+		if n, err := s.CountShares(ctx); err != nil || n != 3 {
+			t.Errorf("n=%d err=%v, want 3", n, err)
+		}
+	})
 }

@@ -625,3 +625,81 @@ func TestFormatSaysSinceForALongerWindowToo(t *testing.T) {
 		t.Errorf("body = %s", body)
 	}
 }
+
+// ---- share links (T6 of odd/tasks/share-links.md) ----
+
+func TestShareCreatedIsCountedMergedAndReset(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	c.ShareCreated()
+	c.ShareCreated()
+	s := c.SnapshotAndReset()
+	if s.SharesCreated != 2 {
+		t.Errorf("SharesCreated = %d, want 2", s.SharesCreated)
+	}
+	if s.Failed() || s.Errors() != 0 {
+		t.Error("share links must not trigger a report")
+	}
+	if again := c.SnapshotAndReset(); again.SharesCreated != 0 {
+		t.Errorf("not reset: %d", again.SharesCreated)
+	}
+	c.ShareCreated()
+	c.Merge(s)
+	if got := c.SnapshotAndReset().SharesCreated; got != 3 {
+		t.Errorf("merged = %d, want 3", got)
+	}
+	var nilCounters *errsummary.Counters
+	nilCounters.ShareCreated() // no-op, no panic
+}
+
+func TestFormatShowsTheShareLinkLines(t *testing.T) {
+	now := time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)
+	s := errsummary.Snapshot{Since: now.Add(-24 * time.Hour), Requests: 5, StoreErrors: map[string]int{"sync": 1},
+		ShowShares: true, SharesCreated: 4, SharesTotal: 120}
+	_, body := errsummary.Format(s, "v1", now, now.Add(-time.Hour))
+	want := "Requests: 5\nShare links created: 4\nShare links stored: 120\n"
+	if !strings.Contains(body, want) {
+		t.Errorf("body = %s", body)
+	}
+	s.SharesTotal = -1
+	_, body = errsummary.Format(s, "v1", now, now.Add(-time.Hour))
+	if !strings.Contains(body, "Share links created: 4\nShare links stored: unavailable\n") {
+		t.Errorf("unavailable total: %s", body)
+	}
+	s.ShowShares = false
+	_, body = errsummary.Format(s, "v1", now, now.Add(-time.Hour))
+	if strings.Contains(body, "Share links") {
+		t.Errorf("lines shown with shares off: %s", body)
+	}
+}
+
+func TestSendNowAddsTheShareLinesButShareLinksNeverTriggerTheSend(t *testing.T) {
+	now := time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)
+	c := errsummary.New(fixedClock(now.Add(-24 * time.Hour)))
+	c.ShareCreated()
+	m := &fakeMailer{}
+	r := newReporter(c, m, fixedClock(now))
+	r.ShareTotal = func(context.Context) (int, error) { return 9, nil }
+	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 0 {
+		t.Fatalf("quiet window: err=%v sent=%d", err, len(m.sent))
+	}
+
+	c.ShareCreated()
+	c.ShareCreated()
+	serve(c, "/v1/sync", 500)
+	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 1 {
+		t.Fatalf("err=%v sent=%d", err, len(m.sent))
+	}
+	if !strings.Contains(m.sent[0].Text, "Share links created: 2\nShare links stored: 9\n") {
+		t.Errorf("body = %s", m.sent[0].Text)
+	}
+
+	c.ShareCreated()
+	serve(c, "/v1/sync", 500)
+	r.ShareTotal = func(context.Context) (int, error) { return 0, errors.New("db down") }
+	if err := r.SendNow(context.Background()); err != nil || len(m.sent) != 2 {
+		t.Fatalf("err=%v sent=%d", err, len(m.sent))
+	}
+	if !strings.Contains(m.sent[1].Text, "Share links created: 1\nShare links stored: unavailable\n") || strings.Contains(m.sent[1].Text, "db down") {
+		t.Errorf("body = %s", m.sent[1].Text)
+	}
+}

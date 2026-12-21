@@ -54,11 +54,6 @@ func run(addr string) error {
 	stats := errsummary.New(time.Now)
 	inv := &httpapi.AnnouncementsInvalidator{}
 	extra := []httpapi.Option{httpapi.WithStats(stats), httpapi.WithAnnouncementsInvalidator(inv)}
-	if rep := newReporter(os.Getenv, stats, time.Now); rep != nil {
-		reported := make(chan struct{})
-		go func() { defer close(reported); rep.Run(ctx) }()
-		defer func() { stop(); <-reported }()
-	}
 	st, closeStore, err := openStore(ctx, os.Getenv)
 	if err != nil {
 		return err
@@ -94,6 +89,16 @@ func run(addr string) error {
 			purgeLoginCodes(ctx, st, purgeInterval, time.Now)
 		}()
 		defer func() { stop(); <-purged }()
+	}
+
+	// Started after the store is open, so the report can read the share total.
+	if rep := newReporter(os.Getenv, stats, time.Now); rep != nil {
+		if ss, ok := st.(store.ShareStore); ok {
+			rep.ShareTotal = ss.CountShares
+		}
+		reported := make(chan struct{})
+		go func() { defer close(reported); rep.Run(ctx) }()
+		defer func() { stop(); <-reported }()
 	}
 
 	extra = append(extra, shareOpts...)

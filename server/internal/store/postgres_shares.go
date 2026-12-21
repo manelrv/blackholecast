@@ -63,3 +63,12 @@ func (p *Postgres) GetShare(ctx context.Context, code string) (Share, error) {
 	}
 	return s, nil
 }
+
+// CountShares is the number of stored records (the daily report's total).
+func (p *Postgres) CountShares(ctx context.Context) (int, error) {
+	var n int
+	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM shares`).Scan(&n); err != nil {
+		return 0, fail("count shares", err)
+	}
+	return n, nil
+}

@@ -40,6 +40,14 @@ func Format(s Snapshot, version string, now, started time.Time) (subject, body s
 	}
 	fmt.Fprintf(&b, "Server: %s, up %s\n", version, uptime(now.Sub(started)))
 	fmt.Fprintf(&b, "Requests: %d\n", s.Requests)
+	if s.ShowShares {
+		fmt.Fprintf(&b, "Share links created: %d\n", s.SharesCreated)
+		if s.SharesTotal < 0 {
+			b.WriteString("Share links stored: unavailable\n")
+		} else {
+			fmt.Fprintf(&b, "Share links stored: %d\n", s.SharesTotal)
+		}
+	}
 
 	var rows []string
 	for _, g := range groups {
@@ -128,6 +136,9 @@ type Reporter struct {
 	Now      func() time.Time
 	// After returns a channel that fires after d; nil means time.After.
 	After func(d time.Duration) <-chan time.Time
+	// ShareTotal reads the number of stored share links; nil leaves the share
+	// lines out of the report.
+	ShareTotal func(ctx context.Context) (int, error)
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 }
@@ -139,6 +150,14 @@ func (r *Reporter) SendNow(ctx context.Context) error {
 	if !s.Failed() {
 		return nil
 	}
+	if r.ShareTotal != nil {
+		s.ShowShares = true
+		n, err := r.ShareTotal(ctx)
+		if err != nil {
+			n = -1 // the lines say "unavailable"; the report still goes out
+		}
+		s.SharesTotal = n
+	}
 	now := r.Now()
 	subject, body := Format(s, r.Version, now, r.Started)
 	err := r.Mailer.Send(ctx, mailer.Message{
@@ -147,7 +166,7 @@ func (r *Reporter) SendNow(ctx context.Context) error {
 	})
 	if err != nil {
 		// Keep the window: the next run reports it (under its own day's key).
-		r.Counters.Merge(s)
+		r.Counters.Merge(s) // the share lines are read again next time
 	}
 	return err
 }

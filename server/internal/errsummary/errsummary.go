@@ -50,6 +50,7 @@ type Counters struct {
 	mail     map[string]int
 	store    map[string]int
 	rejected int
+	shares   int
 }
 
 // New returns counters whose window starts now.
@@ -67,6 +68,7 @@ func (c *Counters) reset() {
 	c.mail = map[string]int{}
 	c.store = map[string]int{}
 	c.rejected = 0
+	c.shares = 0
 }
 
 // MailFailure counts a failed mail send by its fixed category.
@@ -96,6 +98,16 @@ func (c *Counters) TokenRejected() {
 	}
 	c.mu.Lock()
 	c.rejected++
+	c.mu.Unlock()
+}
+
+// ShareCreated counts a share link created for a new item (not a repeat).
+func (c *Counters) ShareCreated() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.shares++
 	c.mu.Unlock()
 }
 
@@ -168,6 +180,14 @@ type Snapshot struct {
 	MailFailures    map[string]int
 	StoreErrors     map[string]int
 	TokenRejections int
+	// SharesCreated is the share links created for new items in the window.
+	// Informational: it never triggers a report.
+	SharesCreated int
+	// ShowShares asks Format for the share link lines; SharesTotal is the
+	// number of stored share links, -1 when it could not be read. Both are
+	// filled by the Reporter, not by the counters.
+	ShowShares  bool
+	SharesTotal int
 }
 
 // SnapshotAndReset returns the counts so far and starts a new window.
@@ -175,7 +195,7 @@ func (c *Counters) SnapshotAndReset() Snapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	s := Snapshot{Since: c.since, Requests: c.requests, Status: c.status,
-		MailFailures: c.mail, StoreErrors: c.store, TokenRejections: c.rejected}
+		MailFailures: c.mail, StoreErrors: c.store, TokenRejections: c.rejected, SharesCreated: c.shares}
 	c.reset()
 	return s
 }
@@ -225,4 +245,5 @@ func (c *Counters) Merge(s Snapshot) {
 		c.store[k] += v
 	}
 	c.rejected += s.TokenRejections
+	c.shares += s.SharesCreated
 }
