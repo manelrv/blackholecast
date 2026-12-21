@@ -25,10 +25,14 @@ func Format(s Snapshot, version string, now, started time.Time) (subject, body s
 		noun = "error"
 	}
 	date := now.Format("2006-01-02")
-	subject = fmt.Sprintf("BlackholeCast server report %s: %d %s", date, n, noun)
+	title := "BlackholeCast server report " + date
+	if s.ServerName != "" {
+		title = "BlackholeCast server report " + s.ServerName + " " + date
+	}
+	subject = fmt.Sprintf("%s: %d %s", title, n, noun)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "BlackholeCast server report %s\n\n", date)
+	fmt.Fprintf(&b, "%s\n\n", title)
 	since := s.Since.UTC().Format("2006-01-02 15:04")
 	switch d := now.Sub(s.Since); {
 	case d < day:
@@ -67,12 +71,117 @@ func Format(s Snapshot, version string, now, started time.Time) (subject, body s
 			b.WriteString(r + "\n")
 		}
 	}
+	routes(&b, s.Routes)
 	section(&b, "Mail send failures", s.MailFailures)
 	section(&b, "Store errors", s.StoreErrors)
 	if s.TokenRejections > 0 {
 		fmt.Fprintf(&b, "\nApp token rejections: %d\n", s.TokenRejections)
 	}
+	overview(&b, s)
 	return subject, b.String()
+}
+
+// overview writes the accounts, search, health and shared sections.
+func overview(b *strings.Builder, s Snapshot) {
+	row := func(label, format string, args ...any) {
+		fmt.Fprintf(b, "  %-19s%s\n", label, fmt.Sprintf(format, args...))
+	}
+	reading := func(r Reading, f func(int64) string) string {
+		if !r.OK {
+			return "unavailable"
+		}
+		return f(r.Value)
+	}
+	number := func(n int64) string { return strconv.FormatInt(n, 10) }
+
+	b.WriteString("\nAccounts and sync\n")
+	row("New accounts", "%d", s.NewAccounts)
+	row("Deleted accounts", "%d", s.DeletedAccounts)
+	row("Active accounts", "%s", reading(s.Active, number))
+	row("Sync requests", "%d", s.SyncRequests)
+
+	b.WriteString("\nSearch and discover\n")
+	labels := map[string]string{"search": "Search", "discover.home": "Discover home", "discover.trending": "Discover trending",
+		"discover.categories": "Discover category", "discover.newshows": "Discover new shows",
+		"discover.byperson": "Discover by person", "discover.byguid": "Discover by guid",
+		"radio.search": "Radio search", "radio.station": "Radio station"}
+	for _, k := range usageKeys {
+		row(labels[k], "%d", s.Usage[k])
+		if k == "discover.byguid" {
+			row("Podcast Index", "%d submitted, %d added, %d refused", s.Submissions[Submitted], s.Submissions[Added], s.Submissions[Refused])
+		}
+	}
+
+	b.WriteString("\nServer health\n")
+	row("Database size", "%s", reading(s.DBSize, byteSize))
+	b.WriteString("  Response time p95 per endpoint group\n")
+	for _, g := range latencyGroups {
+		h := s.Latency[g]
+		p95 := "-"
+		if ms, over := h.P95(); over {
+			p95 = fmt.Sprintf("> %d ms", bucketsMS[len(bucketsMS)-1])
+		} else if h.Count() > 0 {
+			p95 = fmt.Sprintf("<= %d ms", ms)
+		}
+		fmt.Fprintf(b, "  %-14s%6d req  %s\n", g, h.Count(), p95)
+	}
+
+	if !s.ShowShares {
+		return
+	}
+	b.WriteString("\nShared today\n")
+	switch {
+	case !s.SharedOK:
+		b.WriteString("  unavailable\n")
+	case len(s.Shared) == 0:
+		b.WriteString("  none\n")
+	}
+	for _, it := range s.Shared {
+		line := it.Kind + ": " + plain(it.Title, maxTitleRunes)
+		if pt := plain(it.PodcastTitle, maxTitleRunes); pt != "" {
+			line += " (" + pt + ")"
+		}
+		fmt.Fprintf(b, "  %s\n    %s\n", line, plain(it.URL, 200))
+	}
+}
+
+// byteSize renders a size in bytes with one decimal (KiB, MiB, GiB).
+func byteSize(n int64) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	f, unit := float64(n)/1024, "KiB"
+	for _, u := range []string{"MiB", "GiB"} {
+		if f < 1024 {
+			break
+		}
+		f, unit = f/1024, u
+	}
+	return fmt.Sprintf("%.1f %s", f, unit)
+}
+
+// routes lists the routes behind 5xx and 429 responses, most frequent first.
+func routes(b *strings.Builder, m map[string]int) {
+	if len(m) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if m[keys[i]] != m[keys[j]] {
+			return m[keys[i]] > m[keys[j]]
+		}
+		return keys[i] < keys[j]
+	})
+	if len(keys) > 5 {
+		keys = keys[:5]
+	}
+	b.WriteString("\nRoutes behind 5xx and 429 (top 5)\n")
+	for _, k := range keys {
+		fmt.Fprintf(b, "  %s: %d\n", k, m[k])
+	}
 }
 
 // notableList renders the notable codes of one group, lowest first.
@@ -142,9 +251,24 @@ type Reporter struct {
 	// ShareTotal reads the number of stored share links; nil leaves the share
 	// lines out of the report.
 	ShareTotal func(ctx context.Context) (int, error)
+	// Name says which server sent the report (it is in the subject).
+	Name string
+	// ShareHost is the host of the share links, for the "shared today" URLs.
+	ShareHost string
+	// ActiveAccounts counts the distinct accounts with a session used since
+	// the given time; DatabaseSize is the database size in bytes; RecentShares
+	// lists up to limit share links created since the given time, newest
+	// first. A nil function or a failed call shows "unavailable" in the
+	// report and never stops it.
+	ActiveAccounts func(ctx context.Context, since time.Time) (int, error)
+	DatabaseSize   func(ctx context.Context) (int64, error)
+	RecentShares   func(ctx context.Context, since time.Time, limit int) ([]Shared, error)
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 }
+
+// maxShared is how many share links the report lists.
+const maxShared = 5
 
 // SendNow snapshots and resets the counters and mails
 // the report: every day, also when the window holds no trigger.
@@ -157,6 +281,26 @@ func (r *Reporter) SendNow(ctx context.Context) error {
 			n = -1 // the lines say "unavailable"; the report still goes out
 		}
 		s.SharesTotal = n
+	}
+	s.ServerName = r.Name
+	if r.ActiveAccounts != nil {
+		if n, err := r.ActiveAccounts(ctx, s.Since); err == nil {
+			s.Active = Reading{Value: int64(n), OK: true}
+		}
+	}
+	if r.DatabaseSize != nil {
+		if n, err := r.DatabaseSize(ctx); err == nil {
+			s.DBSize = Reading{Value: n, OK: true}
+		}
+	}
+	if s.ShowShares && r.RecentShares != nil {
+		if list, err := r.RecentShares(ctx, s.Since, maxShared); err == nil {
+			s.SharedOK = true
+			for _, x := range list {
+				s.Shared = append(s.Shared, SharedItem{Kind: x.Kind, Title: x.Title, PodcastTitle: x.PodcastTitle,
+					URL: "https://" + r.ShareHost + "/" + x.Code})
+			}
+		}
 	}
 	now := r.Now()
 	subject, body := Format(s, r.Version, now, r.Started)

@@ -253,6 +253,34 @@ Store errors
   sync: 1
 
 App token rejections: 7
+
+Accounts and sync
+  New accounts       0
+  Deleted accounts   0
+  Active accounts    unavailable
+  Sync requests      0
+
+Search and discover
+  Search             0
+  Discover home      0
+  Discover trending  0
+  Discover category  0
+  Discover new shows 0
+  Discover by person 0
+  Discover by guid   0
+  Podcast Index      0 submitted, 0 added, 0 refused
+  Radio search       0
+  Radio station      0
+
+Server health
+  Database size      unavailable
+  Response time p95 per endpoint group
+  accounts/sync      0 req  -
+  discover           0 req  -
+  search             0 req  -
+  shares             0 req  -
+  radio              0 req  -
+  other              0 req  -
 `
 	if body != want {
 		t.Errorf("body mismatch\n got:\n%s\nwant:\n%s", body, want)
@@ -398,7 +426,8 @@ Server: v9, up 0h 0m
 Requests: 100
 No errors in this window.
 `
-	if got := m.sent[0]; got.Subject != "BlackholeCast server report 2026-12-06: 0 errors" || got.Text != want {
+	if got := m.sent[0]; got.Subject != "BlackholeCast server report 2026-12-06: 0 errors" || !strings.HasPrefix(got.Text, want) ||
+		!strings.Contains(got.Text, "\nAccounts and sync\n") || !strings.Contains(got.Text, "  Sync requests      100\n") {
 		t.Errorf("subject %q body:\n%s", got.Subject, got.Text)
 	}
 }
