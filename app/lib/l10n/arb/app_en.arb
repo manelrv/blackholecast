@@ -5032,5 +5032,11 @@
         "type": "String"
       }
     }
-  }
+  },
+  "updateRequiredTitle": "Update required",
+  "@updateRequiredTitle": {"description": "Title of the full-screen block shown when our server refuses this app build (426 upgrade_required)."},
+  "updateRequiredBody": "This version of BlackholeCast no longer works with our server. Update the app to keep listening and syncing.",
+  "@updateRequiredBody": {"description": "Body of the update-required screen."},
+  "updateRequiredButton": "Update",
+  "@updateRequiredButton": {"description": "Button of the update-required screen; opens the store page or the download page."}
 }

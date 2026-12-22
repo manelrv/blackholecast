@@ -4,6 +4,7 @@ import '../app/app_info.dart';
 import '../data/share/server_share_api.dart';
 import '../domain/share_link.dart';
 import 'providers.dart';
+import 'update_required.dart';
 
 /// Creating links uses the server of the build (`BLACKHOLECAST_API_URL`);
 /// without one, sharing fails as unavailable. Resolving a link never does: it
@@ -12,7 +13,7 @@ final shareApiProvider = Provider<ShareApi>((ref) {
   final server = Uri.tryParse(searchApiUrl.trim());
   return ServerShareApi(
     baseUrl: server == null || server.host.isEmpty ? null : server,
-    client: ref.watch(httpClientProvider),
+    client: ref.watch(apiHttpClientProvider),
     userAgent: userAgent,
     appToken: searchAppToken,
   );

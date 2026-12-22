@@ -12,6 +12,7 @@ import '../domain/podcast.dart';
 import '../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../domain/search_repository.dart';
 import 'providers.dart';
+import 'update_required.dart';
 
 /// The directory behind our server (`BLACKHOLECAST_API_URL`); without one,
 /// every call fails as not configured and Discover shows nothing remote.
@@ -22,7 +23,7 @@ final discoverApiProvider = Provider<DiscoverApi>((ref) {
   }
   return ServerDiscoverApi(
     baseUrl: server,
-    client: ref.watch(httpClientProvider),
+    client: ref.watch(apiHttpClientProvider),
     userAgent: userAgent,
     appToken: searchAppToken,
   );

@@ -9,6 +9,7 @@ import '../domain/playback_settings.dart';
 import '../domain/shortcuts.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../state/providers.dart';
+import '../state/update_required.dart';
 import 'desktop_commands.dart';
 
 /// The native menu bar (macOS, T3c): app, File, Playback, Go and Window
@@ -46,6 +47,8 @@ class DesktopMenuBar extends ConsumerWidget {
     final hasNext = ref.watch(queueProvider).value?.isNotEmpty ?? false;
     final settings =
         ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
+    // The update screen blocks everything (D57): no item acts behind it.
+    final blocked = ref.watch(updateRequiredProvider);
     final player = ref.read(episodePlayerProvider);
     final dispatcher = ref.read(shortcutDispatcherProvider);
 
@@ -72,7 +75,7 @@ class DesktopMenuBar extends ConsumerWidget {
     ) => PlatformMenuItem(
       label: label,
       shortcut: shortcut,
-      onSelected: onSelected,
+      onSelected: blocked ? null : onSelected,
     );
 
     SingleActivator cmd(LogicalKeyboardKey k, {bool shift = false}) =>

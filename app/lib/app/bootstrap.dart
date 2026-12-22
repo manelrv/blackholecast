@@ -79,6 +79,7 @@ import '../state/share_links.dart';
 import '../state/watched_folder.dart';
 import '../state/whats_new.dart';
 import '../state/providers.dart';
+import '../state/update_required.dart' show updateRequiredFlagProvider;
 import '../state/radio.dart'
     show buildRadioBrowseSource, lastStationStoreProvider;
 import '../data/radio/last_station_store.dart';
@@ -268,6 +269,8 @@ Future<List<Override>> bootstrapAudio({
   MethodChannel? carPlayChannel,
 }) async {
   final db = database ?? openDeviceDatabase();
+  // Shared with the widgets (T9): a 426 on the car's radio path blocks too.
+  final updateRequired = ValueNotifier<bool>(false);
   // One OS-stack client for chapters, feeds and the widget artwork (the
   // three used one each); [createClient] replaces it in tests.
   final client = (createClient ?? createPlatformHttpClient)();
@@ -401,6 +404,7 @@ Future<List<Override>> bootstrapAudio({
         db: db,
         client: client,
         language: () => browseLanguage(PlatformDispatcher.instance.locale),
+        updateRequired: updateRequired,
       ),
     );
     // Bounded: on Android a background-refresh engine that attached first
@@ -489,6 +493,7 @@ Future<List<Override>> bootstrapAudio({
   }
 
   return [
+    updateRequiredFlagProvider.overrideWithValue(updateRequired),
     databaseProvider.overrideWithValue(db),
     coverCacheManagerProvider.overrideWith((ref) => coverCache),
     appearanceRepositoryProvider.overrideWithValue(appearance),

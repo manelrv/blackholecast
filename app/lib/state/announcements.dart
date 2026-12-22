@@ -8,6 +8,7 @@ import '../data/announcements/server_announcements_api.dart';
 import '../data/announcements/settings_announcements_store.dart';
 import '../domain/announcements.dart';
 import 'providers.dart';
+import 'update_required.dart';
 
 /// Our server's announcements (`BLACKHOLECAST_API_URL`); without one nothing
 /// is fetched.
@@ -18,7 +19,7 @@ final announcementsApiProvider = Provider<AnnouncementsApi>((ref) {
   }
   return ServerAnnouncementsApi(
     baseUrl: server,
-    client: ref.watch(httpClientProvider),
+    client: ref.watch(apiHttpClientProvider),
     userAgent: userAgent,
     appToken: searchAppToken,
   );

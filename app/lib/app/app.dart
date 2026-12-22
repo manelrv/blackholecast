@@ -11,6 +11,7 @@ import '../l10n/generated/app_localizations.dart';
 import '../state/providers.dart';
 import '../ui/shell/app_shell.dart';
 import '../ui/theme/bhc_theme.dart';
+import '../ui/update/update_required_screen.dart';
 import 'desktop_menu_bar.dart';
 import 'download_automation.dart';
 import 'lifecycle_flush.dart';
@@ -60,14 +61,18 @@ class BlackholeCastApp extends ConsumerWidget {
       },
       builder: (context, child) => WindowControlsInset(
         child: TitleBarInset(
-          child: DesktopMenuBar(
-            child: SyncAutomation(
-              child: RefreshOnResume(
-                every: periodicRefreshFor(defaultTargetPlatform),
-                child: DownloadAutomation(
-                  child: LifecycleFlush(
-                    child: ShortcutsAutomation(
-                      child: SponsorSkipNotice(child: child!),
+          // Over everything else ("Bloqueo total", D57); the app below stays
+          // mounted, so its refresh on resume can lift the block.
+          child: UpdateRequiredGate(
+            child: DesktopMenuBar(
+              child: SyncAutomation(
+                child: RefreshOnResume(
+                  every: periodicRefreshFor(defaultTargetPlatform),
+                  child: DownloadAutomation(
+                    child: LifecycleFlush(
+                      child: ShortcutsAutomation(
+                        child: SponsorSkipNotice(child: child!),
+                      ),
                     ),
                   ),
                 ),
