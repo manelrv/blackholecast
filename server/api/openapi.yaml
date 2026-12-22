@@ -1847,18 +1847,19 @@ paths:
         and `submitted` when it was just added.
 
 
-        Refused with `400 private_feed` (checked first; the app never sends
-        these either) when the URL looks private: userinfo
-        (`https://user:password@host/`), a query parameter whose name suggests
-        a secret (`token`, `key`, `auth`, `secret`, `sig`, `signature`,
-        `password`, `pass`, `user`, `uid` or `id_token`, compared
-        case-insensitively), a path word (the percent-decoded path split on
-        anything but letters and digits, compared case-insensitively):
+        Refused with `400 invalid_request` (checked first) when the URL is
+        not an http or https URL of at most 2048 bytes with a host, has
+        whitespace or control characters, has userinfo
+        (`https://user:password@host/`), or has a query parameter whose name
+        suggests a secret (`token`, `key`, `auth`, `secret`, `sig`,
+        `signature`, `password`, `pass`, `user`, `uid` or `id_token`, compared
+        case-insensitively). Only a URL that passed all of that is then
+        refused with `400 private_feed` (the app never sends these either)
+        when it has a path word (the percent-decoded path split on anything
+        but Unicode letters and decimal digits, invalid UTF-8 counting as a
+        boundary, compared case-insensitively):
         `private`, `token`, `secret`, `auth`, `premium`, `member`, `members`, `subscriber`, `subscribers`, `patron` or `patrons`, or a host that is, or is a subdomain of, a paid-feed
-        service: `supercast.com`, `patreon.com`, `memberful.com` or `supportingcast.fm`. Long random ids alone do not count. Refused with
-        `400 invalid_request`: a URL that is not an http or https URL of at
-        most 2048 bytes with a host, or one with whitespace or control
-        characters.
+        service: `supercast.com`, `patreon.com`, `memberful.com` or `supportingcast.fm`. Long random ids alone do not count.
 
 
         Limits: at most 20 submissions per user in any rolling 24 hours (`429
@@ -1896,8 +1897,10 @@ paths:
                 status: submitted
         "400":
           description: >
-            `private_feed`: the `feed_url` looks private (rules above).
-            `invalid_request`: malformed JSON, or a `feed_url` that is not a valid URL.
+            `private_feed`: the `feed_url` is valid but has a private path
+            word or a paid-feed host (rules above). `invalid_request`:
+            malformed JSON, or a `feed_url` that is not a valid URL, has
+            userinfo or a secret-looking query parameter name.
           content:
             application/json:
               schema:
@@ -2326,17 +2329,23 @@ paths:
         app token is enough, like `/v1/discover/*`. A feed with stored
         credentials is never shared: the app refuses before calling, and for
         an `episode` or `podcast` the server answers `400 private_feed` (checked
-        before any other validation) when the `feedUrl` looks private: userinfo,
-        a query parameter whose name suggests a secret, a path word (the
-        percent-decoded path split on anything but letters and digits,
-        compared case-insensitively) among `private`, `token`, `secret`, `auth`, `premium`, `member`, `members`, `subscriber`, `subscribers`, `patron` or `patrons`, or a host that is, or is a
+        after rate limit, strict body decoding and every other validation, on
+        the trimmed `feedUrl` that would be stored, before the store and the
+        daily cap) when that valid `feedUrl` has a path word (the
+        percent-decoded path split on anything but Unicode letters and
+        decimal digits, invalid UTF-8 counting as a boundary, compared
+        case-insensitively) among `private`, `token`, `secret`, `auth`, `premium`, `member`, `members`, `subscriber`, `subscribers`, `patron` or `patrons`, or a host that is, or is a
         subdomain of, `supercast.com`, `patreon.com`, `memberful.com` or `supportingcast.fm` (the same rule as `/v1/podcasts/submit`). Long
         random ids alone do not count. The server also refuses with
         `400 invalid_request` a `feedUrl` or `imageUrl` that is not an http or
         https URL of at most 2048 bytes with a host, has userinfo, or has a
         query parameter whose name suggests a secret (the cover keeps this
-        rule only). The public share page never shows the feed URL; the JSON
-        keeps `feedUrl` because the app subscribes from it.
+        rule only: path words and paid-feed hosts do not apply to images; the
+        app checks a cover the same way and leaves out one that fails). The
+        public share page never shows the feed URL, nor in the description
+        (every copy of it is removed from the page text and the description
+        meta tags); the JSON keeps the record, `feedUrl` included, because the
+        app subscribes from it.
 
 
         Limits: bodies up to 8 KiB; `title` and `podcastTitle` 200 characters,
@@ -2394,10 +2403,11 @@ paths:
                 description: A short plain-text summary.
         "400":
           description: >
-            `private_feed`: the `feedUrl` of an episode or podcast looks
-            private (rules above). `invalid_request`: malformed JSON, an
-            unknown `kind`, a missing or too long field, or a URL the rules
-            above refuse.
+            `private_feed`: the `feedUrl` of an episode or podcast is valid
+            but has a private path word or a paid-feed host (rules above).
+            `invalid_request`: malformed JSON, an unknown `kind`, a missing or
+            too long field, or a URL the rules above refuse (userinfo and
+            secret-looking query names included).
           content:
             application/json:
               schema:
