@@ -72,12 +72,12 @@ type buildGate struct {
 	readAt     time.Time      // when the last read was attempted (failed or not)
 	read       bool           // a read was attempted since the last invalidation
 	refreshing bool
+	refreshGen int // generation the in-flight refresh started under
 	gen        int // bumped by every invalidation; a refresh started under an older one is discarded
 
-	pending   map[string]int // highest build observed per platform and not yet stored
-	writing   bool           // a write of a highest build is in flight
-	wroteAt   time.Time      // when the last write started (successful or not)
-	wroteEver bool
+	pending map[string]int       // highest build observed per platform and not yet stored
+	writing map[string]bool      // a write of a highest build is in flight, per platform
+	wroteAt map[string]time.Time // when the last write of a platform started (successful or not)
 }
 
 // requireMinBuild answers 426 upgrade_required to /v1 requests from a build
@@ -91,7 +91,7 @@ func requireMinBuild(cfg config, next http.Handler) http.Handler {
 	if cfg.minBuild == nil {
 		return next
 	}
-	g := &buildGate{st: cfg.minBuild, now: cfg.now, mins: map[string]int{}, seen: map[string]int{}, pending: map[string]int{}}
+	g := &buildGate{st: cfg.minBuild, now: cfg.now, mins: map[string]int{}, seen: map[string]int{}, pending: map[string]int{}, writing: map[string]bool{}, wroteAt: map[string]time.Time{}}
 	if inv := cfg.minBuildInv; inv != nil {
 		inv.mu.Lock()
 		inv.fn = g.invalidate
@@ -150,21 +150,24 @@ func (g *buildGate) invalidate() {
 
 // minimum returns the minimum of platform (0 = none), reading the store when
 // the cache is older than minBuildTTL. Only one request refreshes at a time;
-// the others use what is there. A refresh that an invalidation overtook is
-// dropped (the next request reads again), so a backoffice change is never
-// overwritten by older values.
+// the others use what is there, except after an invalidation: the first
+// request then reads the store itself even if an older refresh is in flight,
+// and the older refresh's result is dropped, so a backoffice change is never
+// overwritten by older values nor waits for them.
 func (g *buildGate) minimum(ctx context.Context, platform string) int {
 	g.mu.Lock()
-	due := !g.refreshing && (!g.read || g.now().Sub(g.readAt) >= minBuildTTL)
 	gen := g.gen
+	due := (!g.refreshing || g.refreshGen != gen) && (!g.read || g.now().Sub(g.readAt) >= minBuildTTL)
 	if due {
-		g.refreshing = true
+		g.refreshing, g.refreshGen = true, gen
 	}
 	g.mu.Unlock()
 	if due {
 		limits, err := g.st.BuildLimits(ctx)
 		g.mu.Lock()
-		g.refreshing = false
+		if g.refreshGen == gen {
+			g.refreshing = false
+		}
 		if gen != g.gen {
 			err = errors.New("overtaken by an invalidation")
 		} else {
@@ -186,27 +189,30 @@ func (g *buildGate) minimum(ctx context.Context, platform string) int {
 
 // observe keeps build as the pending highest of platform when it is above what
 // the store is known to hold, and writes the pending highest of platform when
-// a write is allowed: none in flight (writes never overlap) and the last one
-// started at least minBuildTTL ago, successful or not, so clients sending
-// ascending builds cannot turn requests into database writes. A build seen
-// while writes are not allowed is not lost: the next request of its platform
-// after the wait writes the maximum. A write never affects the request.
+// a write is allowed: none of that platform in flight (writes never overlap)
+// and the last one of that platform started at least minBuildTTL ago,
+// successful or not (at most one write a minute per platform), so clients
+// sending ascending builds cannot turn requests into database writes and one
+// platform never delays another. A build seen while writes are not allowed is
+// not lost: the next request of its platform after the wait writes the
+// maximum. A write never affects the request.
 func (g *buildGate) observe(ctx context.Context, platform string, build int) {
 	g.mu.Lock()
 	if build > g.seen[platform] {
 		g.pending[platform] = max(g.pending[platform], build)
 	}
 	top := g.pending[platform]
-	if top <= g.seen[platform] || g.writing || (g.wroteEver && g.now().Sub(g.wroteAt) < minBuildTTL) {
+	last, wrote := g.wroteAt[platform]
+	if top <= g.seen[platform] || g.writing[platform] || (wrote && g.now().Sub(last) < minBuildTTL) {
 		g.mu.Unlock()
 		return
 	}
-	g.writing, g.wroteEver, g.wroteAt = true, true, g.now()
+	g.writing[platform], g.wroteAt[platform] = true, g.now()
 	g.mu.Unlock()
 	err := g.st.RaiseHighestBuild(ctx, platform, top, g.now())
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.writing = false
+	g.writing[platform] = false
 	if err == nil {
 		g.seen[platform] = max(g.seen[platform], top)
 	}

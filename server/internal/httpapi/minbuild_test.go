@@ -46,6 +46,7 @@ func (m *minStore) BuildLimits(ctx context.Context) (map[string]store.BuildLimit
 	m.reads++
 	err := m.readErr
 	hd := m.holdRead
+	m.holdRead = nil // only the first read is held
 	m.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -523,5 +524,66 @@ func TestAHigherBuildSeenDuringTheCooldownIsWrittenLater(t *testing.T) {
 	}
 	if _, raises := e.st.counts(); raises != 2 {
 		t.Errorf("writes = %d, want 2", raises)
+	}
+}
+
+// A backoffice change while an older refresh is still in flight applies to the
+// very next request: it reads the store itself, the older result is dropped.
+func TestAChangeWhileAnOlderRefreshIsInFlightAppliesToTheNextRequest(t *testing.T) {
+	hold1 := func(e *minEnv) (*hold, chan struct{}) {
+		e.st.mu.Lock()
+		e.st.holdRead = newHold()
+		hd := e.st.holdRead
+		e.st.mu.Unlock()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			e.get("/v1/search/podcasts?q=x", build("ios", "50")...)
+		}()
+		<-hd.started
+		return hd, done
+	}
+	t.Run("removal", func(t *testing.T) {
+		e := newMinEnv(t, map[string]int{"ios": 100})
+		wantUpgrade(t, "primed", e.get("/v1/search/podcasts?q=x", build("ios", "50")...))
+		e.clock.advance(time.Minute) // the next refresh is due
+		hd, done := hold1(e)
+		if err := e.st.MinBuildStore.SetMinBuild(context.Background(), "ios", 0, t0); err != nil {
+			t.Fatal(err)
+		}
+		e.inv.Invalidate()
+		wantNot426(t, "next request while the old refresh is held", e.get("/v1/search/podcasts?q=x", build("ios", "50")...))
+		close(hd.release)
+		<-done
+		wantNot426(t, "after the old refresh returned", e.get("/v1/search/podcasts?q=x", build("ios", "50")...))
+	})
+	t.Run("raise", func(t *testing.T) {
+		e := newMinEnv(t, nil)
+		hd, done := hold1(e)
+		if err := e.st.MinBuildStore.RaiseHighestBuild(context.Background(), "ios", 200, t0); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.MinBuildStore.SetMinBuild(context.Background(), "ios", 110, t0); err != nil {
+			t.Fatal(err)
+		}
+		e.inv.Invalidate()
+		wantUpgrade(t, "next request while the old refresh is held", e.get("/v1/search/podcasts?q=x", build("ios", "50")...))
+		close(hd.release)
+		<-done
+		wantUpgrade(t, "after the old refresh returned", e.get("/v1/search/podcasts?q=x", build("ios", "50")...))
+	})
+}
+
+func TestAnotherPlatformsWritesDoNotDelayAPendingBuild(t *testing.T) {
+	e := newMinEnv(t, nil)
+	e.get("/v1/search/podcasts?q=x", build("ios", "25")...)
+	e.clock.advance(10 * time.Second)
+	e.get("/v1/search/podcasts?q=x", build("ios", "40")...) // pending
+	e.clock.advance(50 * time.Second)
+	e.get("/v1/search/podcasts?q=x", build("android", "7")...) // android's own first write
+	e.clock.advance(time.Second)
+	e.get("/v1/search/podcasts?q=x", build("ios", "10")...)
+	if m, _ := e.st.MinBuildStore.BuildLimits(context.Background()); m["ios"].HighestSeen != 40 {
+		t.Errorf("ios highest seen = %d, want 40 within a minute of the request", m["ios"].HighestSeen)
 	}
 }

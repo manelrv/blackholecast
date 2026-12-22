@@ -54,9 +54,9 @@ func (s *server) minBuild(w http.ResponseWriter, r *http.Request) {
 func (s *server) setMinBuild(w http.ResponseWriter, r *http.Request) {
 	platform, typed := strings.TrimSpace(r.PostForm.Get("platform")), strings.TrimSpace(r.PostForm.Get("min_build"))
 	refuse := func(msg string) { s.minBuildPage(w, r, http.StatusUnprocessableEntity, msg, platform, typed) }
-	if len(r.PostForm["platform"]) != 1 || len(r.PostForm["min_build"]) != 1 {
+	if len(r.PostForm["platform"]) > 1 || len(r.PostForm["min_build"]) > 1 {
 		platform, typed = "", ""
-		refuse("Send the platform and the minimum build once each. Nothing was changed.")
+		refuse("Send the platform and the minimum build at most once each. Nothing was changed.")
 		return
 	}
 	if !store.ValidMinBuildPlatform(platform) {

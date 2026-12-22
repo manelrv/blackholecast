@@ -353,3 +353,26 @@ func TestRepeatedMinimumBuildFieldsAreRefused(t *testing.T) {
 		}
 	})
 }
+
+func TestOmittedMinimumBuildFieldsKeepTheirOwnMessages(t *testing.T) {
+	minBackends(t, func(t *testing.T, st bothStores) {
+		m := newMinSite(t, st, st)
+		m.seen("ios", 100)
+		for name, c := range map[string]struct {
+			form url.Values
+			want string
+		}{
+			"no platform":  {url.Values{"min_build": {"21"}}, "The platform must be one of"},
+			"no min_build": {url.Values{"platform": {"ios"}}, "must be a whole number from 0 to"},
+		} {
+			c.form.Set("csrf", m.token("/min-build"))
+			rec := m.do(req{method: "POST", path: "/min-build", form: c.form})
+			if rec.Code != 422 || !strings.Contains(rec.Body.String(), c.want) {
+				t.Errorf("%s: status %d, want 422 with %q", name, rec.Code, c.want)
+			}
+		}
+		if m.limits()["ios"].MinBuild != 0 || m.changed.Load() != 0 {
+			t.Error("refused input changed something")
+		}
+	})
+}
