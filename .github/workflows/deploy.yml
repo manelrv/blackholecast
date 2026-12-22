@@ -46,14 +46,15 @@ jobs:
         run: |
           # The deploy is of whatever main is when Coolify builds (its deploy API
           # documents no commit parameter), so a run for an older commit must not
-          # request a deploy: the newer commit is deployed if its own CI passes.
+          # request a deploy: the newer commit's own CI run requests one if it
+          # passes.
           main_sha="$(gh api "repos/$REPO/commits/main" --jq .sha)"
           if [ -z "$main_sha" ]; then
             echo "::error::cannot read the head of main"
             exit 1
           fi
           if [ "$main_sha" != "$RUN_SHA" ]; then
-            echo "::notice::Skipped: CI passed for $RUN_SHA but main is now at $main_sha; the CI run of that commit deploys it."
+            echo "::notice::Skipped: CI passed for $RUN_SHA but main is now at $main_sha; the CI run of that commit requests its deploy if it passes."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -120,7 +121,7 @@ jobs:
           if [ -z "$now_sha" ]; then
             echo "::warning::could not read the head of main after the deploy request; check that production runs the head of main"
           elif [ "$now_sha" != "$RUN_SHA" ]; then
-            echo "::warning::main moved from $RUN_SHA to $now_sha while the deploy was requested: Coolify may have deployed $now_sha before its CI passed; if that CI run fails, production keeps it until the next deploy."
+            echo "::warning::main moved from $RUN_SHA to $now_sha while the deploy was requested: Coolify may build $now_sha before its CI passed; check in Coolify which commit was deployed."
           fi
       - name: Wait for production to answer
         id: wait

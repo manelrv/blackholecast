@@ -1,7 +1,8 @@
 name: CI
 
 # Pull requests (the merge with the current main) and pushes to main (the
-# merged result: the Deploy workflow runs only after this run passes). Also by
+# merged result: every completed run on main triggers the Deploy workflow,
+# whose job requests a deploy only when this run passed). Also by
 # hand (Actions > CI > Run workflow). Never pull_request_target: pull request
 # code must not run with write access or secrets.
 on:

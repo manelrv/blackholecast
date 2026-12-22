@@ -867,6 +867,20 @@ echo "$STUB_MAIN_NOW"
                 self.assertTrue(path.startswith(self.tmp + os.sep), path)
                 self.assertFalse(os.path.exists(path), path)
 
+    def test_removes_response_file_after_status_and_body_checks(self):
+        for status, body, rc, output in (
+            ("202", self.OK, 0, "Queued (deployment %s)\n" % self.UUID),
+            ("200", "{broken", 1, "::error::Coolify did not answer with a queued deployment\n"),
+            ("302", self.OK, 1, "::error::Coolify answered HTTP 302\n"),
+        ):
+            with self.subTest(status=status, body=body):
+                proc = self.ask(body, STUB_DEPLOY_STATUS=status)
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (rc, output, ""))
+                with open(os.path.join(self.tmp, "curl_output_path")) as f:
+                    path = f.read().rstrip("\n")
+                self.assertEqual(os.path.dirname(path), self.tmp)
+                self.assertFalse(os.path.exists(path), path)
+
     def test_http_error_fails(self):
         proc = self.ask('{"message":"Unauthenticated."}', STUB_DEPLOY_RC="22")
         self.assertNotEqual(proc.returncode, 0)
