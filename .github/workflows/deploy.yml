@@ -15,9 +15,9 @@ on:
 permissions:
   contents: read
 
-# One deployment at a time; a run that starts later waits and a running deploy is
-# never cancelled. GitHub may replace an older pending run with a newer one: fine,
-# the deploy is of main's head anyway. A run for a commit that is no longer the head
+# One deployment at a time: a run that starts later waits, and a newer run does
+# not cancel a running one. GitHub may replace an older pending run with a newer
+# one: fine, the deploy is of main's head anyway. A run for a commit that is no longer the head
 # of main skips itself (see "Skip a superseded commit").
 concurrency:
   group: deploy-production
@@ -125,9 +125,9 @@ jobs:
           # The Deploy-only token cannot read deployments (that needs the read
           # permission), so the deployment status is not polled: wait for
           # /health to answer 200 instead, within about 5 minutes (a deadline,
-          # first sleep included). This is a smoke check of production after
-          # the rollout, not proof that the new commit is running
-          # (/health does not name the version).
+          # first sleep included). It only shows that production answers; it
+          # does not prove the new commit is running (/health does not name the
+          # version).
           deadline=$((SECONDS + 300))
           sleep 30
           attempt=0
