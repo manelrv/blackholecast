@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -17,12 +18,13 @@ import '../domain/episode_player.dart' show PlaybackState;
 import '../domain/last_station.dart';
 import '../domain/radio_station.dart';
 import 'providers.dart';
+import 'update_required.dart';
 
 /// The radio catalogue behind our server (`BLACKHOLECAST_API_URL`); without
 /// one, every call fails as not configured and the shelves say radio is not
 /// available.
 final radioApiProvider = Provider<RadioApi>(
-  (ref) => buildRadioApi(ref.watch(httpClientProvider)),
+  (ref) => buildRadioApi(ref.watch(apiHttpClientProvider)),
 );
 
 /// The radio catalogue over [client]; see [radioApiProvider].
@@ -53,7 +55,14 @@ RadioBrowseSource? buildRadioBrowseSource({
   required String Function() language,
   RadioApi? api,
 }) {
-  api ??= buildRadioApi(client);
+  // Outside the widgets (the car): headers only, nothing to show a block on.
+  api ??= buildRadioApi(
+    apiClientOver(
+      client,
+      apiBase: Uri.tryParse(searchApiUrl.trim()),
+      platform: defaultTargetPlatform,
+    ),
+  );
   if (api is UnconfiguredRadioApi) return null;
   final catalogue = api;
   final favourites = DriftRadioFavouritesRepository(db);

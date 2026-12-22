@@ -145,6 +145,7 @@ import '../domain/transcript.dart';
 import 'chapter_downloads.dart';
 import 'feed_refresh_controller.dart';
 import 'sync_controller.dart';
+import 'update_required.dart';
 
 final httpClientProvider = Provider<http.Client>((ref) {
   final client = createPlatformHttpClient();
@@ -202,13 +203,14 @@ final ivooxServedBytesProvider = FutureProvider.autoDispose.family<int?, Uri>((
 /// at the same time, joined (S1, S8).
 final searchRepositoryProvider = Provider<SearchRepository>((ref) {
   final client = ref.watch(httpClientProvider);
+  final apiClient = ref.watch(apiHttpClientProvider);
   final server = Uri.tryParse(searchApiUrl.trim());
   return MergedSearchRepository(
     primary: server == null || server.host.isEmpty
         ? null
         : ServerSearchRepository(
             baseUrl: server,
-            client: client,
+            client: apiClient,
             userAgent: userAgent,
             appToken: searchAppToken,
           ),
@@ -238,7 +240,7 @@ final accountApiProvider = Provider<AccountApi?>((ref) {
   if (!ref.watch(accountsAvailableProvider)) return null;
   return AccountApi(
     baseUrl: Uri.parse(searchApiUrl.trim()),
-    client: ref.watch(httpClientProvider),
+    client: ref.watch(apiHttpClientProvider),
     userAgent: userAgent,
     appToken: searchAppToken,
     allowCleartext: _allowCleartextAccounts,
