@@ -15,7 +15,7 @@ import '../search/search_http.dart';
 /// no redirects followed, one deadline per call; it fails with a
 /// [ShareException]. Resolving: the public `GET https://<share host>/<code>.json`
 /// of the share host (no token, whatever the build's API: a dev build or a
-/// self-hosted server opens the same links); a 404 is "unknown"; any other
+/// self-hosted server opens the same links); a 404 or a 410 (taken down) is "unknown"; any other
 /// failure is a [SearchException] (no network, timeout, 5xx, a body that is
 /// not the API's).
 class ServerShareApi implements ShareApi {
@@ -88,6 +88,7 @@ class ServerShareApi implements ShareApi {
       timeout: timeout,
       followRedirects: false,
       notFoundIsNull: true,
+      goneIsNull: true,
     );
     if (json == null) return null;
     final api.Share record;
