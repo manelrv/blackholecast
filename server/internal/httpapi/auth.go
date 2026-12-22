@@ -21,14 +21,16 @@ const appTokenHeader = "X-App-Token"
 // the check (local development). A token is never logged.
 func WithAppToken(value string) Option { return func(c *config) { c.appTokens = AppTokens(value) } }
 
-// AppTokens splits a comma-separated list of app tokens: entries are trimmed
-// and empty ones dropped, so a value with no token gives nil. The order is
+// AppTokens splits a comma-separated list of app tokens: ASCII spaces and
+// tabs around an entry are trimmed (any other character, a no-break space
+// included, is part of the token, as before lists existed) and empty entries
+// dropped, so a value with no token gives nil. The order is
 // kept: it is the position the daily report counts by. A token cannot
 // contain a comma.
 func AppTokens(value string) []string {
 	var out []string
 	for _, e := range strings.Split(value, ",") {
-		if e = strings.TrimSpace(e); e != "" {
+		if e = strings.Trim(e, " \t"); e != "" {
 			out = append(out, e)
 		}
 	}

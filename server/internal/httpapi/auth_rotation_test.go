@@ -139,3 +139,16 @@ func TestSingleTokenCountsNothingToShow(t *testing.T) {
 		t.Errorf("AppTokenCount = %d, want at most 1", s.AppTokenCount)
 	}
 }
+
+// Only ASCII spaces and tabs around an entry are trimmed (what a person types
+// around the commas); any other character, such as a no-break space, is part
+// of the token, as it was before lists existed.
+func TestAppTokensTrimOnlyASCIISpaceAndTab(t *testing.T) {
+	nbsp := " tok "
+	if got := httpapi.AppTokens(nbsp); len(got) != 1 || got[0] != nbsp {
+		t.Errorf("AppTokens(%q) = %q, want the value unchanged", nbsp, got)
+	}
+	if got := httpapi.AppTokens(" \ta\t , b "); len(got) != 2 || got[0] != "a" || got[1] != "b" {
+		t.Errorf("ASCII spaces and tabs: %q, want [a b]", got)
+	}
+}
