@@ -1,0 +1,97 @@
+name: Deploy
+
+# Production deploys only after CI passed on main (docs/architecture.md, CI and
+# Server deployment (production)). Runs from the default branch's copy of this
+# file on the completion of the CI workflow, never for pull requests or manual
+# CI runs, and never checks out or runs code of the repository: the only secret
+# (COOLIFY_TOKEN, a Coolify token with the Deploy permission only, scoped to the
+# production application) is used by the job below and nowhere else.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One deployment at a time; a run that starts later waits (never cancelled: a
+# deploy in progress finishes). A run for a commit that is no longer the head of
+# main skips itself (see "Skip a superseded commit").
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy production
+    if: >-
+      github.repository == 'manelrv/blackholecast'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Skip a superseded commit
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # Coolify deploys the head of main when it builds (its deploy API
+          # cannot target a commit), so a run for an older commit must not
+          # deploy: the CI run of the newer commit does.
+          main_sha="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          if [ -z "$main_sha" ]; then
+            echo "::error::cannot read the head of main"
+            exit 1
+          fi
+          if [ "$main_sha" != "$RUN_SHA" ]; then
+            echo "::notice::Skipped: CI passed for $RUN_SHA but main is now at $main_sha; the CI run of that commit deploys it."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+      - name: Ask Coolify to deploy
+        if: steps.head.outputs.deploy == 'true'
+        env:
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_URL: https://coolify.manelrv.com
+          APP_UUID: n0tp4zc3p3vcg3a2dytunssn
+        run: |
+          # The token goes to curl through stdin (a config line), not through
+          # its arguments, and is never printed. --fail-with-body fails the
+          # step on any non-2xx answer and shows Coolify's error body.
+          response="$(printf 'header = "Authorization: Bearer %s"\n' "$COOLIFY_TOKEN" |
+            curl --silent --show-error --fail-with-body --max-time 60 \
+              --config - --request POST \
+              "$COOLIFY_URL/api/v1/deploy?uuid=$APP_UUID&force=false")" || {
+            echo "::error::the Coolify deploy request failed"
+            exit 1
+          }
+          # Only the message and the deployment uuid are printed.
+          echo "$response" | jq -r '.deployments[]? | "\(.message) (deployment \(.deployment_uuid))"'
+          if [ "$(echo "$response" | jq '[.deployments[]? | select(.deployment_uuid != null)] | length')" -lt 1 ]; then
+            echo "::error::Coolify did not queue a deployment"
+            exit 1
+          fi
+      - name: Wait for production to answer
+        if: steps.head.outputs.deploy == 'true'
+        run: |
+          # The Deploy-only token cannot read deployments (that needs the read
+          # permission), so the deployment status is not polled: wait for
+          # /health to answer 200 instead, for up to 5 minutes. This is a smoke
+          # check of production after the rollout, not proof that the new
+          # commit is running: a failed build can leave the old container up.
+          sleep 30
+          for i in $(seq 1 27); do
+            code="$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' https://api.blackholecast.com/health || true)"
+            echo "attempt $i: /health answered $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::https://api.blackholecast.com/health did not answer 200 within 5 minutes"
+          exit 1

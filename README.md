@@ -109,7 +109,7 @@ CI runs both and fails if the generated files differ from what is committed.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`.
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. Production is deployed only after the CI run of a push to `main` passed (`.github/workflows/deploy.yml`, see `docs/architecture.md`, Server deployment (production)); a merge no longer deploys by itself before CI.
 
 A small `changes` job decides what runs:
 

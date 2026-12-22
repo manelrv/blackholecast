@@ -1,11 +1,13 @@
 name: CI
 
-# Pull requests only: their run already tests the merge with the current main.
-# Run it on main by hand (Actions > CI > Run workflow) when main changed after
-# a pull request's run. Never pull_request_target: pull request code must not
-# run with write access or secrets.
+# Pull requests (the merge with the current main) and pushes to main (the
+# merged result: the Deploy workflow runs only after this run passes). Also by
+# hand (Actions > CI > Run workflow). Never pull_request_target: pull request
+# code must not run with write access or secrets.
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

@@ -68,3 +68,5 @@ Other rules:
   unit of work per commit.
 - Code, comments, commit messages and docs in English.
 - Keep a pull request to one subject.
+- CI runs on every pull request and again on `main` after the merge. The
+  maintainer's production server is deployed only after that run passes.

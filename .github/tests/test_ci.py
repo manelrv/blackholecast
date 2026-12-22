@@ -227,13 +227,14 @@ class FilterTests(Base):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(outputs, self.BOTH)
 
-    def test_workflow_runs_on_pull_requests_and_by_hand_only(self):
+    def test_workflow_runs_on_pull_requests_pushes_to_main_and_by_hand(self):
         with open(WORKFLOW, encoding="utf-8") as f:
             text = f.read()
         on = re.search(r"^on:\n((?:  .*\n)+)", text, re.M).group(1)
         self.assertEqual(
             re.findall(r"^  (\w+):", on, re.M),
-            ["pull_request", "workflow_dispatch"])
+            ["pull_request", "push", "workflow_dispatch"])
+        self.assertIn("    branches: [main]\n", on)
 
     def test_unfetchable_base_fails_with_no_outputs(self):
         repo, _ = self.make_repo({"README.md": "a"}, {"README.md": "b"})
@@ -677,6 +678,68 @@ class HostedRunnersTests(unittest.TestCase):
 
     def test_app_tests_use_the_four_cpus(self):
         self.assertIn("flutter test --concurrency=4", self.code())
+
+
+DEPLOY = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "workflows", "deploy.yml"
+)
+
+
+class DeployWorkflowTests(unittest.TestCase):
+    """Production deploys only after CI passed on a push to main: the guards
+    of .github/workflows/deploy.yml, which holds the only secret."""
+
+    @staticmethod
+    def code():
+        with open(DEPLOY, encoding="utf-8") as f:
+            return "\n".join(l for l in f.read().split("\n")
+                             if not l.lstrip().startswith("#"))
+
+    def test_runs_only_after_ci_completes_on_main(self):
+        code = self.code()
+        on = re.search(r"^on:\n((?:  .*\n)+)", code, re.M).group(1)
+        self.assertEqual(re.findall(r"^  (\w+):", on, re.M), ["workflow_run"])
+        self.assertIn("workflows: [CI]", on)
+        self.assertIn("types: [completed]", on)
+        self.assertIn("branches: [main]", on)
+
+    def test_job_is_limited_to_successful_push_runs_of_this_repository(self):
+        code = self.code()
+        for cond in (
+            "github.repository == 'manelrv/blackholecast'",
+            "github.event.workflow_run.conclusion == 'success'",
+            "github.event.workflow_run.event == 'push'",
+            "github.event.workflow_run.head_branch == 'main'",
+        ):
+            self.assertIn(cond, code)
+
+    def test_token_permissions_concurrency_and_timeout(self):
+        code = self.code()
+        self.assertRegex(code, r"(?m)^permissions:\n  contents: read\n")
+        self.assertRegex(
+            code,
+            r"(?m)^concurrency:\n  group: deploy-production\n  cancel-in-progress: false\n")
+        self.assertRegex(code, r"(?m)^    timeout-minutes: \d+$")
+
+    def test_secret_is_not_echoed_and_no_repository_code_runs(self):
+        code = self.code()
+        self.assertEqual(code.count("secrets."), 1)
+        self.assertIn("COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}", code)
+        self.assertNotIn("echo \"$COOLIFY_TOKEN", code)
+        self.assertNotIn("actions/checkout", code)
+        self.assertNotIn("pull_request", code)
+
+    def test_deploys_the_production_app_through_the_api(self):
+        code = self.code()
+        self.assertIn("--fail-with-body", code)
+        self.assertIn("n0tp4zc3p3vcg3a2dytunssn", code)
+        self.assertIn("/api/v1/deploy?uuid=$APP_UUID&force=false", code)
+
+    def test_superseded_commit_is_skipped_before_the_deploy(self):
+        code = self.code()
+        self.assertLess(code.index("repos/$REPO/commits/main"),
+                        code.index("/api/v1/deploy"))
+        self.assertEqual(code.count("steps.head.outputs.deploy == 'true'"), 2)
 
 
 if __name__ == "__main__":
