@@ -12,11 +12,12 @@ import (
 // newConfig applies opts over the defaults.
 func newConfig(opts []Option) config {
 	cfg := config{
-		logger:     slog.Default(),
-		now:        time.Now,
-		cacheSize:  defaultCacheSize,
-		rateLimit:  defaultRateLimit,
-		rateWindow: defaultRateWindow,
+		logger:        slog.Default(),
+		now:           time.Now,
+		cacheSize:     defaultCacheSize,
+		rateLimit:     defaultRateLimit,
+		rejectedLimit: defaultRejectedLimit,
+		rateWindow:    defaultRateWindow,
 
 		transcripts: DefaultTranscriptLimits(),
 		cleanupTime: defaultBlobCleanupTimeout,

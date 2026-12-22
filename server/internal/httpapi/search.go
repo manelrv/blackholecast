@@ -24,12 +24,18 @@ const (
 	maxSearchLimit     = 50
 	maxQueryRunes      = 200
 
-	searchCacheTTL    = 5 * time.Minute
-	defaultCacheSize  = 500
-	defaultRateLimit  = 30
-	defaultRateWindow = time.Minute
-	maxTrackedClients = 10000
-	evictionSample    = 32
+	searchCacheTTL   = 5 * time.Minute
+	defaultCacheSize = 500
+	// defaultRateLimit is the anonymous per-IP budget of the public routes:
+	// 120 a minute, four times the budget of one user, because mobile
+	// carriers put many users behind one address (CGNAT).
+	defaultRateLimit = 120
+	// defaultRejectedLimit is the per-IP budget of requests with a missing or
+	// wrong app token (requireToken); unchanged by the CGNAT raise.
+	defaultRejectedLimit = 30
+	defaultRateWindow    = time.Minute
+	maxTrackedClients    = 10000
+	evictionSample       = 32
 )
 
 // Searcher looks podcasts up by name. *podcastindex.Client implements it.
@@ -38,18 +44,19 @@ type Searcher interface {
 }
 
 type config struct {
-	searcher   Searcher
-	discoverer Discoverer
-	radio      RadioSource
-	radioData  []byte // curated radio list; nil = the embedded one (tests set it)
-	submitter  Submitter
-	logger     *slog.Logger
-	now        func() time.Time
-	cacheSize  int
-	rateLimit  int
-	rateWindow time.Duration
-	appToken   string
-	trustCFIP  bool
+	searcher      Searcher
+	discoverer    Discoverer
+	radio         RadioSource
+	radioData     []byte // curated radio list; nil = the embedded one (tests set it)
+	submitter     Submitter
+	logger        *slog.Logger
+	now           func() time.Time
+	cacheSize     int
+	rateLimit     int
+	rejectedLimit int
+	rateWindow    time.Duration
+	appToken      string
+	trustCFIP     bool
 
 	store            store.Store
 	blobs            store.BlobStore
@@ -97,9 +104,10 @@ func WithClock(now func() time.Time) Option { return func(c *config) { c.now = n
 // WithCacheSize bounds the number of cached search answers (default 500).
 func WithCacheSize(n int) Option { return func(c *config) { c.cacheSize = n } }
 
-// WithRateLimit sets the per-client-IP budget for search (default 30 per minute).
+// WithRateLimit sets the per-client-IP budget for the public routes (default
+// 120 per minute) and for requests rejected on the app token.
 func WithRateLimit(n int, window time.Duration) Option {
-	return func(c *config) { c.rateLimit, c.rateWindow = n, window }
+	return func(c *config) { c.rateLimit, c.rejectedLimit, c.rateWindow = n, n, window }
 }
 
 type errorBody struct {

@@ -71,7 +71,7 @@ func TestTrustCFConnectingIPFromEnv(t *testing.T) {
 	get := func(env map[string]string) int {
 		h := newHandler(func(k string) string { return env[k] })
 		n := 0
-		for i := 0; i < 40; i++ {
+		for i := 0; i < 160; i++ {
 			req := httptest.NewRequest(http.MethodGet, "/v1/search/podcasts?q=", nil)
 			req.RemoteAddr = "10.0.0.1:1"
 			req.Header.Set("CF-Connecting-IP", "203.0.113."+strconv.Itoa(i+1))
@@ -87,8 +87,8 @@ func TestTrustCFConnectingIPFromEnv(t *testing.T) {
 		t.Errorf("trusted: %d throttled, want 0 (each header IP has its own budget)", n)
 	}
 	for _, v := range []string{"", "false", "1", "TRUE"} {
-		if n := get(map[string]string{"BLACKHOLECAST_TRUST_CF_CONNECTING_IP": v}); n != 10 {
-			t.Errorf("value %q: %d throttled, want 10 (shared peer budget of 30)", v, n)
+		if n := get(map[string]string{"BLACKHOLECAST_TRUST_CF_CONNECTING_IP": v}); n != 40 {
+			t.Errorf("value %q: %d throttled, want 40 (shared peer budget of 120)", v, n)
 		}
 	}
 }

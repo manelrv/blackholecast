@@ -48,10 +48,11 @@ type ShareLimits struct {
 	ViewWindow   time.Duration
 }
 
-// DefaultShareLimits are 30 new links per hour and 120 page or cover requests
-// per minute for one client IP.
+// DefaultShareLimits are 120 new links per hour (four times one user's share,
+// for carrier addresses with many users) and 120 page or cover requests per
+// minute for one client IP.
 func DefaultShareLimits() ShareLimits {
-	return ShareLimits{Create: 30, CreateWindow: time.Hour, View: 120, ViewWindow: time.Minute}
+	return ShareLimits{Create: 120, CreateWindow: time.Hour, View: 120, ViewWindow: time.Minute}
 }
 
 // WithShareLimits replaces the share budgets.

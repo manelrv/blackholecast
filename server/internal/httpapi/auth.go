@@ -73,7 +73,7 @@ func requireToken(cfg config, next http.Handler) http.Handler {
 		return next
 	}
 	want := sha256.Sum256([]byte(cfg.appToken))
-	failures := newRateLimiter(cfg.rateLimit, cfg.rateWindow, cfg.now)
+	failures := newRateLimiter(cfg.rejectedLimit, cfg.rateWindow, cfg.now)
 	rejections := &rejectLog{now: cfg.now}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !underV1(r.URL.Path) {
