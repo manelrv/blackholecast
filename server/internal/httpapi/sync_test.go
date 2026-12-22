@@ -504,8 +504,6 @@ func TestSyncRejectsInvalidRequestsAndAppliesNothing(t *testing.T) {
 		"queue without device_id":  req(nil, map[string]any{"subscriptions": []syncItem{good}, "queue": syncItem{"items": []syncItem{}, "updated_at": nowMS}}),
 		"queue negative time":      req(nil, map[string]any{"subscriptions": []syncItem{good}, "queue": syncItem{"items": []syncItem{}, "updated_at": -1, "device_id": "d"}}),
 
-		"setting unknown key":          req(nil, st("volume", 1)),
-		"setting empty key":            req(nil, st("", 1)),
 		"setting without key":          req(nil, map[string]any{"settings": []syncItem{{"value": 1, "updated_at": 1, "device_id": "d"}}}),
 		"setting without value":        req(nil, map[string]any{"settings": []syncItem{{"key": "playback_speed", "updated_at": 1, "device_id": "d"}}}),
 		"playback_speed 0.49":          req(nil, st("playback_speed", 0.49)),

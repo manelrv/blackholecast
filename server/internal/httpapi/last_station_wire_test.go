@@ -28,10 +28,13 @@ func TestLastStationWireDifferential(t *testing.T) {
 			t.Fatalf("rejected update changed pull: %s", got)
 		}
 	}
-	for _, key := range []string{"playback_speed", "skip_back_seconds", "skip_forward_seconds", "autoplay_queue", "continue_with_podcast", "headset_buttons", "default_episode_sort", "unknown"} {
+	for _, key := range []string{"playback_speed", "skip_back_seconds", "skip_forward_seconds", "autoplay_queue", "continue_with_podcast", "headset_buttons", "default_episode_sort"} {
 		check(key, nil, false, absent)
 		check(key, nil, true, absent)
 	}
+	// An unknown key without a value is still refused; with a null value it
+	// is skipped (sync_unknown_setting_test.go).
+	check("unknown", nil, true, absent)
 	check("last_station", nil, true, absent)
 	value := map[string]any{"hls": true, "id": "s", "stream_url": "http://radio.example/live", "name": "S", "played_at": 0, "languages": []string{}, "added": "ignored"}
 	if !capable {

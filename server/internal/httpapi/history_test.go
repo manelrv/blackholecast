@@ -203,11 +203,12 @@ func TestHistoryItemsCountTowardTheRequestLimit(t *testing.T) {
 	}
 }
 
-func TestHistoryClearedAtSettingIsRefused(t *testing.T) {
+func TestHistoryClearedAtSettingIsSkipped(t *testing.T) {
 	e := newEnv(t)
 	tok := e.signIn("a@example.com", "d").AccessToken
-	e.wantError(e.syncCall(tok, req(nil, changes("settings", setting("history_cleared_at", "1700000000000", nowMS, "d")))), 400, "invalid_request")
-	if r := e.syncOK(tok, req(nil, nil)); r.Cursor != "0" {
+	// Not a setting key (an unknown key is skipped, not stored).
+	e.syncOK(tok, req(nil, changes("settings", setting("history_cleared_at", "1700000000000", nowMS, "d"))))
+	if r := e.syncOK(tok, req(nil, nil)); r.Cursor != "0" || len(r.Changes.Settings) != 0 {
 		t.Fatalf("applied: %+v", r)
 	}
 }
