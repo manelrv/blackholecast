@@ -121,7 +121,7 @@ Jobs:
 - Generated code: `swagger_parser` API models and `build_runner`, then fails on modified or untracked files under `app/lib`.
 - App format and analyze: `dart format` check, `flutter analyze`.
 - App tests: `flutter test` split in 2 shards (`--total-shards 2 --shard-index 0|1`) running in parallel.
-- Server (Go): `gofmt` check, `go vet`, `go test`.
+- Server (Go): `gofmt` check, `go vet`, `go test`, `govulncheck` (known vulnerabilities in the Go version or modules).
 - CI result: always runs and fails if any job failed or was cancelled (skipped jobs count as success). Use it as the single status to look at.
 
 The `changes` job also runs `python3 .github/tests/test_ci.py`, which tests the filter and CI result logic extracted from the workflow.

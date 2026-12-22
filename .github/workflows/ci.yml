@@ -354,6 +354,11 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test ./...
+      - name: Vulnerabilities
+        # Fails when the code reaches a known vulnerability in the standard
+        # library or a module. Fix by raising the Go version in go.mod and the
+        # Dockerfile (see its header) or the module; the tool is pinned here.
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   # Developer Certificate of Origin (D4): every commit of the pull request
   # (merge commits aside) carries a Signed-off-by trailer (git commit -s).
