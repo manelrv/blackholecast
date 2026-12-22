@@ -15,9 +15,10 @@ on:
 permissions:
   contents: read
 
-# One deployment at a time; a run that starts later waits (never cancelled: a
-# deploy in progress finishes). A run for a commit that is no longer the head of
-# main skips itself (see "Skip a superseded commit").
+# One deployment at a time; a run that starts later waits and a running deploy is
+# never cancelled. GitHub may replace an older pending run with a newer one: fine,
+# the deploy is of main's head anyway. A run for a commit that is no longer the head
+# of main skips itself (see "Skip a superseded commit").
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -41,8 +42,8 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          # Coolify deploys the head of main when it builds (its deploy API
-          # cannot target a commit), so a run for an older commit must not
+          # The deploy is of whatever main is when Coolify builds (its deploy API
+          # documents no commit parameter), so a run for an older commit must not
           # deploy: the CI run of the newer commit does.
           main_sha="$(gh api "repos/$REPO/commits/main" --jq .sha)"
           if [ -z "$main_sha" ]; then
@@ -56,41 +57,74 @@ jobs:
           fi
           echo "deploy=true" >> "$GITHUB_OUTPUT"
       - name: Ask Coolify to deploy
+        id: ask
         if: steps.head.outputs.deploy == 'true'
         env:
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
           COOLIFY_URL: https://coolify.manelrv.com
           APP_UUID: n0tp4zc3p3vcg3a2dytunssn
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
+          # A Coolify token is <id>|<alphanumerics>. One with a quote, a
+          # backslash or a newline would break the curl config line below, so
+          # it is refused (the token is never printed).
+          case "$COOLIFY_TOKEN" in
+            "" | *'"'* | *\\* | *$'\n'*)
+              echo "::error::COOLIFY_TOKEN is empty or has a character that is not allowed"
+              exit 1
+              ;;
+          esac
           # The token goes to curl through stdin (a config line), not through
-          # its arguments, and is never printed. --fail-with-body fails the
-          # step on any non-2xx answer and shows Coolify's error body.
+          # its arguments. --fail-with-body fails the step on an HTTP error
+          # (4xx, 5xx); redirects are not followed and a 3xx answer is not an
+          # error for curl, so the body is checked below.
           response="$(printf 'header = "Authorization: Bearer %s"\n' "$COOLIFY_TOKEN" |
-            curl --silent --show-error --fail-with-body --max-time 60 \
+            curl --silent --show-error --fail-with-body --max-time 60 --max-redirs 0 \
               --config - --request POST \
               "$COOLIFY_URL/api/v1/deploy?uuid=$APP_UUID&force=false")" || {
             echo "::error::the Coolify deploy request failed"
             exit 1
           }
-          # Only the message and the deployment uuid are printed.
-          echo "$response" | jq -r '.deployments[]? | "\(.message) (deployment \(.deployment_uuid))"'
-          if [ "$(echo "$response" | jq '[.deployments[]? | select(.deployment_uuid != null)] | length')" -lt 1 ]; then
-            echo "::error::Coolify did not queue a deployment"
+          # Fail closed: the body must be JSON with at least one deployment
+          # that has a non-empty deployment_uuid (an empty, non-JSON or
+          # redirect body fails here).
+          queued='[.deployments[]? | select((.deployment_uuid | type) == "string" and (.deployment_uuid | length) > 0)]'
+          if ! printf '%s' "$response" | jq -e "$queued | length > 0" > /dev/null 2>&1; then
+            echo "::error::Coolify did not answer with a queued deployment"
             exit 1
           fi
+          # Only the message and the deployment uuid are printed.
+          printf '%s' "$response" | jq -r "$queued | .[] | \"\(.message // \"queued\") (deployment \(.deployment_uuid))\""
+          # Residual race: Coolify builds main as it is then, which can have
+          # moved after the check of the first step. The deploy-only token
+          # cannot pin a commit, so only report it.
+          now_sha="$(gh api "repos/$REPO/commits/main" --jq .sha)" || now_sha=""
+          if [ -z "$now_sha" ]; then
+            echo "::warning::could not read the head of main after the deploy request; check that production runs the head of main"
+          elif [ "$now_sha" != "$RUN_SHA" ]; then
+            echo "::warning::main moved from $RUN_SHA to $now_sha while the deploy was requested: Coolify may have deployed $now_sha before its CI passed; the CI run of that commit will deploy it again."
+          fi
       - name: Wait for production to answer
+        id: wait
         if: steps.head.outputs.deploy == 'true'
         run: |
           # The Deploy-only token cannot read deployments (that needs the read
           # permission), so the deployment status is not polled: wait for
-          # /health to answer 200 instead, for up to 5 minutes. This is a smoke
-          # check of production after the rollout, not proof that the new
-          # commit is running: a failed build can leave the old container up.
+          # /health to answer 200 instead, within about 5 minutes (a deadline,
+          # first sleep included). This is a smoke check of production after
+          # the rollout, not proof that the new commit is running
+          # (/health does not name the version).
+          deadline=$((SECONDS + 300))
           sleep 30
-          for i in $(seq 1 27); do
-            code="$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' https://api.blackholecast.com/health || true)"
-            echo "attempt $i: /health answered $code"
-            if [ "$code" = "200" ]; then exit 0; fi
+          attempt=0
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            attempt=$((attempt + 1))
+            rc=0
+            code="$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' https://api.blackholecast.com/health)" || rc=$?
+            echo "attempt $attempt: curl exit $rc, /health answered $code"
+            if [ "$rc" -eq 0 ] && [ "$code" = "200" ]; then exit 0; fi
             sleep 10
           done
           echo "::error::https://api.blackholecast.com/health did not answer 200 within 5 minutes"
