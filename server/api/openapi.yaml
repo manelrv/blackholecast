@@ -6,6 +6,18 @@ info:
     Sync server for the BlackholeCast podcast player.
     This file is the API contract: change it first, then the Go server and the
     generated Dart client models.
+
+
+    **Minimum app build.** The apps send `X-App-Platform` and `X-App-Build` on
+    every `/v1` request. The maintainer can set, per platform, a minimum build
+    in the backoffice; a `/v1` request whose two headers are both present and
+    valid and whose build is below the minimum of its platform is answered
+    `426` with code `upgrade_required` (the `UpgradeRequired` response). Missing,
+    repeated or malformed headers are never an error and never refuse the
+    request: builds released before this rule cannot handle a 426 and must keep
+    working, so an absent header means "allowed". `/health` is never refused.
+    A server without a database has no minimum. A store failure keeps the last
+    known minimums; with none known, nothing is refused.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -44,6 +56,9 @@ paths:
                   code: database_unavailable
                   message: the database is not answering
   /v1/search/podcasts:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: searchPodcasts
       summary: Search podcasts by name
@@ -116,6 +131,8 @@ paths:
                 error:
                   code: unauthorized
                   message: missing or invalid app token
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: Too many requests from this client IP (code `rate_limited`). `Retry-After` gives seconds.
           headers:
@@ -152,6 +169,9 @@ paths:
                   code: search_unavailable
                   message: search is not configured on this server
   /v1/discover/trending:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getTrendingPodcasts
       summary: Trending podcasts
@@ -229,11 +249,16 @@ paths:
           $ref: "#/components/responses/DiscoverInvalidRequest"
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/DiscoverUnavailable"
   /v1/discover/home:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getHomeSuggestions
       summary: Suggestions for the Home start block
@@ -288,11 +313,16 @@ paths:
           $ref: "#/components/responses/DiscoverInvalidRequest"
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/DiscoverUnavailable"
   /v1/discover/categories:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getDiscoverCategories
       summary: Podcast Index categories
@@ -323,11 +353,16 @@ paths:
           $ref: "#/components/responses/DiscoverInvalidRequest"
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/DiscoverUnavailable"
   /v1/discover/newshows:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getNewShows
       summary: New podcasts
@@ -389,11 +424,16 @@ paths:
           $ref: "#/components/responses/DiscoverInvalidRequest"
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/DiscoverUnavailable"
   /v1/podcasts/byguid:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getPodcastByGuid
       summary: Resolve a podcast by its Podcasting 2.0 GUID
@@ -442,11 +482,16 @@ paths:
                 error:
                   code: not_found
                   message: unknown podcast guid
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/DiscoverUnavailable"
   /v1/discover/byperson:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: searchByPerson
       summary: Episodes and podcasts a person appears in
@@ -487,11 +532,16 @@ paths:
           $ref: "#/components/responses/DiscoverInvalidRequest"
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/DiscoverUnavailable"
   /v1/radio/search:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: searchRadioStations
       summary: Search live radio stations
@@ -578,11 +628,16 @@ paths:
           $ref: "#/components/responses/RadioInvalidRequest"
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/RadioUnavailable"
   /v1/radio/featured:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getFeaturedRadioStations
       summary: Featured radio stations of a country
@@ -645,11 +700,16 @@ paths:
           $ref: "#/components/responses/RadioInvalidRequest"
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/RadioUnavailable"
   /v1/radio/stations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getRadioStation
       summary: One radio station
@@ -701,11 +761,16 @@ paths:
                 error:
                   code: not_found
                   message: unknown station
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
           $ref: "#/components/responses/RadioUnavailable"
   /v1/auth/code:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     post:
       operationId: requestLoginCode
       summary: Email a one-time sign-in code
@@ -753,6 +818,8 @@ paths:
                 error:
                   code: unauthorized
                   message: missing or invalid app token
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: >
             Too many requests (code `rate_limited`): 5 codes per hour for this
@@ -797,6 +864,9 @@ paths:
                   code: mail_unavailable
                   message: email is not configured on this server
   /v1/auth/token:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     post:
       operationId: exchangeLoginCode
       summary: Exchange a code for tokens
@@ -854,6 +924,8 @@ paths:
                 error:
                   code: unauthorized
                   message: missing or invalid app token
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: >
             The code was burned by 5 wrong attempts (code `too_many_attempts`;
@@ -888,6 +960,9 @@ paths:
                   code: accounts_unavailable
                   message: accounts are not configured on this server
   /v1/auth/refresh:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     post:
       operationId: refreshSession
       summary: Rotate the refresh token
@@ -940,6 +1015,8 @@ paths:
                 error:
                   code: invalid_refresh_token
                   message: invalid refresh token
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: >
             Too many requests (code `rate_limited`): too many requests with a
@@ -979,6 +1056,9 @@ paths:
                   code: accounts_unavailable
                   message: accounts are not configured on this server
   /v1/auth/logout:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     post:
       operationId: logout
       summary: Revoke the current session
@@ -1003,6 +1083,8 @@ paths:
                 error:
                   code: unauthorized
                   message: missing or invalid access token
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: >
             Too many requests (code `rate_limited`): too many requests with a
@@ -1042,6 +1124,9 @@ paths:
                   code: accounts_unavailable
                   message: accounts are not configured on this server
   /v1/account:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getAccount
       summary: The signed-in account
@@ -1076,6 +1161,8 @@ paths:
                 error:
                   code: unauthorized
                   message: missing or invalid access token
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: >
             Too many requests (code `rate_limited`): too many requests with a
@@ -1141,6 +1228,8 @@ paths:
                 error:
                   code: unauthorized
                   message: missing or invalid access token
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: >
             Too many requests (code `rate_limited`): too many requests with a
@@ -1180,6 +1269,9 @@ paths:
                   code: accounts_unavailable
                   message: accounts are not configured on this server
   /v1/sync:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     post:
       operationId: sync
       summary: Merge changes and fetch the changes after a cursor
@@ -1699,6 +1791,8 @@ paths:
                 error:
                   code: unauthorized
                   message: missing or invalid access token
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: >
             Too many requests (code `rate_limited`): too many requests with a
@@ -1738,6 +1832,9 @@ paths:
                   code: accounts_unavailable
                   message: accounts are not configured on this server
   /v1/podcasts/submit:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     post:
       operationId: submitPodcast
       summary: Submit a public feed to Podcast Index
@@ -1813,6 +1910,8 @@ paths:
                 error:
                   code: unauthorized
                   message: missing or invalid access token
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: More than 20 submissions in the last 24 hours (code `rate_limited`). `Retry-After` gives seconds.
           headers:
@@ -1853,6 +1952,9 @@ paths:
                   code: submission_unavailable
                   message: submission is not configured on this server
   /v1/transcripts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     put:
       operationId: putTranscript
       summary: Upload the gzip WebVTT of a generated transcript
@@ -1953,6 +2055,8 @@ paths:
                 error:
                   code: quota_exceeded
                   message: transcript storage quota exceeded
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "500":
           description: Unexpected server or database failure (code `internal_error`). The body never carries details.
           content:
@@ -2041,6 +2145,8 @@ paths:
                 error:
                   code: not_found
                   message: no such transcript
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "500":
           description: Unexpected server or database failure (code `internal_error`). The body never carries details.
           content:
@@ -2064,6 +2170,9 @@ paths:
                   code: transcripts_unavailable
                   message: transcript storage is not configured on this server
   /v1/announcements:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getAnnouncements
       summary: Current announcements for this app
@@ -2159,6 +2268,8 @@ paths:
                   message: build must be an integer between 1 and 2147483647
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "503":
@@ -2174,6 +2285,9 @@ paths:
                   code: announcements_unavailable
                   message: announcements are not available on this server
   /v1/shares:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     post:
       operationId: createShare
       summary: Create (or find) the share link of an episode, podcast or radio station
@@ -2262,6 +2376,8 @@ paths:
                   message: feedUrl must be an http or https URL without credentials
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "500":
@@ -2287,6 +2403,9 @@ paths:
                   code: shares_unavailable
                   message: share links are not available on this server
   /v1/shares/{code}:
+    parameters:
+      - $ref: "#/components/parameters/AppPlatform"
+      - $ref: "#/components/parameters/AppBuild"
     get:
       operationId: getShare
       summary: The record behind a share link
@@ -2328,6 +2447,8 @@ paths:
                 error:
                   code: not_found
                   message: unknown share link
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
         "429":
           $ref: "#/components/responses/DiscoverRateLimited"
         "500":
@@ -2352,6 +2473,23 @@ paths:
                   message: share links are not available on this server
 components:
   responses:
+    UpgradeRequired:
+      description: >
+        This app build is below the minimum the server accepts for its platform
+        (code `upgrade_required`): the app shows a blocking "update required"
+        screen with a store button. Only when the request carries a valid
+        `X-App-Platform` and `X-App-Build`; answered after the app token check
+        (a wrong token is still 401) and before rate limiting, never on
+        `/health`, the share host or the backoffice. The body is the usual error
+        envelope with no further field; the minimum itself is not sent.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: upgrade_required
+              message: this app version is no longer supported; update the app
     DiscoverInvalidRequest:
       description: Invalid or repeated parameter (code `invalid_request`).
       content:
@@ -2427,6 +2565,35 @@ components:
               code: discover_unavailable
               message: discovery is not configured on this server
   parameters:
+    AppPlatform:
+      name: X-App-Platform
+      in: header
+      required: false
+      description: >
+        The platform the app runs on: exactly `ios`, `android`, `macos`,
+        `windows` or `linux` (lower case). Sent by the app on every `/v1`
+        request together with `X-App-Build`; see "Minimum app build" in the API
+        description. A missing, repeated or unknown value means "unknown
+        platform" and the request is never refused for its build.
+      schema:
+        type: string
+        enum: [ios, android, macos, windows, linux]
+      example: android
+    AppBuild:
+      name: X-App-Build
+      in: header
+      required: false
+      description: >
+        The app's build number (the integer after the `+` in the app version),
+        ASCII digits only, 1 to 2147483647. Sent by the app on every `/v1`
+        request together with `X-App-Platform`. A missing, repeated or malformed
+        value means "unknown build" and the request is never refused for its
+        build. The server also records the highest valid build it sees per
+        platform (a safety cap for the minimum build; nothing else).
+      schema:
+        type: string
+        pattern: "^[0-9]{1,10}$"
+      example: "19"
     TranscriptId:
       name: id
       in: path

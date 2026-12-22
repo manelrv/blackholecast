@@ -16,10 +16,22 @@ const pageTemplates = `
 
 {{define "list"}}{{template "head"}}
 <h1>Announcements</h1>
-<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a></p>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a>{{if .MinBuilds}} <a href="/min-build">Minimum app build</a>{{end}}</p>
 <section id="current"><h2>Current</h2>{{template "rows" .Current}}</section>
 <section id="scheduled"><h2>Scheduled</h2>{{template "rows" .Scheduled}}</section>
 <section id="ended"><h2>Ended</h2>{{template "rows" .Ended}}</section>
+{{template "foot"}}{{end}}
+
+{{define "minbuild"}}{{template "head"}}
+<h1>Minimum app build</h1>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. <a href="/">Announcements</a></p>
+<p>An app whose build is below the minimum of its platform gets a blocking "update required" screen on its next request to the server, until it is updated. 0 removes the minimum. The minimum cannot be above the highest build the server has seen for that platform. Apps already running may take up to a minute to be affected.</p>
+{{if .Error}}<p class="error" id="err-min" role="alert">{{.Error}}</p>{{end}}
+<table><thead><tr><th>Platform</th><th>Minimum build</th><th>Highest build seen</th><th>Set minimum</th></tr></thead><tbody>
+{{$csrf := .CSRF}}{{range .Rows}}<tr><td><code>{{.Platform}}</code></td><td>{{.Minimum}}</td><td>{{.Seen}}</td>
+<td><form method="post" action="/min-build"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="platform" value="{{.Platform}}">
+<input type="text" name="min_build" value="{{.Value}}" inputmode="numeric" aria-label="Minimum build for {{.Platform}}"> <button type="submit">Save</button></form></td></tr>
+{{end}}</tbody></table>
 {{template "foot"}}{{end}}
 
 {{define "confirm"}}{{template "head"}}

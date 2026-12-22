@@ -54,13 +54,15 @@ func run(addr string) error {
 
 	stats := errsummary.New(time.Now)
 	inv := &httpapi.AnnouncementsInvalidator{}
-	extra := []httpapi.Option{httpapi.WithStats(stats), httpapi.WithAnnouncementsInvalidator(inv)}
+	minInv := &httpapi.MinBuildInvalidator{}
+	extra := []httpapi.Option{httpapi.WithStats(stats), httpapi.WithAnnouncementsInvalidator(inv), httpapi.WithMinBuildInvalidator(minInv)}
 	st, closeStore, err := openStore(ctx, os.Getenv)
 	if err != nil {
 		return err
 	}
 	defer closeStore()
 	var announcements store.AnnouncementStore
+	var minBuilds store.MinBuildStore
 	shareHost, shareOpts := shareSettings(os.Getenv)
 	shareExtra := append([]httpapi.Option{httpapi.WithStats(stats)}, shareOpts...)
 	if st != nil {
@@ -72,6 +74,10 @@ func run(addr string) error {
 		if as, ok := st.(store.AnnouncementStore); ok {
 			announcements = as
 			extra = append(extra, httpapi.WithAnnouncements(as))
+		}
+		if mb, ok := st.(store.MinBuildStore); ok {
+			minBuilds = mb
+			extra = append(extra, httpapi.WithMinBuild(mb))
 		}
 		if ts, ok := st.(transcriptStore); ok {
 			extra = append(extra, httpapi.WithTranscripts(ts))
@@ -104,7 +110,7 @@ func run(addr string) error {
 	api := withShareHost(shareHost, newHandler(os.Getenv, extra...), newShareHandler(os.Getenv, shareExtra...))
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           withBackoffice(os.Getenv, api, announcements, inv),
+		Handler:           withBackoffice(os.Getenv, api, announcements, inv, minBuilds, minInv),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

@@ -51,6 +51,7 @@ type Fake struct {
 	blobs         map[string]map[blobKey]fakeBlob // user id -> (blob id, sha256)
 	announcements map[string]store.Announcement   // by id
 	shares        map[string]store.Share          // by code
+	buildLimits   map[string]store.BuildLimit     // by platform
 	fail          error
 	skip          int
 }
