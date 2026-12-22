@@ -29,8 +29,9 @@ func scanShare(row pgx.Row) (Share, error) {
 	return s, nil
 }
 
-// shareCapLockKey is the advisory lock that serialises capped creations (the
-// count and the insert must not interleave between two of them).
+// shareCapLockKey is the advisory lock that serialises capped creations and
+// takedowns (the count and the insert must not interleave with each other or
+// with a delete of a record the insert's snapshot still sees).
 const shareCapLockKey = 5304_2202
 
 // UpsertShare is one statement (the NOT EXISTS below is part of it): a new identity inserts, a known one refreshes
@@ -188,7 +189,24 @@ func (p *Postgres) SetShareTint(ctx context.Context, code, imageURL string, tint
 // so both happen or neither. No row deleted means there is no such record
 // (unknown, or already taken down) and nothing is written.
 func (p *Postgres) TakeDownShare(ctx context.Context, code string, now time.Time) error {
-	tag, err := p.pool.Exec(ctx, `WITH gone AS (DELETE FROM shares WHERE code = $1 RETURNING code)
+	return p.inTx(ctx, "take down share", func(tx pgx.Tx) (bool, error) {
+		err := takeDownShare(ctx, tx, code, now)
+		return err == nil, err
+	})
+}
+
+// takeDownShare is the body of TakeDownShare on an open transaction. It takes
+// the capped creations' advisory lock first: without it a capped refresh of
+// the same item could start while the delete is uncommitted, see the old
+// record in its snapshot (so skip the cap), and insert a new one once the
+// delete commits. Either order now serialises: a takedown that waits deletes
+// what the creation committed, and a creation that waits starts its statement
+// after the takedown committed and counts and checks the identity afresh.
+func takeDownShare(ctx context.Context, tx pgx.Tx, code string, now time.Time) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, shareCapLockKey); err != nil {
+		return fail("take down share", err)
+	}
+	tag, err := tx.Exec(ctx, `WITH gone AS (DELETE FROM shares WHERE code = $1 RETURNING code)
 		INSERT INTO share_takedowns (code, taken_down_at) SELECT code, $2 FROM gone`, code, now)
 	if err != nil {
 		return fail("take down share", err)

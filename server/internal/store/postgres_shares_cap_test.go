@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Concurrent creations never go over the daily cap: the check and the insert
@@ -91,7 +93,87 @@ func TestPostgresSharesHaveACreatedAtIndex(t *testing.T) {
 	p := openSchema(t)
 	var n int
 	if err := p.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM pg_indexes WHERE tablename = 'shares' AND indexdef LIKE '%(created_at)%'`).Scan(&n); err != nil || n != 1 {
+		`SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'shares' AND indexdef LIKE '%(created_at)%'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("created_at indexes = %d, %v; want 1", n, err)
+	}
+}
+
+// A takedown that has deleted a record but not committed yet must not let a
+// capped refresh of that same item slip past the cap: the refresh's snapshot
+// still sees the old record, and once the delete commits the insert creates a
+// new one (verifier's race, T11 risk item 4). The takedown runs as production
+// runs it (takeDownShare on a transaction) and is held open; the refresh is
+// started and observed blocked on it before the takedown commits.
+func TestPostgresCappedRefreshRacingTakedownKeepsTheCap(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	today := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	yesterday := today.Add(-24 * time.Hour)
+	if err := p.SetShareDailyCap(ctx, 1, today); err != nil {
+		t.Fatal(err)
+	}
+	a := Share{Code: "raceaaaa", Kind: "radio", StationID: "curated:a", Title: "A"}
+	b := Share{Code: "racebbbb", Kind: "radio", StationID: "curated:b", Title: "B"}
+	if _, _, err := p.UpsertShare(ctx, a, yesterday); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.UpsertShare(ctx, b, today); err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := p.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background()) //nolint:errcheck // no-op after Commit
+	var holder int
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	if err := takeDownShare(ctx, tx, a.Code, today); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		created bool
+		err     error
+	}
+	done := make(chan result, 1)
+	refresh := a
+	refresh.Code = "raceaaa2"
+	go func() {
+		_, created, err := p.UpsertShareCapped(ctx, refresh, today)
+		done <- result{created, err}
+	}()
+
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var blocked int
+		if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, holder).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the capped refresh never blocked on the takedown")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var got result
+	select {
+	case got = <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the capped refresh never finished")
+	}
+	n, cerr := p.CountSharesCreatedSince(ctx, time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC))
+	if cerr != nil {
+		t.Fatal(cerr)
+	}
+	if !errors.Is(got.err, ErrShareCapReached) || got.created || n != 1 {
+		t.Errorf("after the takedown: created=%v err=%v, stored today=%d; want ErrShareCapReached, false, 1", got.created, got.err, n)
 	}
 }
