@@ -2342,10 +2342,12 @@ paths:
         query parameter whose name suggests a secret (the cover keeps this
         rule only: path words and paid-feed hosts do not apply to images; the
         app checks a cover the same way and leaves out one that fails). The
-        public share page never shows the feed URL, nor in the description
-        (every copy of it is removed from the page text and the description
-        meta tags); the JSON keeps the record, `feedUrl` included, because the
-        app subscribes from it.
+        public share page never shows the feed URL: every copy of it is
+        removed from the description, the title and the podcast title
+        wherever the page shows them (text, title tag and preview meta tags;
+        a title that was only the feed URL shows the kind instead); the JSON
+        keeps the record, `feedUrl` and the stored titles included, because
+        the app subscribes from it.
 
 
         Limits: bodies up to 8 KiB; `title` and `podcastTitle` 200 characters,
@@ -2356,7 +2358,8 @@ paths:
         whole server also creates at most a daily number of new links
         (default 1000 per UTC day, set in the backoffice): past it a request
         for an item that has no link yet answers `429 share_cap_reached` with
-        `Retry-After` the seconds to the next UTC midnight, while an item that
+        `Retry-After` the seconds to the next UTC midnight from the instant
+        the request was checked (one clock read per request), while an item that
         already has a link still answers `200` with it. The
         page and the cover are served by the share host, not by this API.
       tags: [shares]
