@@ -1295,5 +1295,8 @@
   "incomingShareFailed": "No s'ha pogut obrir l'enllaç. Comprova la connexió i torna-ho a provar.",
   "incomingShareEpisodeMissing": "Aquest episodi ja no és al feed del podcast.",
   "incomingShareStartsAt": "Aquest enllaç comença a {time}.",
-  "incomingSharePlayFrom": "Reprodueix des de {time}"
+  "incomingSharePlayFrom": "Reprodueix des de {time}",
+  "updateRequiredTitle": "Cal actualitzar",
+  "updateRequiredBody": "Aquesta versió de BlackholeCast ja no funciona amb el nostre servidor. Actualitza l'app per continuar escoltant i sincronitzant.",
+  "updateRequiredButton": "Actualitza"
 }
