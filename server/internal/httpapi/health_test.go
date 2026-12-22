@@ -136,3 +136,44 @@ func TestHealthReusesTheDatabaseAnswerBriefly(t *testing.T) {
 		t.Fatalf("after the TTL: %d pings, want 2", st.calls)
 	}
 }
+
+// blockingPingStore's first ping waits for release, then reports whether its
+// context was cancelled.
+type blockingPingStore struct {
+	*storetest.Fake
+	entered, release chan struct{}
+	calls            int
+}
+
+func (b *blockingPingStore) Ping(ctx context.Context) error {
+	b.calls++
+	if b.calls == 1 {
+		close(b.entered)
+		<-b.release
+	}
+	return ctx.Err()
+}
+
+// A client that hangs up during the ping must not leave a "down" answer for
+// everyone else.
+func TestHealthClientHangupDoesNotCacheDown(t *testing.T) {
+	st := &blockingPingStore{Fake: storetest.NewFake(), entered: make(chan struct{}), release: make(chan struct{})}
+	h := httpapi.NewHandler(httpapi.WithStore(st))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/health", nil))
+		done <- rec.Code
+	}()
+	<-st.entered
+	cancel()
+	close(st.release)
+	if code := <-done; code != 200 {
+		t.Fatalf("hung-up request: status %d, want 200 (the ping ignores the client's cancel)", code)
+	}
+	if rec := do(h, "/health", ""); rec.Code != 200 || st.calls != 1 {
+		t.Fatalf("next request: status %d with %d pings, want the reused 200 and 1 ping", rec.Code, st.calls)
+	}
+}

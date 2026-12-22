@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	// healthCheckTTL is how long one database answer is reused. /health is
-	// open to anyone (no token, no rate limit), so requests in between never
-	// reach the connection pool.
+	// healthCheckTTL is the shortest time between two pings (from the start
+	// of one to the start of the next); the answer is reused in between.
+	// /health is open to anyone (no token, no rate limit), so a flood costs
+	// the database at most one ping per TTL.
 	healthCheckTTL = 5 * time.Second
 	// healthPingTimeout stays under the 5 s timeout of the image HEALTHCHECK.
 	healthPingTimeout = 2 * time.Second

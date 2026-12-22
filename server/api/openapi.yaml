@@ -18,9 +18,10 @@ paths:
       summary: Health check
       description: >
         Returns 200 when the server process is up and, if the server has a
-        database configured, the database answers a ping. One database answer
-        is reused for 5 seconds, so a flood of this open route never reaches
-        the database. Without a database (search-only server) it is a plain
+        database configured, the database answers a ping. Pings never overlap
+        and start at most once every 5 seconds (the answer is reused in
+        between), so a flood of this open route costs the database at most one
+        ping per 5 seconds. Without a database (search-only server) it is a plain
         liveness check.
       tags: [system]
       responses:
