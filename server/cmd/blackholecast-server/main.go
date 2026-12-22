@@ -66,11 +66,14 @@ func run(addr string) error {
 	var shares store.ShareStore
 	shareHost, shareOpts := shareSettings(os.Getenv)
 	shareExtra := append([]httpapi.Option{httpapi.WithStats(stats)}, shareOpts...)
+	// The report's mailer and address also carry the share cap alert (S5 of
+	// odd/tasks/launch-fixes.md); nil when the report is off.
+	rep := newReporter(os.Getenv, stats, time.Now)
 	if st != nil {
 		extra = append(extra, httpapi.WithStore(st))
 		if ss, ok := st.(store.ShareStore); ok {
 			shares = ss
-			shareOpts = append(shareOpts, httpapi.WithShares(ss))
+			shareOpts = append(shareOpts, httpapi.WithShares(withShareCapAlert(ss, rep, time.Now)))
 			shareExtra = append(shareExtra, httpapi.WithShares(ss))
 		}
 		if as, ok := st.(store.AnnouncementStore); ok {
@@ -101,7 +104,7 @@ func run(addr string) error {
 	}
 
 	// Started after the store is open, so the report can read the share total.
-	if rep := newReporter(os.Getenv, stats, time.Now); rep != nil {
+	if rep != nil {
 		connectReport(rep, st, shareHost)
 		reported := make(chan struct{})
 		go func() { defer close(reported); rep.Run(ctx) }()

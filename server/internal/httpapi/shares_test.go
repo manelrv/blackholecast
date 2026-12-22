@@ -36,6 +36,15 @@ type recShares struct {
 }
 
 func (r *recShares) UpsertShare(ctx context.Context, s store.Share, now time.Time) (store.Share, bool, error) {
+	return r.upsert(ctx, s, now, false)
+}
+
+// UpsertShareCapped is what the handler calls (the daily cap, S5).
+func (r *recShares) UpsertShareCapped(ctx context.Context, s store.Share, now time.Time) (store.Share, bool, error) {
+	return r.upsert(ctx, s, now, true)
+}
+
+func (r *recShares) upsert(ctx context.Context, s store.Share, now time.Time, capped bool) (store.Share, bool, error) {
 	r.upserts.Add(1)
 	r.proposals = append(r.proposals, s.Code)
 	if r.err != nil {
@@ -44,6 +53,9 @@ func (r *recShares) UpsertShare(ctx context.Context, s store.Share, now time.Tim
 	if r.taken.Load() > 0 {
 		r.taken.Add(-1)
 		return store.Share{}, false, store.ErrCodeTaken
+	}
+	if capped {
+		return r.ShareStore.UpsertShareCapped(ctx, s, now)
 	}
 	return r.ShareStore.UpsertShare(ctx, s, now)
 }
@@ -748,5 +760,110 @@ func TestShareGetTakenDownIs410ShareRemoved(t *testing.T) {
 	}
 	if rec := do(h, "/v1/shares/"+second, ""); rec.Code != http.StatusOK {
 		t.Errorf("get new code: %d", rec.Code)
+	}
+}
+
+// ---- the global daily cap (S5 of odd/tasks/launch-fixes.md) ----
+
+func capSite(t *testing.T, limit int, opts ...httpapi.Option) (http.Handler, *recShares, *errsummary.Counters) {
+	t.Helper()
+	s := newShares()
+	if err := s.SetShareDailyCap(context.Background(), limit, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	stats := errsummary.New(time.Now)
+	return shareAPI(s, append([]httpapi.Option{httpapi.WithStats(stats)}, opts...)...), s, stats
+}
+
+func radioBody(id string) string {
+	return `{"kind":"radio","stationId":"curated:` + id + `","title":"Station ` + id + `"}`
+}
+
+func TestShareCapRefusesANewItemWith429AndItsOwnCode(t *testing.T) {
+	clock := &testClock{t: time.Date(2026, 12, 22, 22, 30, 0, 0, time.UTC)}
+	h, s, stats := capSite(t, 2, httpapi.WithClock(clock.now))
+	for _, id := range []string{"a", "b"} {
+		if rec := postShare(h, radioBody(id), ""); rec.Code != http.StatusCreated {
+			t.Fatalf("%s under the cap: %d %s", id, rec.Code, rec.Body)
+		}
+	}
+	rec := postShare(h, radioBody("c"), "")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("at the cap: %d %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		Error struct{ Code, Message string }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Error.Code != "share_cap_reached" || body.Error.Message == "" {
+		t.Errorf("body = %s (%v)", rec.Body, err)
+	}
+	if got := rec.Header().Get("Retry-After"); got != "5400" { // 22:30 to midnight UTC
+		t.Errorf("Retry-After = %q, want 5400", got)
+	}
+	if got := rec.Header().Get("Cache-Control"); !strings.Contains(got, "no-store") {
+		t.Errorf("Cache-Control = %q", got)
+	}
+	if n, _ := s.CountShares(context.Background()); n != 2 {
+		t.Errorf("stored = %d, want 2", n)
+	}
+	snap := stats.SnapshotAndReset()
+	if snap.SharesRefused != 1 || snap.SharesCreated != 2 {
+		t.Errorf("counters: refused=%d created=%d, want 1 and 2", snap.SharesRefused, snap.SharesCreated)
+	}
+	if len(snap.StoreErrors) != 0 {
+		t.Errorf("a refusal is not a store error: %v", snap.StoreErrors)
+	}
+	// Midnight UTC: the new day has room again.
+	clock.t = time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	if rec := postShare(h, radioBody("c"), ""); rec.Code != http.StatusCreated {
+		t.Errorf("next UTC day: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShareCapStillAnswersAnItemThatHasACode(t *testing.T) {
+	h, _, stats := capSite(t, 1)
+	first := postShare(h, radioBody("a"), "")
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first: %d", first.Code)
+	}
+	again := postShare(h, radioBody("a"), "")
+	if again.Code != http.StatusOK || again.Body.String() != first.Body.String() {
+		t.Errorf("same item at the cap: %d %s", again.Code, again.Body)
+	}
+	if rec := postShare(h, radioBody("b"), ""); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("new item at the cap: %d", rec.Code)
+	}
+	if got := stats.SnapshotAndReset().SharesRefused; got != 1 {
+		t.Errorf("refused = %d, want 1 (the repeat is not refused)", got)
+	}
+}
+
+func TestShareCapOutranksNothingBeforeTheClientRateLimit(t *testing.T) {
+	h, _, _ := capSite(t, 1, httpapi.WithShareLimits(httpapi.ShareLimits{Create: 1, CreateWindow: time.Hour, View: 10, ViewWindow: time.Minute}))
+	if rec := postShare(h, radioBody("a"), "198.51.100.7:1"); rec.Code != http.StatusCreated {
+		t.Fatal(rec.Code)
+	}
+	rec := postShare(h, radioBody("b"), "198.51.100.7:1") // over the per-IP budget and over the cap
+	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), `"rate_limited"`) {
+		t.Errorf("the per-IP limiter must answer first: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShareCapIsNotAppliedToInvalidRequests(t *testing.T) {
+	h, _, stats := capSite(t, 1)
+	postShare(h, radioBody("a"), "")
+	if rec := postShare(h, `{"kind":"radio"}`, ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("invalid body at the cap: %d, want 400", rec.Code)
+	}
+	if got := stats.SnapshotAndReset().SharesRefused; got != 0 {
+		t.Errorf("refused = %d, want 0", got)
+	}
+}
+
+func TestShareCapKeepsTheCodeRetryLoop(t *testing.T) {
+	h, s, _ := capSite(t, 5)
+	s.taken.Store(2)
+	if rec := postShare(h, radioBody("a"), ""); rec.Code != http.StatusCreated {
+		t.Errorf("taken codes below the cap: %d %s", rec.Code, rec.Body)
 	}
 }

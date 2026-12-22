@@ -114,6 +114,7 @@ func New(c Config) (http.Handler, error) {
 		mux.HandleFunc("GET /shares", s.guard(s.shares))
 		mux.HandleFunc("GET /shares/takedown", s.guard(s.confirmTakedown))
 		mux.HandleFunc("POST /shares/takedown", s.guard(s.takeDown))
+		mux.HandleFunc("POST /shares/cap", s.guard(s.setCap))
 	}
 	// Authentication comes before routing: a request without a valid token
 	// gets the same 403 whatever the path or method.

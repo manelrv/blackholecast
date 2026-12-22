@@ -217,6 +217,7 @@ func overviewSnapshot() errsummary.Snapshot {
 		DBSize:          errsummary.Reading{Value: 12_582_912 + 524_288, OK: true},
 		ShowShares:      true,
 		SharesCreated:   2,
+		SharesRefused:   5,
 		SharesTotal:     40,
 		Shared: []errsummary.SharedItem{
 			{Kind: "episode", Title: "Episode one", PodcastTitle: "The Show", URL: "https://share.example.org/epi123"},
@@ -243,6 +244,7 @@ Requests: 2000
 No errors in this window.
 Share links created: 2
 Share links stored: 40
+Share links refused by the daily cap: 5
 
 Accounts and sync
   New accounts       3

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -200,9 +201,13 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Code = code
-		stored, created, err := h.cfg.shares.UpsertShare(r.Context(), s, h.cfg.now())
+		stored, created, err := h.cfg.shares.UpsertShareCapped(r.Context(), s, h.cfg.now())
 		if errors.Is(err, store.ErrCodeTaken) {
 			continue
+		}
+		if errors.Is(err, store.ErrShareCapReached) {
+			h.capReached(w)
+			return
 		}
 		if err != nil {
 			h.internal(w, r, "upsert share")
@@ -217,6 +222,22 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.internal(w, r, "share code taken")
+}
+
+// capReached answers a creation the global daily cap refused (S5 of
+// odd/tasks/launch-fixes.md): 429 with its own code, so an app can tell it from
+// the per-client rate limit, and Retry-After the seconds to the next UTC
+// midnight, when the count starts again. The counter feeds the daily report;
+// the alert mail is sent by the store the server is built with (see main), not
+// here.
+func (h *shares) capReached(w http.ResponseWriter) {
+	h.cfg.stats.ShareRefused()
+	now := h.cfg.now().UTC()
+	next := store.ShareDay(now).AddDate(0, 0, 1)
+	secs := int((next.Sub(now) + time.Second - 1) / time.Second)
+	w.Header().Set("Retry-After", strconv.Itoa(max(secs, 1)))
+	w.Header().Set("Cache-Control", "no-store")
+	writeError(w, http.StatusTooManyRequests, "share_cap_reached", "too many new share links were created today; try again after midnight UTC")
 }
 
 func (h *shares) getShare(w http.ResponseWriter, r *http.Request) {

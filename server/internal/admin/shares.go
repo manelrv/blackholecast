@@ -2,8 +2,10 @@ package admin
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"blackholecast/server/internal/store"
@@ -21,6 +23,12 @@ var shareCode = regexp.MustCompile(`^[a-z0-9]{8,10}$`)
 type sharesPage struct {
 	Email, Error, Code string
 	Done               bool
+	// The daily cap on new share links (S5 of odd/tasks/launch-fixes.md):
+	// what was created since UTC midnight, the stored cap (or what was typed
+	// when a change was refused) and the CSRF proof of the cap form.
+	CSRF       string
+	Today, Cap int
+	CapTyped   string
 }
 
 type takedownPage struct {
@@ -28,7 +36,25 @@ type takedownPage struct {
 }
 
 func (s *server) sharesPage(w http.ResponseWriter, r *http.Request, status int, errMsg, typed string) {
-	s.render(w, status, "shares", sharesPage{Email: identity(r).Email, Error: errMsg, Code: typed, Done: r.URL.Query().Get("done") == "1" && errMsg == ""})
+	s.sharesPageCap(w, r, status, errMsg, typed, "")
+}
+
+func (s *server) sharesPageCap(w http.ResponseWriter, r *http.Request, status int, errMsg, typed, typedCap string) {
+	today, err := s.sh.CountSharesCreatedSince(r.Context(), store.ShareDay(s.now()))
+	if err != nil {
+		s.fail(w, "share count")
+		return
+	}
+	limit, err := s.sh.ShareDailyCap(r.Context())
+	if err != nil {
+		s.fail(w, "share cap read")
+		return
+	}
+	if typedCap == "" {
+		typedCap = strconv.Itoa(limit)
+	}
+	s.render(w, status, "shares", sharesPage{Email: identity(r).Email, Error: errMsg, Code: typed, Done: r.URL.Query().Get("done") == "1" && errMsg == "",
+		CSRF: s.csrfToken(identity(r)), Today: today, Cap: limit, CapTyped: typedCap})
 }
 
 func (s *server) shares(w http.ResponseWriter, r *http.Request) {
@@ -73,4 +99,53 @@ func (s *server) takeDown(w http.ResponseWriter, r *http.Request) {
 		s.log.Info("share taken down", "publisher", identity(r).Email)
 		http.Redirect(w, r, "/shares?done=1", http.StatusSeeOther)
 	}
+}
+
+// setCap changes the global daily cap on new share links. The cap is read from
+// the database on every creation, so the change applies to the next request in
+// every process: there is no cache to drop. The audit line is fixed text and
+// the two numbers.
+func (s *server) setCap(w http.ResponseWriter, r *http.Request) {
+	typed := strings.TrimSpace(r.PostForm.Get("daily_cap"))
+	refuse := func(msg string) { s.sharesPageCap(w, r, http.StatusUnprocessableEntity, msg, "", typed) }
+	if len(r.PostForm["daily_cap"]) != 1 {
+		typed = ""
+		refuse("Send the cap exactly once. Nothing was changed.")
+		return
+	}
+	n, ok := parseCap(typed)
+	if !ok {
+		refuse(fmt.Sprintf("The daily cap must be a whole number from 1 to %d. Nothing was changed.", store.MaxShareDailyCap))
+		return
+	}
+	old, err := s.sh.ShareDailyCap(r.Context())
+	if err != nil {
+		s.fail(w, "share cap read")
+		return
+	}
+	if err := s.sh.SetShareDailyCap(r.Context(), n, s.now()); err != nil {
+		var ve *store.ValidationError
+		if errors.As(err, &ve) {
+			refuse("The daily cap " + ve.Reason + ". Nothing was changed.")
+			return
+		}
+		s.fail(w, "share cap set")
+		return
+	}
+	s.log.Info("share daily cap changed", "publisher", identity(r).Email, "old", old, "new", n)
+	http.Redirect(w, r, "/shares", http.StatusSeeOther)
+}
+
+// parseCap reads a whole number of ASCII digits from 1 to MaxShareDailyCap.
+func parseCap(v string) (int, bool) {
+	if v == "" || len(v) > 6 {
+		return 0, false
+	}
+	for _, c := range v {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(v)
+	return n, err == nil && n >= 1 && n <= store.MaxShareDailyCap
 }
