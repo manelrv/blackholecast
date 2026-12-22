@@ -1,9 +1,11 @@
 name: Deploy
 
-# Production deploys only after CI passed on main (docs/architecture.md, CI and
-# Server deployment (production)). Runs from the default branch's copy of this
-# file on the completion of the CI workflow, never for pull requests or manual
-# CI runs, and never checks out or runs code of the repository: the only secret
+# Requests a production deploy when the CI run of a push to main passed
+# (docs/architecture.md, CI and Server deployment (production); deploys wait for
+# CI only once Coolify's own webhook is turned off). Triggered from the default
+# branch's copy of this file by every completed CI run on main; the job below
+# skips pull request and manual runs. It never checks out or runs code of the
+# repository: the only secret
 # (COOLIFY_TOKEN, a Coolify token with the Deploy permission only, scoped to the
 # production application) is used by the job below and nowhere else.
 on:
@@ -15,10 +17,10 @@ on:
 permissions:
   contents: read
 
-# One deployment at a time: a run that starts later waits, and a newer run does
-# not cancel a running one. GitHub may replace an older pending run with a newer
-# one: fine, the deploy is of main's head anyway. A run for a commit that is no longer the head
-# of main skips itself (see "Skip a superseded commit").
+# One run of this workflow at a time; a newer run does not cancel a running one
+# (GitHub may replace an older pending run). This does not serialize Coolify's
+# own deployments. A run for a commit that is no longer the head of main skips
+# itself (see "Skip a superseded commit").
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -44,7 +46,7 @@ jobs:
         run: |
           # The deploy is of whatever main is when Coolify builds (its deploy API
           # documents no commit parameter), so a run for an older commit must not
-          # deploy: the CI run of the newer commit does.
+          # request a deploy: the newer commit is deployed if its own CI passes.
           main_sha="$(gh api "repos/$REPO/commits/main" --jq .sha)"
           if [ -z "$main_sha" ]; then
             echo "::error::cannot read the head of main"
@@ -80,7 +82,10 @@ jobs:
           # its arguments. --fail-with-body fails the step on an HTTP error
           # (4xx, 5xx); redirects are not followed, so the status is checked
           # below as well as the body.
-          body="$(mktemp)"
+          # The answer goes to a file in the runner's temp directory, removed
+          # on every exit of this step.
+          body="$(mktemp "${RUNNER_TEMP:-/tmp}/coolify-deploy.XXXXXX")"
+          trap 'rm -f "$body"' EXIT
           status="$(printf 'header = "Authorization: Bearer %s"\n' "$COOLIFY_TOKEN" |
             curl --silent --show-error --fail-with-body --max-time 60 --max-redirs 0 \
               --config - --request POST --output "$body" --write-out '%{http_code}' \
@@ -89,7 +94,6 @@ jobs:
             exit 1
           }
           response="$(cat "$body")"
-          rm -f "$body"
           # Only a 2xx answer counts (a redirect is not followed and is not an
           # error for curl).
           case "$status" in
@@ -100,8 +104,8 @@ jobs:
               ;;
           esac
           # Fail closed: the body must be JSON with at least one deployment
-          # that has a non-empty deployment_uuid (an empty, non-JSON or
-          # redirect body fails here).
+          # that has a non-empty deployment_uuid (an empty or non-JSON body
+          # fails here; a redirect already failed on its status).
           queued='[.deployments[]? | select((.deployment_uuid | type) == "string" and (.deployment_uuid | length) > 0)]'
           if ! printf '%s' "$response" | jq -e "$queued | length > 0" > /dev/null 2>&1; then
             echo "::error::Coolify did not answer with a queued deployment"
@@ -116,7 +120,7 @@ jobs:
           if [ -z "$now_sha" ]; then
             echo "::warning::could not read the head of main after the deploy request; check that production runs the head of main"
           elif [ "$now_sha" != "$RUN_SHA" ]; then
-            echo "::warning::main moved from $RUN_SHA to $now_sha while the deploy was requested: Coolify may have deployed $now_sha before its CI passed; the CI run of that commit will deploy it again."
+            echo "::warning::main moved from $RUN_SHA to $now_sha while the deploy was requested: Coolify may have deployed $now_sha before its CI passed; if that CI run fails, production keeps it until the next deploy."
           fi
       - name: Wait for production to answer
         id: wait

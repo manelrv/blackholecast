@@ -109,7 +109,7 @@ CI runs both and fails if the generated files differ from what is committed.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. `.github/workflows/deploy.yml` deploys production after the CI run of a push to `main` passed. Until the maintainer turns off Coolify's own auto-deploy webhook, a merge still deploys before CI as well; see the cutover in `docs/architecture.md`, Server deployment (production).
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. `.github/workflows/deploy.yml` requests a production deploy after the CI run of a push to `main` passed. Until the maintainer turns off Coolify's own auto-deploy webhook, that webhook can also deploy a merge without waiting for CI; see the cutover in `docs/architecture.md`, Server deployment (production).
 
 A small `changes` job decides what runs:
 

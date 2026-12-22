@@ -789,6 +789,7 @@ case "$*" in
       if [ "$1" = --output ]; then out="$2"; fi
       shift
     done
+    printf '%s\n' "$out" > "$STUB_DIR/curl_output_path"
     cp "$STUB_DIR/body" "$out"
     printf '%s' "${STUB_DEPLOY_STATUS:-200}"
     exit "${STUB_DEPLOY_RC:-0}" ;;
@@ -824,6 +825,9 @@ echo "$STUB_MAIN_NOW"
             "RUN_SHA": self.SHA1,
             "STUB_MAIN_NOW": self.SHA1,
             "STUB_HEALTH_CODE": "200",
+            # The step creates its temporary file in RUNNER_TEMP (bare mktemp
+            # on macOS ignores TMPDIR): keep it inside the test directory.
+            "RUNNER_TEMP": self.tmp,
             **env,
         }
         proc, _ = self.run_script(extract_deploy_run(name), self.tmp, full)
@@ -851,6 +855,17 @@ echo "$STUB_MAIN_NOW"
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
         self.assertIn("Coolify answered HTTP 302", proc.stdout)
         self.assertNotIn(self.UUID, proc.stdout)
+
+    def test_removes_response_file_when_curl_fails(self):
+        for status, rc in (("401", "22"), ("503", "22"), ("200", "28")):
+            with self.subTest(status=status, curl_exit=rc):
+                proc = self.ask(self.OK, STUB_DEPLOY_STATUS=status, STUB_DEPLOY_RC=rc)
+                self.assertEqual(proc.returncode, 1)
+                self.assertEqual(proc.stdout, "::error::the Coolify deploy request failed\n")
+                with open(os.path.join(self.tmp, "curl_output_path")) as f:
+                    path = f.read().rstrip("\n")
+                self.assertTrue(path.startswith(self.tmp + os.sep), path)
+                self.assertFalse(os.path.exists(path), path)
 
     def test_http_error_fails(self):
         proc = self.ask('{"message":"Unauthenticated."}', STUB_DEPLOY_RC="22")

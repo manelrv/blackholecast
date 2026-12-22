@@ -70,4 +70,4 @@ Other rules:
 - Keep a pull request to one subject.
 - CI runs on every pull request and again on `main` after the merge. Once the
   maintainer turns off Coolify's auto-deploy webhook (the cutover in
-  `docs/architecture.md`), production deploys after that run passes.
+  `docs/architecture.md`), production is deployed only through a deploy request made after that run passes.
