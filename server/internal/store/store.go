@@ -138,6 +138,13 @@ type Store interface {
 	Sync(ctx context.Context, p SyncParams) (SyncResult, error)
 }
 
+// Pinger is implemented by stores backed by a database server (Postgres), so
+// /health can tell whether it answers; the in-memory fake cannot.
+type Pinger interface {
+	// Ping checks that the database answers.
+	Ping(ctx context.Context) error
+}
+
 // DatabaseSizer is implemented by stores that can tell how big their database
 // is (Postgres); the in-memory fake cannot.
 type DatabaseSizer interface {

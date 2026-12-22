@@ -349,6 +349,17 @@ func (p *Postgres) ActiveUsersSince(ctx context.Context, since time.Time) (int, 
 	return n, nil
 }
 
+var _ Pinger = (*Postgres)(nil)
+
+// Ping checks that the database answers (one round trip on a pooled
+// connection).
+func (p *Postgres) Ping(ctx context.Context) error {
+	if err := p.pool.Ping(ctx); err != nil {
+		return fail("ping", err)
+	}
+	return nil
+}
+
 var _ DatabaseSizer = (*Postgres)(nil)
 
 // DatabaseSize is pg_database_size of the connected database.

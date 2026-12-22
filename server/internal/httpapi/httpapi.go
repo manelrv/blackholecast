@@ -37,7 +37,7 @@ func newConfig(opts []Option) config {
 func NewHandler(opts ...Option) http.Handler {
 	cfg := newConfig(opts)
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", handleHealth)
+	mux.HandleFunc("GET /health", newHealthHandler(cfg).serve)
 	mux.HandleFunc("GET /v1/search/podcasts", newSearchHandler(cfg).serve)
 	registerDiscoverRoutes(mux, cfg)
 	registerRadioRoutes(mux, cfg)
@@ -49,14 +49,6 @@ func NewHandler(opts ...Option) http.Handler {
 		h = cfg.stats.Wrap(h)
 	}
 	return h
-}
-
-type healthResponse struct {
-	Status string `json:"status"`
-}
-
-func handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, healthResponse{Status: "ok"})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
