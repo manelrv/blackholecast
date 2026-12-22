@@ -123,13 +123,27 @@ func (s *shareSite) limited(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// How a refusal of record is written: a page, a JSON error, or a bare status.
+const (
+	asPage = iota
+	asJSON
+	asBare
+)
+
 // record loads the record of the request's code. When there is none (or the
 // code is malformed, which never reaches the store) it has already answered:
-// the 404 page when html, a bare 404 otherwise.
-func (s *shareSite) record(w http.ResponseWriter, r *http.Request, code string, html bool) (store.Share, bool) {
+// the 404 page for asPage, a bare 404 otherwise; a code that was taken down
+// answers 410 (the page, the share_removed JSON error, or a bare 410).
+func (s *shareSite) record(w http.ResponseWriter, r *http.Request, code string, as int) (store.Share, bool) {
 	fail := func(status int) (store.Share, bool) {
 		switch {
-		case html:
+		case status == http.StatusGone && as == asJSON:
+			w.Header().Set("Cache-Control", "no-store")
+			writeError(w, status, "share_removed", "this share link was removed")
+		case status == http.StatusGone && as == asBare:
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, "gone", status)
+		case as == asPage:
 			s.errorPage(w, r, status)
 		case status == http.StatusNotFound:
 			http.NotFound(w, r)
@@ -148,6 +162,8 @@ func (s *shareSite) record(w http.ResponseWriter, r *http.Request, code string, 
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return fail(http.StatusNotFound)
+	case errors.Is(err, store.ErrShareGone):
+		return fail(http.StatusGone)
 	case err != nil:
 		if r.Context().Err() != nil {
 			return store.Share{}, false
@@ -204,6 +220,7 @@ type shareStrings struct {
 	Since                                           string // "From 12:30": %s is the minute of the link
 	Start                                           string // label of the seek bar of an episode from its start
 	NotFoundTitle, NotFoundText                     string
+	GoneTitle, GoneText                             string
 	BusyTitle, BusyText                             string
 }
 
@@ -215,6 +232,7 @@ var shareText = map[string]shareStrings{
 		FallbackEpisode: "An episode shared with BlackholeCast", FallbackPodcast: "A podcast shared with BlackholeCast", FallbackRadio: "A radio station shared with BlackholeCast",
 		From: "from", OnAir: "On air", Since: "From %s", Start: "Start of the episode",
 		NotFoundTitle: "Link not found", NotFoundText: "This link does not exist or is no longer available.",
+		GoneTitle: "Link removed", GoneText: "This link was removed and is no longer available.",
 		BusyTitle: "Please try again", BusyText: "This page is not available right now. Try again in a moment.",
 	},
 	"es": {
@@ -224,6 +242,7 @@ var shareText = map[string]shareStrings{
 		FallbackEpisode: "Un episodio compartido con BlackholeCast", FallbackPodcast: "Un podcast compartido con BlackholeCast", FallbackRadio: "Una emisora de radio compartida con BlackholeCast",
 		From: "de", OnAir: "En directo", Since: "Desde el %s", Start: "Inicio del episodio",
 		NotFoundTitle: "Enlace no encontrado", NotFoundText: "Este enlace no existe o ya no está disponible.",
+		GoneTitle: "Enlace retirado", GoneText: "Este enlace se ha retirado y ya no está disponible.",
 		BusyTitle: "Inténtalo de nuevo", BusyText: "Esta página no está disponible ahora mismo. Inténtalo de nuevo en un momento.",
 	},
 	"ca": {
@@ -233,6 +252,7 @@ var shareText = map[string]shareStrings{
 		FallbackEpisode: "Un episodi compartit amb BlackholeCast", FallbackPodcast: "Un podcast compartit amb BlackholeCast", FallbackRadio: "Una emissora de ràdio compartida amb BlackholeCast",
 		From: "de", OnAir: "En directe", Since: "Des del %s", Start: "Inici de l'episodi",
 		NotFoundTitle: "Enllaç no trobat", NotFoundText: "Aquest enllaç no existeix o ja no està disponible.",
+		GoneTitle: "Enllaç retirat", GoneText: "Aquest enllaç s'ha retirat i ja no està disponible.",
 		BusyTitle: "Torna-ho a provar", BusyText: "Aquesta pàgina no està disponible ara mateix. Torna-ho a provar d'aquí a un moment.",
 	},
 }
@@ -395,13 +415,17 @@ func (s *shareSite) render(w http.ResponseWriter, status int, cache string, d pa
 	_, _ = w.Write(buf.Bytes())
 }
 
-// errorPage is the page of a refusal (404, 429, 503): the reason and "Get the
+// errorPage is the page of a refusal (404, 410, 429, 503): the reason and "Get the
 // app".
 func (s *shareSite) errorPage(w http.ResponseWriter, r *http.Request, status int) {
 	lang := shareLang(r.Header.Get("Accept-Language"))
 	t := shareText[lang]
 	d := pageData{Lang: lang, S: t, Landing: siteURL[lang], NotFound: true, Class: "notfound", Tint: defaultCoverTint(), Heading: t.NotFoundTitle, Text: t.NotFoundText}
-	if status != http.StatusNotFound {
+	switch status {
+	case http.StatusNotFound:
+	case http.StatusGone:
+		d.Heading, d.Text = t.GoneTitle, t.GoneText
+	default:
 		d.Heading, d.Text = t.BusyTitle, t.BusyText
 	}
 	s.render(w, status, "no-store", d)
@@ -448,7 +472,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 		s.serveJSON(w, r, base)
 		return
 	}
-	rec, ok := s.record(w, r, code, true)
+	rec, ok := s.record(w, r, code, asPage)
 	if !ok {
 		return
 	}
@@ -499,7 +523,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 // Share schema of GET /v1/shares/{code}, with no app token, under the page
 // rate limit and logging nothing per visit.
 func (s *shareSite) serveJSON(w http.ResponseWriter, r *http.Request, code string) {
-	rec, ok := s.record(w, r, code, false)
+	rec, ok := s.record(w, r, code, asJSON)
 	if !ok {
 		return
 	}

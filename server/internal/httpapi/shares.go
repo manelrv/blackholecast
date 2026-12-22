@@ -237,6 +237,10 @@ func (h *shares) getShare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "unknown share link")
 		return
 	}
+	if errors.Is(err, store.ErrShareGone) {
+		writeNoStore(w, http.StatusGone, errorBody{Error: errorDetail{Code: "share_removed", Message: "this share link was removed"}})
+		return
+	}
 	if err != nil {
 		h.internal(w, r, "get share")
 		return

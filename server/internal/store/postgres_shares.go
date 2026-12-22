@@ -27,16 +27,20 @@ func scanShare(row pgx.Row) (Share, error) {
 	return s, nil
 }
 
-// UpsertShare is one statement: a new identity inserts, a known one refreshes
+// UpsertShare is one statement (the NOT EXISTS below is part of it): a new identity inserts, a known one refreshes
 // the metadata and keeps its code and creation time (xmax is 0 only on a
 // fresh insert). A code that belongs to another item violates the primary
 // key, not the identity hash's unique index, which is how ErrCodeTaken is told
-// apart.
+// apart. A code in share_takedowns is never issued again: the insert selects
+// no row for it, unless the identity is already stored (a refresh keeps its
+// own code and never uses the proposed one), and that answers ErrCodeTaken too.
 func (p *Postgres) UpsertShare(ctx context.Context, s Share, now time.Time) (Share, bool, error) {
 	var created bool
 	row := p.pool.QueryRow(ctx, `INSERT INTO shares (code, identity_hash, kind, feed_url, episode_guid, podcast_guid, station_id,
 			title, podcast_title, image_url, description, duration_seconds, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, 0), $13, $13)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, 0), $13::timestamptz, $13::timestamptz
+		WHERE NOT EXISTS (SELECT 1 FROM share_takedowns WHERE code = $1)
+			OR EXISTS (SELECT 1 FROM shares WHERE identity_hash = $2)
 		ON CONFLICT (identity_hash) DO UPDATE SET title = EXCLUDED.title, podcast_title = EXCLUDED.podcast_title,
 			tint = CASE WHEN shares.image_url = EXCLUDED.image_url THEN shares.tint END,
 			image_url = EXCLUDED.image_url, description = EXCLUDED.description, podcast_guid = EXCLUDED.podcast_guid,
@@ -49,6 +53,9 @@ func (p *Postgres) UpsertShare(ctx context.Context, s Share, now time.Time) (Sha
 	var duration *int
 	err := row.Scan(&out.Code, &out.Kind, &out.FeedURL, &out.EpisodeGUID, &out.PodcastGUID, &out.StationID, &out.Title,
 		&out.PodcastTitle, &out.ImageURL, &out.Description, &duration, &out.Tint, &out.CreatedAt, &out.UpdatedAt, &created)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Share{}, false, ErrCodeTaken // the proposed code was taken down
+	}
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "shares_pkey" {
 		return Share{}, false, ErrCodeTaken
@@ -79,9 +86,31 @@ func (p *Postgres) SetShareTint(ctx context.Context, code, imageURL string, tint
 	return tag.RowsAffected() > 0, nil
 }
 
+// TakeDownShare deletes the record and writes the tombstone in one statement,
+// so both happen or neither. No row deleted means there is no such record
+// (unknown, or already taken down) and nothing is written.
+func (p *Postgres) TakeDownShare(ctx context.Context, code string, now time.Time) error {
+	tag, err := p.pool.Exec(ctx, `WITH gone AS (DELETE FROM shares WHERE code = $1 RETURNING code)
+		INSERT INTO share_takedowns (code, taken_down_at) SELECT code, $2 FROM gone`, code, now)
+	if err != nil {
+		return fail("take down share", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (p *Postgres) GetShare(ctx context.Context, code string) (Share, error) {
 	s, err := scanShare(p.pool.QueryRow(ctx, `SELECT `+shareColumns+` FROM shares WHERE code = $1`, code))
 	if errors.Is(err, pgx.ErrNoRows) {
+		var gone bool
+		if err := p.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM share_takedowns WHERE code = $1)`, code).Scan(&gone); err != nil {
+			return Share{}, fail("get share", err)
+		}
+		if gone {
+			return Share{}, ErrShareGone
+		}
 		return Share{}, ErrNotFound
 	}
 	if err != nil {

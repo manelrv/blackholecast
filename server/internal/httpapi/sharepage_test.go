@@ -948,3 +948,57 @@ func TestShareJSONLogsNothingAndSharesThePageLimit(t *testing.T) {
 		t.Errorf("log lines for visits: %s", logs.String())
 	}
 }
+
+// takenDown seeds a store with the three kinds and takes the episode down.
+func takenDown(t *testing.T) *storetest.Fake {
+	t.Helper()
+	f := seeded(t, episodeShare(), podcastShare())
+	if err := f.TakeDownShare(context.Background(), episodeShare().Code, t0); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestShareTakenDownPageIs410PageWithGetTheApp(t *testing.T) {
+	h := shareSite(takenDown(t))
+	for lang, want := range map[string]string{"en": "Get the app", "es": "Descargar la app", "ca": "Descarrega l&#39;app"} {
+		rec := page(h, "/epiabc234?t=90", lang)
+		body := rec.Body.String()
+		if rec.Code != http.StatusGone || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" ||
+			rec.Header().Get("Cache-Control") != "no-store" ||
+			!strings.Contains(body, want) || !strings.Contains(body, `<meta name="robots" content="noindex">`) ||
+			strings.Contains(body, "og:image") || strings.Contains(body, "epiabc234") || strings.Contains(body, "feeds.example.com") {
+			t.Errorf("%s: %d %q cache %q\n%s", lang, rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"), body)
+		}
+	}
+	// Its own text, not the 404 one, in each language.
+	for lang, notFound := range map[string]string{"en": "does not exist", "es": "no existe", "ca": "no existeix"} {
+		if body := page(h, "/epiabc234", lang).Body.String(); strings.Contains(body, notFound) {
+			t.Errorf("%s: the 410 page says the link does not exist", lang)
+		}
+	}
+	for lang, want := range map[string]string{"en": "removed", "es": "retirado", "ca": "retirat"} {
+		if body := page(h, "/epiabc234", lang).Body.String(); !strings.Contains(body, want) {
+			t.Errorf("%s: the 410 page lacks %q", lang, want)
+		}
+	}
+}
+
+func TestShareTakenDownJSONAndCoverAre410(t *testing.T) {
+	h := shareSite(takenDown(t))
+	rec := page(h, "/epiabc234.json", "")
+	if rec.Code != http.StatusGone || errorCode(t, rec) != "share_removed" || rec.Header().Get("Cache-Control") != "no-store" ||
+		strings.Contains(rec.Body.String(), "feeds.example.com") {
+		t.Errorf("json: %d %s", rec.Code, rec.Body)
+	}
+	rec = page(h, "/epiabc234/cover", "")
+	if rec.Code != http.StatusGone || strings.HasPrefix(rec.Header().Get("Content-Type"), "image/") || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("cover: %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"))
+	}
+	// The other record is untouched.
+	for _, target := range []string{"/podabc234", "/podabc234.json", "/podabc234/cover"} {
+		if rec := page(h, target, ""); rec.Code != http.StatusOK {
+			t.Errorf("%s: %d", target, rec.Code)
+		}
+	}
+}

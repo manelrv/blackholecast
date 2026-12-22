@@ -724,3 +724,29 @@ func TestShareCreateRejectsDuplicateFieldNames(t *testing.T) {
 		t.Errorf("valid body: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestShareGetTakenDownIs410ShareRemoved(t *testing.T) {
+	st := storetest.NewFake()
+	h := shareAPI(st)
+	rec := postShare(h, episodeBody(nil), "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	first := decodeShare(t, rec)["code"].(string)
+	if err := st.TakeDownShare(context.Background(), first, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	rec = do(h, "/v1/shares/"+first, "")
+	if rec.Code != http.StatusGone || errorCode(t, rec) != "share_removed" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("get: %d %s", rec.Code, rec.Body)
+	}
+	// Sharing the same item again gives a new code that works.
+	rec = postShare(h, episodeBody(nil), "")
+	second, _ := decodeShare(t, rec)["code"].(string)
+	if rec.Code != http.StatusCreated || second == "" || second == first {
+		t.Fatalf("re-share: %d %s (first %s)", rec.Code, rec.Body, first)
+	}
+	if rec := do(h, "/v1/shares/"+second, ""); rec.Code != http.StatusOK {
+		t.Errorf("get new code: %d", rec.Code)
+	}
+}

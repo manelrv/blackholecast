@@ -63,11 +63,13 @@ func run(addr string) error {
 	defer closeStore()
 	var announcements store.AnnouncementStore
 	var minBuilds store.MinBuildStore
+	var shares store.ShareStore
 	shareHost, shareOpts := shareSettings(os.Getenv)
 	shareExtra := append([]httpapi.Option{httpapi.WithStats(stats)}, shareOpts...)
 	if st != nil {
 		extra = append(extra, httpapi.WithStore(st))
 		if ss, ok := st.(store.ShareStore); ok {
+			shares = ss
 			shareOpts = append(shareOpts, httpapi.WithShares(ss))
 			shareExtra = append(shareExtra, httpapi.WithShares(ss))
 		}
@@ -110,7 +112,7 @@ func run(addr string) error {
 	api := withShareHost(shareHost, newHandler(os.Getenv, extra...), newShareHandler(os.Getenv, shareExtra...))
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           withBackoffice(os.Getenv, api, announcements, inv, minBuilds, minInv),
+		Handler:           withBackoffice(os.Getenv, api, announcements, inv, minBuilds, minInv, shares),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

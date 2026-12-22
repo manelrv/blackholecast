@@ -35,6 +35,9 @@ func (f *Fake) UpsertShare(_ context.Context, s store.Share, now time.Time) (sto
 			return old, false, nil
 		}
 	}
+	if _, gone := f.takenDown[s.Code]; gone {
+		return store.Share{}, false, store.ErrCodeTaken
+	}
 	if _, taken := f.shares[s.Code]; taken {
 		return store.Share{}, false, store.ErrCodeTaken
 	}
@@ -61,6 +64,23 @@ func (f *Fake) SetShareTint(_ context.Context, code, imageURL string, tint int) 
 	return true, nil
 }
 
+func (f *Fake) TakeDownShare(_ context.Context, code string, now time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.failure(); err != nil {
+		return err
+	}
+	if _, ok := f.shares[code]; !ok {
+		return store.ErrNotFound
+	}
+	delete(f.shares, code)
+	if f.takenDown == nil {
+		f.takenDown = map[string]time.Time{}
+	}
+	f.takenDown[code] = now.UTC()
+	return nil
+}
+
 func (f *Fake) GetShare(_ context.Context, code string) (store.Share, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -69,6 +89,9 @@ func (f *Fake) GetShare(_ context.Context, code string) (store.Share, error) {
 	}
 	s, ok := f.shares[code]
 	if !ok {
+		if _, gone := f.takenDown[code]; gone {
+			return store.Share{}, store.ErrShareGone
+		}
 		return store.Share{}, store.ErrNotFound
 	}
 	return s, nil

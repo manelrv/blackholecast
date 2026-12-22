@@ -16,7 +16,7 @@ const pageTemplates = `
 
 {{define "list"}}{{template "head"}}
 <h1>Announcements</h1>
-<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a>{{if .MinBuilds}} <a href="/min-build">Minimum app build</a>{{end}}</p>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a>{{if .MinBuilds}} <a href="/min-build">Minimum app build</a>{{end}}{{if .Shares}} <a href="/shares">Shares</a>{{end}}</p>
 <section id="current"><h2>Current</h2>{{template "rows" .Current}}</section>
 <section id="scheduled"><h2>Scheduled</h2>{{template "rows" .Scheduled}}</section>
 <section id="ended"><h2>Ended</h2>{{template "rows" .Ended}}</section>
@@ -32,6 +32,22 @@ const pageTemplates = `
 <td><form method="post" action="/min-build"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="platform" value="{{.Platform}}">
 <input type="text" name="min_build" value="{{.Value}}" inputmode="numeric" aria-label="Minimum build for {{.Platform}}"> <button type="submit">Save</button></form></td></tr>
 {{end}}</tbody></table>
+{{template "foot"}}{{end}}
+
+{{define "shares"}}{{template "head"}}
+<h1>Shares</h1>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. <a href="/">Announcements</a></p>
+<p>Take a share link down by its code (the part after the host in the link, like <code>k7m2q9xwd</code>). Its page, its data and its cover then answer 410 Gone and the code is never used again.</p>
+{{if .Done}}<p role="status">The share link was taken down.</p>{{end}}
+{{if .Error}}<p class="error" id="err-code" role="alert">{{.Error}}</p>{{end}}
+<form method="get" action="/shares/takedown"><label>Code <input type="text" name="code" value="{{.Code}}" maxlength="64" required></label> <button type="submit">Look up</button></form>
+{{template "foot"}}{{end}}
+
+{{define "takedown"}}{{template "head"}}
+<h1>Take down share</h1>
+<p>Take down <code>{{.Code}}</code>: {{.Kind}} <strong>{{.Title}}</strong>{{if .Podcast}} (podcast: {{.Podcast}}){{end}}? Its page, data and cover answer 410 Gone from now on and the code is never used again. Copies kept by browsers or by the CDN may last up to five minutes. This cannot be undone.</p>
+<form method="post" action="/shares/takedown"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="code" value="{{.Code}}">
+<button type="submit">Take down</button> <a href="/shares">Cancel</a></form>
 {{template "foot"}}{{end}}
 
 {{define "confirm"}}{{template "head"}}

@@ -239,6 +239,75 @@ func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
 			t.Errorf("repeat: %+v created=%v err=%v", again, created, err)
 		}
 	})
+	sub("takedown removes the record, tombstones the code and frees the identity", func(t *testing.T, s store.ShareStore) {
+		a, other := shareOf("episode", "a"), shareOf("podcast", "b")
+		for _, x := range []store.Share{a, other} {
+			if _, _, err := s.UpsertShare(ctx, x, t0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.TakeDownShare(ctx, a.Code, t0.Add(time.Hour)); err != nil {
+			t.Fatalf("take down: %v", err)
+		}
+		if _, err := s.GetShare(ctx, a.Code); !errors.Is(err, store.ErrShareGone) {
+			t.Errorf("get after takedown: %v, want ErrShareGone", err)
+		}
+		if n, err := s.CountShares(ctx); err != nil || n != 1 {
+			t.Errorf("count = %d, %v, want 1", n, err)
+		}
+		if got, err := s.ListSharesCreatedSince(ctx, t0, 5); err != nil || len(got) != 1 || got[0].Code != other.Code {
+			t.Errorf("list = %+v, %v", got, err)
+		}
+		if got, err := s.GetShare(ctx, other.Code); err != nil || got.Code != other.Code {
+			t.Errorf("another record must stay: %+v, %v", got, err)
+		}
+		if changed, err := s.SetShareTint(ctx, a.Code, a.ImageURL, 3); err != nil || changed {
+			t.Errorf("tint of a taken-down code: changed=%v err=%v", changed, err)
+		}
+		// The code is never issued again, not even to a new item.
+		b := shareOf("episode", "c")
+		b.Code = a.Code
+		if _, _, err := s.UpsertShare(ctx, b, t0.Add(2*time.Hour)); !errors.Is(err, store.ErrCodeTaken) {
+			t.Errorf("reuse of a taken-down code: %v, want ErrCodeTaken", err)
+		}
+		if _, err := s.GetShare(ctx, a.Code); !errors.Is(err, store.ErrShareGone) {
+			t.Errorf("the refused reuse stored something: %v", err)
+		}
+		// The same item shared again gets a new code.
+		again := shareOf("episode", "a")
+		again.Code = "newcodexx1"
+		got, created, err := s.UpsertShare(ctx, again, t0.Add(2*time.Hour))
+		if err != nil || !created || got.Code != "newcodexx1" {
+			t.Fatalf("re-share: %+v created=%v err=%v", got, created, err)
+		}
+		// A refresh of a live record is not blocked by a candidate code that was taken down.
+		refresh := shareOf("episode", "a")
+		refresh.Code = a.Code
+		if got, created, err := s.UpsertShare(ctx, refresh, t0.Add(3*time.Hour)); err != nil || created || got.Code != "newcodexx1" {
+			t.Errorf("refresh with a tombstoned candidate: %+v created=%v err=%v", got, created, err)
+		}
+	})
+	sub("takedown of an unknown or already taken-down code is not found and writes nothing", func(t *testing.T, s store.ShareStore) {
+		if err := s.TakeDownShare(ctx, "neverseen9", t0); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("unknown code: %v, want ErrNotFound", err)
+		}
+		if _, err := s.GetShare(ctx, "neverseen9"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("a refused takedown left a tombstone: %v", err)
+		}
+		x := store.Share{Code: "neverseen9", Kind: "radio", StationID: "curated:x", Title: "X"}
+		if _, created, err := s.UpsertShare(ctx, x, t0); err != nil || !created {
+			t.Errorf("the code must still be usable: created=%v err=%v", created, err)
+		}
+		if err := s.TakeDownShare(ctx, "neverseen9", t0); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.TakeDownShare(ctx, "neverseen9", t0.Add(time.Hour)); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("second takedown: %v, want ErrNotFound", err)
+		}
+		if _, err := s.GetShare(ctx, "neverseen9"); !errors.Is(err, store.ErrShareGone) {
+			t.Errorf("still gone: %v", err)
+		}
+	})
 	sub("unknown code", func(t *testing.T, s store.ShareStore) {
 		if _, err := s.GetShare(ctx, "nosuchcode"); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("err = %v, want ErrNotFound", err)

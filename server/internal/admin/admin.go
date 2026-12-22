@@ -35,9 +35,12 @@ type Config struct {
 	// after a change.
 	MinBuilds           store.MinBuildStore
 	InvalidateMinBuilds func()
-	Now                 func() time.Time // default time.Now
-	Logger              *slog.Logger     // receives the audit lines; default slog.Default()
-	Timeout             time.Duration    // deadline of each request, so a stuck store call frees its connection; default 5 s
+	// Shares enables the shares page, where a share link is taken down by its
+	// code (nil: no page and no link).
+	Shares  store.ShareStore
+	Now     func() time.Time // default time.Now
+	Logger  *slog.Logger     // receives the audit lines; default slog.Default()
+	Timeout time.Duration    // deadline of each request, so a stuck store call frees its connection; default 5 s
 }
 
 const (
@@ -53,6 +56,7 @@ type server struct {
 	invalidate    func()
 	mb            store.MinBuildStore
 	invalidateMin func()
+	sh            store.ShareStore
 	now           func() time.Time
 	log           *slog.Logger
 	zone          *time.Location
@@ -86,6 +90,7 @@ func New(c Config) (http.Handler, error) {
 		s.invalidate = func() {}
 	}
 	s.mb, s.invalidateMin = c.MinBuilds, c.InvalidateMinBuilds
+	s.sh = c.Shares
 	if s.invalidateMin == nil {
 		s.invalidateMin = func() {}
 	}
@@ -104,6 +109,11 @@ func New(c Config) (http.Handler, error) {
 	if s.mb != nil {
 		mux.HandleFunc("GET /min-build", s.guard(s.minBuild))
 		mux.HandleFunc("POST /min-build", s.guard(s.setMinBuild))
+	}
+	if s.sh != nil {
+		mux.HandleFunc("GET /shares", s.guard(s.shares))
+		mux.HandleFunc("GET /shares/takedown", s.guard(s.confirmTakedown))
+		mux.HandleFunc("POST /shares/takedown", s.guard(s.takeDown))
 	}
 	// Authentication comes before routing: a request without a valid token
 	// gets the same 403 whatever the path or method.
@@ -220,6 +230,7 @@ type row struct {
 type listPage struct {
 	Email                     string
 	MinBuilds                 bool // link to the minimum build page
+	Shares                    bool // link to the shares page
 	Current, Scheduled, Ended []row
 }
 
@@ -263,7 +274,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	p := listPage{Email: identity(r).Email, MinBuilds: s.mb != nil}
+	p := listPage{Email: identity(r).Email, MinBuilds: s.mb != nil, Shares: s.sh != nil}
 	for _, a := range all {
 		x := row{ID: a.ID, Kind: a.Kind, Critical: a.Critical, Title: a.Texts.EN.Title,
 			Starts: a.StartsAt.In(s.zone).Format("2006-01-02 15:04"), Ends: a.EndsAt.In(s.zone).Format("2006-01-02 15:04")}

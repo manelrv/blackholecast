@@ -2447,7 +2447,9 @@ paths:
         Returns the item a share link points to, so the app that opened the
         link can open the episode, podcast or radio station. The `t` of an
         episode link (`?t=<seconds>`) is not part of the record: it only lives
-        in the URL. A code that is malformed or unknown answers `404 not_found`.
+        in the URL. A code that is malformed or unknown answers `404 not_found`; one
+        the maintainer took down answers `410 share_removed` for good (the code is
+        never issued again).
         Rate limited per client IP like the other read endpoints; the code is
         never logged.
       tags: [shares]
@@ -2481,6 +2483,16 @@ paths:
                 error:
                   code: not_found
                   message: unknown share link
+        "410":
+          description: The link was taken down (code `share_removed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: share_removed
+                  message: this share link was removed
         "426":
           $ref: "#/components/responses/UpgradeRequired"
         "429":

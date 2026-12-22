@@ -68,6 +68,10 @@ func (s Share) IdentityHash() []byte {
 // belongs to another item; the caller proposes another one.
 var ErrCodeTaken = errors.New("store: share code taken")
 
+// ErrShareGone is returned by GetShare for a code that was taken down: it
+// existed, the maintainer removed it, and the code is never issued again.
+var ErrShareGone = errors.New("store: share taken down")
+
 // ShareStore keeps the share records.
 type ShareStore interface {
 	// UpsertShare stores s. When a record with the same identity exists it
@@ -77,7 +81,7 @@ type ShareStore interface {
 	// UpdatedAt = now,
 	// and created is false; otherwise it is stored with s.Code and
 	// CreatedAt = UpdatedAt = now, and created is true. ErrCodeTaken when a
-	// new record's code belongs to another item (nothing stored). The caller
+	// new record's code belongs to another item or was taken down (nothing stored). The caller
 	// validates s.
 	UpsertShare(ctx context.Context, s Share, now time.Time) (stored Share, created bool, err error)
 	// SetShareTint stores the colour bucket (0 to 11) computed from the cover
@@ -86,7 +90,15 @@ type ShareStore interface {
 	// record no longer has, an unknown code or the bucket already stored change
 	// nothing and are not errors; a bucket out of range is an error.
 	SetShareTint(ctx context.Context, code, imageURL string, tint int) (changed bool, err error)
-	// GetShare returns the record with the code; ErrNotFound when there is none.
+	// TakeDownShare deletes the record with the code and remembers the code as
+	// taken down, as one step: GetShare then answers ErrShareGone, UpsertShare
+	// never issues the code again (ErrCodeTaken), and sharing the same item
+	// again creates a record with a new code. ErrNotFound, with nothing
+	// written, when there is no record with the code (unknown, or already
+	// taken down).
+	TakeDownShare(ctx context.Context, code string, now time.Time) error
+	// GetShare returns the record with the code; ErrNotFound when there is
+	// none, ErrShareGone when it was taken down.
 	GetShare(ctx context.Context, code string) (Share, error)
 	// ListSharesCreatedSince returns up to limit records created at or after
 	// since (a refresh of an older record does not count), newest first.
