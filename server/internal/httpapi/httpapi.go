@@ -45,7 +45,7 @@ func NewHandler(opts ...Option) http.Handler {
 	registerAnnouncementRoutes(mux, cfg)
 	registerAccountRoutes(mux, cfg)
 	registerShareRoutes(mux, cfg)
-	h := requireToken(cfg, mux)
+	h := requireToken(cfg, requireMinBuild(cfg, mux))
 	if cfg.stats != nil {
 		h = cfg.stats.Wrap(h)
 	}

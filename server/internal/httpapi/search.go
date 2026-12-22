@@ -62,6 +62,8 @@ type config struct {
 	blobs            store.BlobStore
 	announcements    store.AnnouncementStore
 	announcementsInv *AnnouncementsInvalidator
+	minBuild         store.MinBuildStore
+	minBuildInv      *MinBuildInvalidator
 	transcripts      TranscriptLimits
 	cleanupTime      time.Duration
 	mailer           mailer.Mailer
