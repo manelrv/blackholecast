@@ -149,12 +149,14 @@ func TestLastStationValidation(t *testing.T) {
 	}
 }
 
-// The same key on a server stays refused when it is not a setting it knows
-// (the other keys are unaffected by the new one).
+// Only last_station among the known keys may be null (the other keys are
+// unaffected by the new one); a look-alike unknown key is skipped, not stored.
 func TestLastStationDoesNotChangeTheOtherSettings(t *testing.T) {
 	e := newEnv(t)
 	tok := e.signIn("a@example.com", "d").AccessToken
-	e.wantError(e.syncCall(tok, req(nil, changes("settings", setting("last_station_x", nil, nowMS, "d")))), 400, "invalid_request")
+	if r := e.syncOK(tok, req(nil, changes("settings", setting("last_station_x", nil, nowMS, "d")))); len(r.Changes.Settings) != 0 {
+		t.Errorf("unknown look-alike key stored: %+v", r.Changes.Settings)
+	}
 	e.wantError(e.syncCall(tok, req(nil, changes("settings", setting("playback_speed", nil, nowMS, "d")))), 400, "invalid_request")
 	r := e.syncOK(tok, req(nil, changes("settings", setting("playback_speed", 1.5, nowMS, "d"), setting("last_station", nil, nowMS, "d"))))
 	if len(r.Changes.Settings) != 2 {

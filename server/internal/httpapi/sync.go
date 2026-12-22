@@ -705,13 +705,17 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	}
 	for i, s := range c.Settings {
 		at := fmt.Sprintf("changes.settings[%d]", i)
-		// Only last_station may be null (nothing played last); for every other
-		// key a null is as good as an omitted value.
-		if s.Name == nil || !s.Value.Present || (*s.Name != lastStationSetting && string(bytes.TrimSpace(s.Value.Raw)) == "null") || s.UpdatedAt == nil || s.DeviceID == nil {
+		if s.Name == nil || !s.Value.Present || s.UpdatedAt == nil || s.DeviceID == nil {
 			return out, at + " needs key, value, updated_at and device_id"
 		}
-		value, ok := canonicalSetting(*s.Name, s.Value.Raw)
-		if !ok {
+		value, res := canonicalSetting(*s.Name, s.Value.Raw)
+		// Of the known keys only last_station may be null (nothing played
+		// last); for the others a null is as good as an omitted value. An
+		// unknown key may allow null, so its value is not judged.
+		if res != settingUnknown && *s.Name != lastStationSetting && string(bytes.TrimSpace(s.Value.Raw)) == "null" {
+			return out, at + " needs key, value, updated_at and device_id"
+		}
+		if res == settingInvalid {
 			return out, at + ": unknown key or a value that is not valid for it"
 		}
 		if *s.UpdatedAt < 0 {
@@ -719,6 +723,11 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		}
 		if !validDeviceID(*s.DeviceID) {
 			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		if res == settingUnknown {
+			// A key from a newer app: skipped, not stored and not echoed; the
+			// rest of the push is applied. It was counted in the item limit.
+			continue
 		}
 		out.Settings = append(out.Settings, store.SyncSetting{
 			Key: *s.Name, Value: value, SyncStamp: store.SyncStamp{UpdatedAt: *s.UpdatedAt, DeviceID: *s.DeviceID}})
@@ -1306,9 +1315,20 @@ func settingNumber(raw json.RawMessage) (*big.Rat, bool) {
 	return r, ok
 }
 
+// settingResult is how canonicalSetting classifies a setting item.
+type settingResult int
+
+const (
+	settingValid   settingResult = iota // a known key with a valid value
+	settingInvalid                      // a known key with a value that is not valid for it
+	settingUnknown                      // a key this server does not know
+)
+
 // canonicalSetting checks the typed value of a playback setting and returns it
-// as canonical JSON (so 15.0 is stored and returned as 15).
-func canonicalSetting(name string, raw json.RawMessage) (json.RawMessage, bool) {
+// as canonical JSON (so 15.0 is stored and returned as 15). An unknown key is
+// reported apart from an invalid value: the first is skipped by the caller (a
+// newer app), the second refuses the request.
+func canonicalSetting(name string, raw json.RawMessage) (json.RawMessage, settingResult) {
 	oneOf := func(r *big.Rat, allowed ...int64) (int64, bool) {
 		if !r.IsInt() {
 			return 0, false
@@ -1325,13 +1345,13 @@ func canonicalSetting(name string, raw json.RawMessage) (json.RawMessage, bool) 
 	case "playback_speed":
 		r, ok := settingNumber(raw)
 		if !ok || r.Cmp(big.NewRat(1, 2)) < 0 || r.Cmp(big.NewRat(3, 1)) > 0 {
-			return nil, false
+			return nil, settingInvalid
 		}
 		out, _ = r.Float64()
 	case "skip_back_seconds", "skip_forward_seconds":
 		r, ok := settingNumber(raw)
 		if !ok {
-			return nil, false
+			return nil, settingInvalid
 		}
 		allowed := []int64{5, 10, 15, 30, 45, 60}
 		if name == "skip_forward_seconds" {
@@ -1339,36 +1359,39 @@ func canonicalSetting(name string, raw json.RawMessage) (json.RawMessage, bool) 
 		}
 		n, ok := oneOf(r, allowed...)
 		if !ok {
-			return nil, false
+			return nil, settingInvalid
 		}
 		out = n
 	case "autoplay_queue", "continue_with_podcast":
 		var b bool
 		if json.Unmarshal(raw, &b) != nil || strings.TrimSpace(string(raw)) == "null" {
-			return nil, false
+			return nil, settingInvalid
 		}
 		out = b
 	case "default_episode_sort":
 		var str string
 		if json.Unmarshal(raw, &str) != nil || !validEpisodeSort(str) {
-			return nil, false
+			return nil, settingInvalid
 		}
 		out = str
 	case lastStationSetting:
 		v, ok := canonicalLastStation(raw)
 		if !ok {
-			return nil, false
+			return nil, settingInvalid
 		}
-		return v, true
+		return v, settingValid
 	case "headset_buttons":
 		var str string
 		if json.Unmarshal(raw, &str) != nil || (str != "skip" && str != "episode") {
-			return nil, false
+			return nil, settingInvalid
 		}
 		out = str
 	default:
-		return nil, false
+		return nil, settingUnknown
 	}
 	b, err := json.Marshal(out)
-	return b, err == nil
+	if err != nil {
+		return nil, settingInvalid
+	}
+	return b, settingValid
 }

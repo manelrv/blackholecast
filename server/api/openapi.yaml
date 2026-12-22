@@ -1235,8 +1235,10 @@ paths:
         `stream_url` and `favicon` http or https URLs without credentials of at
         most 2048 bytes, `favicon` and `country_code` (two upper-case letters)
         null or omitted when unknown, `languages` at most 10 entries of 1 to 32
-        characters, `hls` boolean, `played_at` integer from 0 to 2^53-1); any
-        other key is refused. Setting numbers are checked by their exact
+        characters, `hls` boolean, `played_at` integer from 0 to 2^53-1); a
+        setting with any other key is ignored whatever its value, null included (not stored, not returned, the
+        rest of the request is applied; it still counts in the item limit),
+        while a known key with an invalid value refuses the whole request. Setting numbers are checked by their exact
         decimal value (at most 32 characters of text): `15.0000000000000001`
         is not 15 and `0.49999999999999999` is below 0.5.
 
@@ -3063,9 +3065,10 @@ components:
           description: >
             One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`,
             `autoplay_queue`, `continue_with_podcast`, `headset_buttons`,
-            `default_episode_sort`, `last_station` (requests
-            with any other key are refused; `last_station` only to a server
-            that lists the `last_station` capability). A plain string so that a client built before a new key
+            `default_episode_sort`, `last_station` (`last_station` only to a server
+            that lists the `last_station` capability). A setting with any other
+            key is ignored by the server (not stored); a known key with an
+            invalid value refuses the request. A plain string so that a client built before a new key
             existed still decodes the response; it ignores keys it does not know.
         value:
           description: >
