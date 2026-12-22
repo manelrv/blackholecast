@@ -324,3 +324,32 @@ func TestMinimumBuildStoreFailureIsAContainedPage(t *testing.T) {
 		t.Errorf("failed write left a minimum of %d", got)
 	}
 }
+
+func TestRepeatedMinimumBuildFieldsAreRefused(t *testing.T) {
+	minBackends(t, func(t *testing.T, st bothStores) {
+		m := newMinSite(t, st, st)
+		m.seen("ios", 100)
+		m.seen("android", 100)
+		for name, f := range map[string]url.Values{
+			"repeated build":    {"platform": {"ios"}, "min_build": {"21", "61"}},
+			"repeated platform": {"platform": {"ios", "android"}, "min_build": {"21"}},
+			"build twice, same": {"platform": {"ios"}, "min_build": {"21", "21"}},
+		} {
+			f.Set("csrf", m.token("/min-build"))
+			if rec := m.do(req{method: "POST", path: "/min-build", form: f}); rec.Code != 422 {
+				t.Errorf("%s: status %d, want 422", name, rec.Code)
+			}
+		}
+		for p, l := range m.limits() {
+			if l.MinBuild != 0 {
+				t.Errorf("%s: refused input changed the minimum to %d", p, l.MinBuild)
+			}
+		}
+		if m.changed.Load() != 0 {
+			t.Error("refused input dropped the cache")
+		}
+		if strings.Contains(m.logs.String(), "minimum build changed") {
+			t.Errorf("refused input was logged: %s", m.logs)
+		}
+	})
+}

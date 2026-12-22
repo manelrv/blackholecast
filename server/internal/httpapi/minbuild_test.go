@@ -24,24 +24,48 @@ type minStore struct {
 	mu                sync.Mutex
 	reads, raises     int
 	readErr, raiseErr error
+	// holdRead / holdRaise, when set, make the call signal on started and wait
+	// for release before returning (a read returns what it saw before waiting).
+	holdRead, holdRaise *hold
+}
+
+type hold struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func newHold() *hold { return &hold{started: make(chan struct{}, 4), release: make(chan struct{})} }
+
+func (h *hold) wait() {
+	h.started <- struct{}{}
+	<-h.release
 }
 
 func (m *minStore) BuildLimits(ctx context.Context) (map[string]store.BuildLimit, error) {
 	m.mu.Lock()
 	m.reads++
 	err := m.readErr
+	hd := m.holdRead
 	m.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	return m.MinBuildStore.BuildLimits(ctx)
+	limits, err := m.MinBuildStore.BuildLimits(ctx)
+	if hd != nil {
+		hd.wait()
+	}
+	return limits, err
 }
 
 func (m *minStore) RaiseHighestBuild(ctx context.Context, platform string, build int, now time.Time) error {
 	m.mu.Lock()
 	m.raises++
 	err := m.raiseErr
+	hd := m.holdRaise
 	m.mu.Unlock()
+	if hd != nil {
+		hd.wait()
+	}
 	if err != nil {
 		return err
 	}
@@ -405,5 +429,99 @@ func TestTheShareHostIsNeverRefused(t *testing.T) {
 	rec := do2(h, "/nothing1", build("ios", "1"))
 	if rec.Code == http.StatusUpgradeRequired {
 		t.Error("the share host answered 426")
+	}
+}
+
+func TestInvalidateDuringARefreshIsNotOverwrittenByTheOlderRead(t *testing.T) {
+	e := newMinEnv(t, map[string]int{"ios": 20})
+	e.st.mu.Lock()
+	e.st.holdRead = newHold()
+	hd := e.st.holdRead
+	e.st.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.get("/v1/search/podcasts?q=x", build("ios", "5")...)
+	}()
+	<-hd.started // the refresh has read minimum 20 and is still returning
+	if err := e.st.MinBuildStore.SetMinBuild(context.Background(), "ios", 0, t0); err != nil {
+		t.Fatal(err)
+	}
+	e.inv.Invalidate()
+	close(hd.release)
+	<-done
+	wantNot426(t, "after the removal", e.get("/v1/search/podcasts?q=x", build("ios", "5")...))
+	if reads, _ := e.st.counts(); reads != 2 {
+		t.Errorf("store reads = %d, want 2 (the stale refresh must not count as fresh)", reads)
+	}
+}
+
+func TestAStoreFailureKeepsTheLastKnownMinimumsAndWithNoneNothingIsRefused(t *testing.T) {
+	e := newMinEnv(t, map[string]int{"ios": 20})
+	e.st.fail(errors.New("db down"), nil)
+	wantNot426(t, "none known", e.get("/v1/search/podcasts?q=x", build("ios", "5")...))
+	e.st.fail(nil, nil)
+	e.clock.advance(time.Minute)
+	wantUpgrade(t, "loaded", e.get("/v1/search/podcasts?q=x", build("ios", "5")...))
+	e.st.fail(errors.New("db down"), nil)
+	e.clock.advance(time.Minute)
+	wantUpgrade(t, "kept after a failed refresh", e.get("/v1/search/podcasts?q=x", build("ios", "5")...))
+}
+
+func TestHighestBuildWritesNeverOverlap(t *testing.T) {
+	e := newMinEnv(t, nil)
+	e.st.mu.Lock()
+	e.st.holdRaise = newHold()
+	hd := e.st.holdRaise
+	e.st.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.get("/v1/search/podcasts?q=x", build("ios", "25")...)
+	}()
+	<-hd.started // first write is in flight (and stuck)
+	e.clock.advance(5 * time.Minute)
+	second := make(chan struct{})
+	go func() {
+		defer close(second)
+		e.get("/v1/search/podcasts?q=x", build("ios", "30")...)
+	}()
+	select {
+	case <-hd.started:
+		t.Error("a second write started while the first was in flight")
+		close(hd.release) // unblock both
+		<-done
+		<-second
+		return
+	case <-second: // served without a write
+	case <-time.After(2 * time.Second):
+		t.Fatal("the second request did not finish")
+	}
+	close(hd.release)
+	<-done
+	e.st.mu.Lock()
+	e.st.holdRaise = nil
+	e.st.mu.Unlock()
+	e.get("/v1/search/podcasts?q=x", build("ios", "30")...)
+	if m, _ := e.st.MinBuildStore.BuildLimits(context.Background()); m["ios"].HighestSeen != 30 {
+		t.Errorf("highest seen = %d, want 30 once the first write ended", m["ios"].HighestSeen)
+	}
+}
+
+func TestAHigherBuildSeenDuringTheCooldownIsWrittenLater(t *testing.T) {
+	e := newMinEnv(t, nil)
+	e.get("/v1/search/podcasts?q=x", build("ios", "25")...)
+	e.clock.advance(10 * time.Second)
+	e.get("/v1/search/podcasts?q=x", build("ios", "40")...) // cooling down: kept in memory
+	if _, raises := e.st.counts(); raises != 1 {
+		t.Fatalf("writes = %d, want 1 during the cooldown", raises)
+	}
+	e.clock.advance(time.Minute)
+	e.get("/v1/search/podcasts?q=x", build("ios", "10")...) // any later request of the platform
+	if m, _ := e.st.MinBuildStore.BuildLimits(context.Background()); m["ios"].HighestSeen != 40 {
+		t.Errorf("highest seen = %d, want 40", m["ios"].HighestSeen)
+	}
+	if _, raises := e.st.counts(); raises != 2 {
+		t.Errorf("writes = %d, want 2", raises)
 	}
 }

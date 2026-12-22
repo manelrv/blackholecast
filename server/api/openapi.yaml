@@ -16,7 +16,8 @@ info:
     repeated or malformed headers are never an error and never refuse the
     request: builds released before this rule cannot handle a 426 and must keep
     working, so an absent header means "allowed". `/health` is never refused.
-    A server without a database has no minimum.
+    A server without a database has no minimum. A store failure keeps the last
+    known minimums; with none known, nothing is refused.
 servers:
   - url: http://localhost:8080
     description: Local development
