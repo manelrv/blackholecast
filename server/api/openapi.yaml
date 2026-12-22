@@ -2359,7 +2359,8 @@ paths:
         (default 1000 per UTC day, set in the backoffice): past it a request
         for an item that has no link yet answers `429 share_cap_reached` with
         `Retry-After` the seconds to the next UTC midnight from the instant
-        the request was checked (one clock read per request), while an item that
+        the cap was checked (one timestamp for the cap, the store and
+        `Retry-After`), while an item that
         already has a link still answers `200` with it. The
         page and the cover are served by the share host, not by this API.
       tags: [shares]
