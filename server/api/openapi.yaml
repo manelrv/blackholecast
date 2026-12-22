@@ -15,18 +15,33 @@ paths:
   /health:
     get:
       operationId: getHealth
-      summary: Liveness check
-      description: Returns 200 when the server process is up and able to answer requests.
+      summary: Health check
+      description: >
+        Returns 200 when the server process is up and, if the server has a
+        database configured, the database answers a ping. One database answer
+        is reused for 5 seconds, so a flood of this open route never reaches
+        the database. Without a database (search-only server) it is a plain
+        liveness check.
       tags: [system]
       responses:
         "200":
-          description: Server is up.
+          description: Server is up (and its database answers).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
               example:
                 status: ok
+        "503":
+          description: The database does not answer within 2 seconds (code `database_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: database_unavailable
+                  message: the database is not answering
   /v1/search/podcasts:
     get:
       operationId: searchPodcasts

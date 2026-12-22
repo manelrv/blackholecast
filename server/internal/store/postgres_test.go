@@ -446,6 +446,17 @@ func TestReserveLoginCodeIgnoresTheDatabaseDefaultIsolation(t *testing.T) {
 
 func sha(s string) []byte { h := sha256.Sum256([]byte(s)); return h[:] }
 
+func TestPingTellsWhetherTheDatabaseAnswers(t *testing.T) {
+	p := openSchema(t)
+	if err := p.Ping(context.Background()); err != nil {
+		t.Fatalf("Ping on an open store = %v, want nil", err)
+	}
+	p.Close()
+	if err := p.Ping(context.Background()); err == nil {
+		t.Fatal("Ping on a closed store = nil, want an error")
+	}
+}
+
 func TestDatabaseSizeIsThePostgresDatabaseSize(t *testing.T) {
 	p := openSchema(t)
 	n, err := p.DatabaseSize(context.Background())
