@@ -78,15 +78,27 @@ jobs:
           esac
           # The token goes to curl through stdin (a config line), not through
           # its arguments. --fail-with-body fails the step on an HTTP error
-          # (4xx, 5xx); redirects are not followed and a 3xx answer is not an
-          # error for curl, so the body is checked below.
-          response="$(printf 'header = "Authorization: Bearer %s"\n' "$COOLIFY_TOKEN" |
+          # (4xx, 5xx); redirects are not followed, so the status is checked
+          # below as well as the body.
+          body="$(mktemp)"
+          status="$(printf 'header = "Authorization: Bearer %s"\n' "$COOLIFY_TOKEN" |
             curl --silent --show-error --fail-with-body --max-time 60 --max-redirs 0 \
-              --config - --request POST \
+              --config - --request POST --output "$body" --write-out '%{http_code}' \
               "$COOLIFY_URL/api/v1/deploy?uuid=$APP_UUID&force=false")" || {
             echo "::error::the Coolify deploy request failed"
             exit 1
           }
+          response="$(cat "$body")"
+          rm -f "$body"
+          # Only a 2xx answer counts (a redirect is not followed and is not an
+          # error for curl).
+          case "$status" in
+            2??) ;;
+            *)
+              echo "::error::Coolify answered HTTP $status"
+              exit 1
+              ;;
+          esac
           # Fail closed: the body must be JSON with at least one deployment
           # that has a non-empty deployment_uuid (an empty, non-JSON or
           # redirect body fails here).

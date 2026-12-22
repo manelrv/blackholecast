@@ -784,7 +784,13 @@ case "$*" in
 esac
 case "$*" in
   *api/v1/deploy*)
-    cat "$STUB_DIR/body"
+    out=""
+    while [ $# -gt 0 ]; do
+      if [ "$1" = --output ]; then out="$2"; fi
+      shift
+    done
+    cp "$STUB_DIR/body" "$out"
+    printf '%s' "${STUB_DEPLOY_STATUS:-200}"
     exit "${STUB_DEPLOY_RC:-0}" ;;
   *)
     printf '%s' "$STUB_HEALTH_CODE"
@@ -839,6 +845,12 @@ echo "$STUB_MAIN_NOW"
     def test_non_json_or_redirect_body_fails(self):
         for body in ("<html>Redirecting to /login</html>", "Found. Redirecting"):
             self.assertNotEqual(self.ask(body).returncode, 0, body)
+
+    def test_redirect_with_a_queued_body_fails(self):
+        proc = self.ask(self.OK, STUB_DEPLOY_STATUS="302")
+        self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("Coolify answered HTTP 302", proc.stdout)
+        self.assertNotIn(self.UUID, proc.stdout)
 
     def test_http_error_fails(self):
         proc = self.ask('{"message":"Unauthenticated."}', STUB_DEPLOY_RC="22")
