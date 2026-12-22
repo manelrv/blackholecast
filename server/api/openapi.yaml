@@ -2614,6 +2614,8 @@ components:
         Shared app token, sent by the app on every `/v1/*` request. It ships
         inside the app, so it is not a private secret: it only stops casual
         reuse of the endpoint.
+        The server may accept several tokens at once while one is replaced;
+        the app always sends exactly one.
     BearerAuth:
       type: http
       scheme: bearer

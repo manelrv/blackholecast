@@ -82,8 +82,30 @@ func Format(s Snapshot, version string, now, started time.Time) (subject, body s
 	if s.TokenRejections > 0 {
 		fmt.Fprintf(&b, "\nApp token rejections: %d\n", s.TokenRejections)
 	}
+	appTokenUse(&b, s)
 	overview(&b, s)
 	return subject, b.String()
+}
+
+// appTokenUse writes the share of accepted requests per app token position
+// while a rotation is on (more than one token configured); never a value.
+func appTokenUse(b *strings.Builder, s Snapshot) {
+	if s.AppTokenCount < 2 {
+		return
+	}
+	total := 0
+	for _, n := range s.AppTokenUse {
+		total += n
+	}
+	b.WriteString("\nApp token use (accepted requests)\n")
+	for pos := 1; pos <= s.AppTokenCount; pos++ {
+		n := s.AppTokenUse[pos]
+		pct := 0
+		if total > 0 {
+			pct = int(float64(n)*100/float64(total) + 0.5)
+		}
+		fmt.Fprintf(b, "  App token %d: %d %% (%d)\n", pos, pct, n)
+	}
 }
 
 // overview writes the accounts, search, health and shared sections.
