@@ -118,6 +118,23 @@ class Rig {
 }
 
 void main() {
+  test('decoded path boundaries match the server without throwing', () {
+    // Go splits on anything but Unicode letters and decimal digits, and an
+    // invalid UTF-8 byte is a boundary too.
+    expect(
+      isSubmittableFeedUrl('https://feeds.example.org/private%C2%B2/rss'),
+      isFalse,
+    );
+    expect(
+      isSubmittableFeedUrl('https://feeds.example.org/%FF-token/rss'),
+      isFalse,
+    );
+    expect(
+      isSubmittableFeedUrl('https://feeds.example.org/%FFshow/rss'),
+      isTrue,
+    );
+  });
+
   group('isSubmittableFeedUrl (mirror of the server rules)', () {
     for (final e in refused.entries) {
       test(

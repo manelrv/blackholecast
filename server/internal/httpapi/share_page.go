@@ -490,7 +490,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	d.Image = s.cfg.shareURL(rec.Code) + "/cover" // always: the route serves the default when the cover is unusable
 	switch rec.Kind {
 	case "episode":
-		d.Kind, d.PodcastTitle, d.Description = t.KindEpisode, rec.PodcastTitle, rec.Description
+		d.Kind, d.PodcastTitle, d.Description = t.KindEpisode, rec.PodcastTitle, withoutFeedURL(rec.Description, rec.FeedURL)
 		d.Ring = &ringData{Mode: "still"}
 		at := 0
 		if m := r.URL.Query()["t"]; len(m) == 1 && shareMinute.MatchString(m[0]) {
@@ -507,7 +507,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case "podcast":
-		d.Kind, d.Description = t.KindPodcast, rec.Description
+		d.Kind, d.Description = t.KindPodcast, withoutFeedURL(rec.Description, rec.FeedURL)
 		d.Ring = &ringData{Mode: "dash"}
 	default:
 		d.Kind, d.Description = t.KindRadio, rec.Description
@@ -576,4 +576,14 @@ func writeWellKnown(w http.ResponseWriter, v any) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", fmt.Sprint(len(b)))
 	_, _ = w.Write(b)
+}
+
+// withoutFeedURL is desc with every copy of feedURL removed: the page never
+// shows the feed URL (launch fix T11, S8), and a record made before the
+// private-feed rule may hold a token in it. The JSON keeps the record as is.
+func withoutFeedURL(desc, feedURL string) string {
+	if feedURL == "" {
+		return desc
+	}
+	return strings.TrimSpace(strings.ReplaceAll(desc, feedURL, ""))
 }

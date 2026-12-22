@@ -151,17 +151,20 @@ func TestSubmitValidation(t *testing.T) {
 		"supercast":      submitBody("https://show.supercast.com/feeds/abc"),
 		"patreon":        submitBody("https://www.patreon.com/rss/creator"),
 	}
-	// A malformed URL is an invalid request; a well-formed one that belongs
-	// to one listener is a private feed (S7).
-	malformed := map[string]bool{"not json": true, "missing": true, "empty": true, "spaces": true, "relative": true, "no host": true, "ftp": true, "file": true, "too long": true}
+	// What was refused before T11 (malformed, credentials, secret query names)
+	// stays an invalid request; a valid URL with a private path word or on a
+	// paid-feed host is a private feed (S7).
+	private := map[string]bool{"path private": true, "path token": true, "path members": true, "supercast": true, "patreon": true}
+	cases["ftp private path"] = submitBody("ftp://a.example/private/feed")
+	cases["space private path"] = submitBody("https://a.example/private/a b")
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeSubmitter{}
 			e := newEnv(t, httpapi.WithSubmitter(f))
 			tok := e.signIn("a@example.com", "d").AccessToken
-			want := "private_feed"
-			if malformed[name] {
-				want = "invalid_request"
+			want := "invalid_request"
+			if private[name] {
+				want = "private_feed"
 			}
 			e.wantError(e.call("POST", "/v1/podcasts/submit", body, bearer(tok)), 400, want)
 			if l, a := f.counts(); l+a != 0 {

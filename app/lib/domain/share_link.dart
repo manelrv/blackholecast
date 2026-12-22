@@ -9,7 +9,7 @@
 /// checked by the caller): [isShareableFeed].
 library;
 
-import 'feed_submission.dart' show isSubmittableFeedUrl;
+import 'feed_submission.dart' show isPublicUrl, isSubmittableFeedUrl;
 import 'local_files.dart' show isLocalFeedUrl;
 import 'plain_text.dart';
 import 'podcast.dart';
@@ -112,9 +112,7 @@ class ShareRequest {
   /// A cover the server would refuse (secret-looking, userinfo...) is left out
   /// rather than failing the whole share.
   static String? _cover(Uri? url) =>
-      url != null && isSubmittableFeedUrl(url.toString())
-      ? url.toString()
-      : null;
+      url != null && isPublicUrl(url.toString()) ? url.toString() : null;
 
   static String? _description(String? html) {
     if (html == null) return null;

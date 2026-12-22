@@ -184,12 +184,13 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrictBody(w, r, &req, maxShareBody) {
 		return
 	}
-	if (req.Kind == "episode" || req.Kind == "podcast") && req.FeedURL != nil && refusePrivateFeed(w, *req.FeedURL) {
-		return
-	}
 	s, msg := validateShare(req)
 	if msg != "" {
 		badRequest(w, msg)
+		return
+	}
+	// On the validated, trimmed feed URL that would be stored (radio has none).
+	if s.FeedURL != "" && refusePrivateFeed(w, s.FeedURL) {
 		return
 	}
 	// A collision with another item's code is astronomically unlikely, but a

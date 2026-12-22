@@ -90,11 +90,13 @@ var paidFeedHosts = []string{"supercast.com", "patreon.com", "memberful.com", "s
 
 // privateFeedURL reports whether a feed URL looks like it belongs to one
 // listener: credentials, a secret-looking query name, a path word from
-// privatePathWords (the path is split on anything but letters and digits,
-// after percent-decoding, case-insensitively), or a host in paidFeedHosts.
-// Such a feed is never shared nor submitted to Podcast Index: once public, its
-// token is public for good. Long random ids alone do not count (many public
-// hosts use them).
+// privatePathWords (the path is split on anything but Unicode letters and
+// decimal digits, after percent-decoding, case-insensitively), or a host in
+// paidFeedHosts. Such a feed is never shared nor submitted to Podcast Index:
+// once public, its token is public for good. Long random ids alone do not
+// count (many public hosts use them). Callers check it after the URL passed
+// validation, so what was refused before T11 (malformed, credentials, secret
+// query names) keeps its invalid_request and private_feed is only the new rule.
 func privateFeedURL(s string) bool {
 	u, err := url.Parse(s)
 	if err != nil {
@@ -383,11 +385,11 @@ func (a *accounts) submitPodcast(w http.ResponseWriter, r *http.Request, sess st
 	if !decodeBodyLimit(w, r, &body, maxSubmitBody) {
 		return
 	}
-	if refusePrivateFeed(w, body.FeedURL) {
-		return
-	}
 	if !validSubmitURL(body.FeedURL) {
 		badRequest(w, "feed_url must be an http or https URL without credentials")
+		return
+	}
+	if refusePrivateFeed(w, body.FeedURL) {
 		return
 	}
 	sub := a.cfg.submitter

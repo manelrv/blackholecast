@@ -234,14 +234,8 @@ func TestShareCreateRejectsInvalidInput(t *testing.T) {
 // a secret-looking query name, a path segment with a private word, or a host
 // of a paid-feed service.
 var privateFeeds = []string{
-	"https://user:pass@feeds.example.com/show.xml",
-	"https://user@feeds.example.com/show.xml",
-	"https://feeds.example.com/show.xml?token=abc",
-	"https://feeds.example.com/show.xml?Token=abc",
-	"https://feeds.example.com/show.xml?%74oken=abc",
-	"https://b.s3.amazonaws.com/show.xml?X-Amz-Signature=abc&X-Amz-Expires=60",
-	"https://feeds.example.com/show.xml?a=1&key=abc",
 	"https://feeds.example.com/private/abc123/feed.xml",
+	" https://feeds.example.com/private/abc123/feed.xml ", // checked after trimming, as stored
 	"https://feeds.example.com/show/token-abc123.xml",
 	"https://feeds.example.com/SECRET/abc.xml",
 	"https://feeds.example.com/auth/abc.xml",
@@ -260,6 +254,35 @@ var privateFeeds = []string{
 	"https://feeds.memberful.com/abc.rss",
 	"https://show.supportingcast.fm/content/abc.rss",
 	"https://SHOW.Supercast.com./feeds/abc",
+}
+
+// credentialFeeds were refused before T11 and keep their invalid_request.
+var credentialFeeds = []string{
+	"https://user:pass@feeds.example.com/show.xml",
+	"https://user@feeds.example.com/show.xml",
+	"https://feeds.example.com/show.xml?token=abc",
+	"https://feeds.example.com/show.xml?Token=abc",
+	"https://feeds.example.com/show.xml?%74oken=abc",
+	"https://b.s3.amazonaws.com/show.xml?X-Amz-Signature=abc&X-Amz-Expires=60",
+	"https://feeds.example.com/show.xml?a=1&key=abc",
+}
+
+// An invalid URL stays an invalid request even when its path looks private:
+// the private check runs on the validated feed only.
+func TestSharePrivateCheckUsesTheValidatedFeed(t *testing.T) {
+	invalid := append([]string{
+		"ftp://feeds.example.org/private/rss",
+		"https://feeds.example.org/private/some feed.xml",
+		"http://127.0.0.1/token/rss",
+		"https://user@feeds.example.org/private/rss",
+	}, credentialFeeds...)
+	for _, u := range invalid {
+		s := newShares()
+		r := postShare(shareAPI(s), episodeBody(func(m map[string]any) { m["feedUrl"] = u }), "")
+		if r.Code != 400 || errorCode(t, r) != "invalid_request" || s.upserts.Load() != 0 {
+			t.Errorf("%q: status=%d body=%s upserts=%d", u, r.Code, r.Body, s.upserts.Load())
+		}
+	}
 }
 
 // publicFeeds have long ids or lookalike words and stay shareable.

@@ -1002,3 +1002,22 @@ func TestShareTakenDownJSONAndCoverAre410(t *testing.T) {
 		}
 	}
 }
+
+// S8: the feed URL never reaches the HTML, not even through a description
+// that quotes it (a record made before the private-feed rule may carry a
+// token); the JSON keeps it for the app.
+func TestShareHTMLDoesNotRepeatFeedURLFromDescription(t *testing.T) {
+	for _, rec := range []store.Share{episodeShare(), podcastShare()} {
+		rec.FeedURL = "https://feeds.example.org/launch.xml"
+		rec.Description = "Subscribe to the RSS at " + rec.FeedURL + " today"
+		h := shareSite(seeded(t, rec))
+		r := page(h, "/"+rec.Code, "en")
+		if r.Code != 200 || strings.Contains(r.Body.String(), rec.FeedURL) || !strings.Contains(r.Body.String(), "Subscribe to the RSS at") {
+			t.Errorf("%s HTML: status=%d, contains feed=%t", rec.Kind, r.Code, strings.Contains(r.Body.String(), rec.FeedURL))
+		}
+		r = page(h, "/"+rec.Code+".json", "")
+		if r.Code != 200 || decodeShare(t, r)["feedUrl"] != rec.FeedURL {
+			t.Errorf("%s JSON: status=%d body=%s", rec.Kind, r.Code, r.Body)
+		}
+	}
+}

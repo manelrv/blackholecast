@@ -50,18 +50,54 @@ const paidFeedHosts = <String>[
   'supportingcast.fm',
 ];
 
-final _notWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+/// Go's `unicode.IsLetter` and `unicode.IsDigit`: letters and decimal digits
+/// only (`²` is a boundary).
+final _notWord = RegExp(r'[^\p{L}\p{Nd}]+', unicode: true);
 
 const _maxFeedUrlBytes = 2048;
 
 /// Whether [feedUrl] may be submitted or shared: the server's `validSubmitURL`
-/// without its `privateFeedURL`. http or https, a host, no userinfo, no
-/// whitespace or control characters, at most 2048 bytes, no query parameter
-/// named in [secretQueryNames] (compared case-insensitively after
-/// percent-decoding), no path word from [privatePathWords] (the decoded path
-/// split on anything but letters and digits, case-insensitively) and no host
-/// from [paidFeedHosts]. Long random ids alone do not count.
+/// and not its `privateFeedURL`, so [isPublicUrl] plus no path word from
+/// [privatePathWords] (the percent-decoded path, invalid UTF-8 read as U+FFFD,
+/// split on anything but letters and decimal digits, case-insensitively) and
+/// no host from [paidFeedHosts]. Long random ids alone do not count.
 bool isSubmittableFeedUrl(String feedUrl) {
+  if (!isPublicUrl(feedUrl)) return false;
+  final uri = Uri.parse(feedUrl);
+  var host = uri.host.toLowerCase();
+  if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+  if (paidFeedHosts.any((d) => host == d || host.endsWith('.$d'))) {
+    return false;
+  }
+  final path = _decodePath(uri.path).toLowerCase();
+  return !path.split(_notWord).any(privatePathWords.contains);
+}
+
+/// [path] with its %XX escapes decoded as UTF-8 bytes, like Go's `url.URL.Path`;
+/// a malformed sequence becomes U+FFFD instead of throwing.
+String _decodePath(String path) {
+  final bytes = <int>[];
+  for (var i = 0; i < path.length; i++) {
+    final c = path[i];
+    final hex = c == '%' && i + 2 < path.length
+        ? int.tryParse(path.substring(i + 1, i + 3), radix: 16)
+        : null;
+    if (hex != null) {
+      bytes.add(hex);
+      i += 2;
+    } else {
+      bytes.addAll(utf8.encode(c));
+    }
+  }
+  return utf8.decode(bytes, allowMalformed: true);
+}
+
+/// Whether [url] passes the server's URL checks that are not about privacy:
+/// http or https, a host, no userinfo, no whitespace or control characters, at
+/// most 2048 bytes and no query parameter named in [secretQueryNames]
+/// (compared case-insensitively after percent-decoding). A cover URL needs only
+/// this: a path word does not make an image private.
+bool isPublicUrl(String feedUrl) {
   if (feedUrl.isEmpty || utf8.encode(feedUrl).length > _maxFeedUrlBytes) {
     return false;
   }
@@ -83,13 +119,6 @@ bool isSubmittableFeedUrl(String feedUrl) {
     }
     if (secretQueryNames.contains(name.toLowerCase())) return false;
   }
-  var host = uri.host.toLowerCase();
-  if (host.endsWith('.')) host = host.substring(0, host.length - 1);
-  if (paidFeedHosts.any((d) => host == d || host.endsWith('.$d'))) {
-    return false;
-  }
-  final path = uri.pathSegments.join('/').toLowerCase();
-  if (path.split(_notWord).any(privatePathWords.contains)) return false;
   return true;
 }
 
