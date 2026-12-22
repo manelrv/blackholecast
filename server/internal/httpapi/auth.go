@@ -14,10 +14,26 @@ import (
 // appTokenHeader carries the app token on every /v1/* request.
 const appTokenHeader = "X-App-Token"
 
-// WithAppToken requires header X-App-Token equal to token on every /v1/*
-// request (401 unauthorized otherwise). /health stays open. An empty token
-// disables the check (local development). The token is never logged.
-func WithAppToken(token string) Option { return func(c *config) { c.appToken = token } }
+// WithAppToken requires header X-App-Token equal to one of the tokens in value
+// on every /v1/* request (401 unauthorized otherwise). value is one token or a
+// comma-separated list (see AppTokens), so a rotation can accept the new and
+// the old token at once. /health stays open. A value with no token disables
+// the check (local development). A token is never logged.
+func WithAppToken(value string) Option { return func(c *config) { c.appTokens = AppTokens(value) } }
+
+// AppTokens splits a comma-separated list of app tokens: entries are trimmed
+// and empty ones dropped, so a value with no token gives nil. The order is
+// kept: it is the position the daily report counts by. A token cannot
+// contain a comma.
+func AppTokens(value string) []string {
+	var out []string
+	for _, e := range strings.Split(value, ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
 
 // WithTrustCFConnectingIP derives the rate-limit client key from the
 // CF-Connecting-IP header when it parses as an IP, falling back to the TCP
@@ -69,10 +85,14 @@ func (l *rejectLog) next() (log, summary bool) {
 // throttled, by a separate per-client limiter with the same budget that counts
 // only rejected requests (429 rate_limited once exceeded).
 func requireToken(cfg config, next http.Handler) http.Handler {
-	if cfg.appToken == "" {
+	if len(cfg.appTokens) == 0 {
 		return next
 	}
-	want := sha256.Sum256([]byte(cfg.appToken))
+	wants := make([][sha256.Size]byte, len(cfg.appTokens))
+	for i, t := range cfg.appTokens {
+		wants[i] = sha256.Sum256([]byte(t))
+	}
+	cfg.stats.SetAppTokenCount(len(wants))
 	failures := newRateLimiter(cfg.rejectedLimit, cfg.rateWindow, cfg.now)
 	rejections := &rejectLog{now: cfg.now}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +112,17 @@ func requireToken(cfg config, next http.Handler) http.Handler {
 			supplied = values[0]
 		}
 		got := sha256.Sum256([]byte(supplied))
-		if len(values) == 1 && subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
+		// Compare against every configured token, with no early exit, so the
+		// work does not depend on which entry matched (or whether one did).
+		// pos is the 1-based position of the first match, 0 for none.
+		pos, found := 0, 0
+		for i := range wants {
+			eq := subtle.ConstantTimeCompare(got[:], wants[i][:])
+			pos = subtle.ConstantTimeSelect(eq&(1^found), i+1, pos)
+			found |= eq
+		}
+		if len(values) == 1 && found == 1 {
+			cfg.stats.AppTokenAccepted(pos)
 			next.ServeHTTP(w, r)
 			return
 		}

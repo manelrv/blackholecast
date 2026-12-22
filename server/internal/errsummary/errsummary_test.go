@@ -753,3 +753,67 @@ func TestSendNowAddsTheShareLinesAlsoOnAQuietDay(t *testing.T) {
 		t.Errorf("body = %s", m.sent[2].Text)
 	}
 }
+
+// ---- app token rotation (T10 of odd/tasks/launch-fixes.md) ----
+
+func TestFormatShowsTheShareOfEachAppToken(t *testing.T) {
+	now := time.Date(2026, 12, 22, 7, 0, 0, 0, time.UTC)
+	c := errsummary.New(fixedClock(now.Add(-24 * time.Hour)))
+	c.SetAppTokenCount(2)
+	for i := 0; i < 97; i++ {
+		c.AppTokenAccepted(1)
+	}
+	for i := 0; i < 3; i++ {
+		c.AppTokenAccepted(2)
+	}
+	_, body := errsummary.Format(c.SnapshotAndReset(), "v", now, now.Add(-time.Hour))
+	want := "\nApp token use (accepted requests)\n  App token 1: 97 % (97)\n  App token 2: 3 % (3)\n"
+	if !strings.Contains(body, want) {
+		t.Errorf("body = %s", body)
+	}
+}
+
+func TestFormatShowsAnUnusedTokenAndAQuietDay(t *testing.T) {
+	now := time.Date(2026, 12, 22, 7, 0, 0, 0, time.UTC)
+	c := errsummary.New(fixedClock(now.Add(-24 * time.Hour)))
+	c.SetAppTokenCount(2)
+	c.AppTokenAccepted(1)
+	_, body := errsummary.Format(c.SnapshotAndReset(), "v", now, now.Add(-time.Hour))
+	if !strings.Contains(body, "  App token 1: 100 % (1)\n  App token 2: 0 % (0)\n") {
+		t.Errorf("unused token: %s", body)
+	}
+	c.SetAppTokenCount(2) // the count survives the reset
+	_, body = errsummary.Format(c.SnapshotAndReset(), "v", now, now.Add(-time.Hour))
+	if !strings.Contains(body, "  App token 1: 0 % (0)\n  App token 2: 0 % (0)\n") {
+		t.Errorf("quiet day: %s", body)
+	}
+}
+
+func TestFormatSaysNothingNewForOneOrNoToken(t *testing.T) {
+	now := time.Date(2026, 12, 22, 7, 0, 0, 0, time.UTC)
+	for _, n := range []int{0, 1} {
+		c := errsummary.New(fixedClock(now.Add(-24 * time.Hour)))
+		c.SetAppTokenCount(n)
+		if n == 1 {
+			c.AppTokenAccepted(1)
+		}
+		_, body := errsummary.Format(c.SnapshotAndReset(), "v", now, now.Add(-time.Hour))
+		if strings.Contains(body, "App token") {
+			t.Errorf("%d token(s): body mentions the token: %s", n, body)
+		}
+	}
+}
+
+func TestAppTokenUseIsMergedAndTheCountSurvivesReset(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	c.SetAppTokenCount(2)
+	c.AppTokenAccepted(1)
+	c.AppTokenAccepted(2)
+	old := c.SnapshotAndReset()
+	c.AppTokenAccepted(2)
+	c.Merge(old)
+	s := c.SnapshotAndReset()
+	if s.AppTokenCount != 2 || s.AppTokenUse[1] != 1 || s.AppTokenUse[2] != 2 {
+		t.Errorf("count = %d, use = %v", s.AppTokenCount, s.AppTokenUse)
+	}
+}

@@ -52,6 +52,11 @@ type Counters struct {
 	rejected int
 	shares   int
 
+	// tokenCount is how many app tokens the server accepts (set once, kept
+	// across windows); tokenUse counts accepted requests per 1-based position.
+	tokenCount int
+	tokenUse   map[int]int
+
 	newAccounts, deletedAccounts, syncRequests int
 	usage                                      map[string]int
 	submissions                                map[string]int
@@ -78,6 +83,7 @@ func (c *Counters) reset() {
 	c.store = map[string]int{}
 	c.rejected = 0
 	c.shares = 0
+	c.tokenUse = map[int]int{}
 	c.newAccounts, c.deletedAccounts, c.syncRequests = 0, 0, 0
 	c.usage = map[string]int{}
 	c.submissions = map[string]int{}
@@ -112,6 +118,28 @@ func (c *Counters) TokenRejected() {
 	}
 	c.mu.Lock()
 	c.rejected++
+	c.mu.Unlock()
+}
+
+// SetAppTokenCount records how many app tokens the server accepts. The count
+// is configuration, so it is not reset with the window.
+func (c *Counters) SetAppTokenCount(n int) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.tokenCount = n
+	c.mu.Unlock()
+}
+
+// AppTokenAccepted counts a request accepted with the app token at position
+// pos (1-based, the order of the configured list). The value is never seen.
+func (c *Counters) AppTokenAccepted(pos int) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.tokenUse[pos]++
 	c.mu.Unlock()
 }
 
@@ -288,6 +316,10 @@ type Snapshot struct {
 	MailFailures    map[string]int
 	StoreErrors     map[string]int
 	TokenRejections int
+	// AppTokenCount is the number of configured app tokens; AppTokenUse the
+	// accepted requests per 1-based token position.
+	AppTokenCount int
+	AppTokenUse   map[int]int
 	// SharesCreated is the share links created for new items in the window.
 	SharesCreated int
 
@@ -327,6 +359,7 @@ func (c *Counters) SnapshotAndReset() Snapshot {
 	}
 	s := Snapshot{Since: c.since, Requests: c.requests, Status: c.status,
 		MailFailures: c.mail, StoreErrors: c.store, TokenRejections: c.rejected, SharesCreated: c.shares,
+		AppTokenCount: c.tokenCount, AppTokenUse: c.tokenUse,
 		NewAccounts: c.newAccounts, DeletedAccounts: c.deletedAccounts, SyncRequests: c.syncRequests,
 		Usage: c.usage, Submissions: c.submissions, Latency: lat, Routes: c.routes}
 	c.reset()
@@ -378,6 +411,10 @@ func (c *Counters) Merge(s Snapshot) {
 		c.store[k] += v
 	}
 	c.rejected += s.TokenRejections
+	for k, v := range s.AppTokenUse {
+		c.tokenUse[k] += v
+	}
+	c.tokenCount = max(c.tokenCount, s.AppTokenCount)
 	c.shares += s.SharesCreated
 	c.newAccounts += s.NewAccounts
 	c.deletedAccounts += s.DeletedAccounts

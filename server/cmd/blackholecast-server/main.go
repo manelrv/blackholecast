@@ -315,8 +315,9 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 		opts = append(opts, opt)
 	}
 	opts = append(opts, extra...)
-	if token := getenv("BLACKHOLECAST_APP_TOKEN"); token != "" {
-		opts = append(opts, httpapi.WithAppToken(token))
+	if value := getenv("BLACKHOLECAST_APP_TOKEN"); len(httpapi.AppTokens(value)) > 0 {
+		opts = append(opts, httpapi.WithAppToken(value))
+		slog.Info("app token enabled", "tokens", len(httpapi.AppTokens(value)))
 	} else {
 		slog.Warn("app token disabled: BLACKHOLECAST_APP_TOKEN is not set, every /v1 request is allowed, including the account routes (development only)")
 	}

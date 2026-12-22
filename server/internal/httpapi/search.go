@@ -55,7 +55,7 @@ type config struct {
 	rateLimit     int
 	rejectedLimit int
 	rateWindow    time.Duration
-	appToken      string
+	appTokens     []string
 	trustCFIP     bool
 
 	store            store.Store

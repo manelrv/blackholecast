@@ -67,6 +67,28 @@ func TestAppTokenFromEnv(t *testing.T) {
 	}
 }
 
+func TestAppTokenListFromEnv(t *testing.T) {
+	env := map[string]string{"BLACKHOLECAST_APP_TOKEN": " new-token , old-token ,"}
+	h := newHandler(func(k string) string { return env[k] })
+	for tok, want := range map[string]int{"new-token": 503, "old-token": 503, "third": 401, "": 401} {
+		req := httptest.NewRequest(http.MethodGet, "/v1/search/podcasts?q=x", nil)
+		if tok != "" {
+			req.Header.Set("X-App-Token", tok)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want { // 503: search not configured, but past the token check
+			t.Errorf("token %q = %d, want %d", tok, rec.Code, want)
+		}
+	}
+	// A value with no entry is the same as unset.
+	env["BLACKHOLECAST_APP_TOKEN"] = " , "
+	open := newHandler(func(k string) string { return env[k] })
+	if got := status(open, "/v1/search/podcasts?q=x"); got != http.StatusServiceUnavailable {
+		t.Errorf("empty list = %d, want 503 (allowed through)", got)
+	}
+}
+
 func TestTrustCFConnectingIPFromEnv(t *testing.T) {
 	get := func(env map[string]string) int {
 		h := newHandler(func(k string) string { return env[k] })
