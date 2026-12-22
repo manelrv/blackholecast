@@ -2203,7 +2203,7 @@ paths:
         Limits: bodies up to 8 KiB; `title` and `podcastTitle` 200 characters,
         `description` 300, `episodeGuid` 1024 bytes, `podcastGuid` 200 bytes
         (UTF-8), `stationId` 80, `durationSeconds` 1 to 172800 (episodes
-        only; refused for other kinds). At most 30 links
+        only; refused for other kinds). At most 120 links
         per hour per client IP (`429 rate_limited` with `Retry-After`). The
         page and the cover are served by the share host, not by this API.
       tags: [shares]

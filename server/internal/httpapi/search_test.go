@@ -234,14 +234,14 @@ func TestSearchRateLimitPerIP(t *testing.T) {
 	f := &fakeSearcher{}
 	h := httpapi.NewHandler(httpapi.WithSearcher(f), httpapi.WithClock(func() time.Time { return now }))
 
-	for i := 0; i < 30; i++ {
+	for i := 0; i < 120; i++ {
 		if rec := do(h, "/v1/search/podcasts?q=x", "192.0.2.1:1111"); rec.Code != 200 {
 			t.Fatalf("request %d: status = %d", i+1, rec.Code)
 		}
 	}
 	rec := do(h, "/v1/search/podcasts?q=x", "192.0.2.1:2222") // same IP, other port
 	if rec.Code != 429 {
-		t.Fatalf("31st status = %d, want 429", rec.Code)
+		t.Fatalf("121st status = %d, want 429", rec.Code)
 	}
 	if c := errorCode(t, rec); c != "rate_limited" {
 		t.Errorf("code = %q", c)
