@@ -29,10 +29,15 @@ type Config struct {
 	Host       string // the admin host, as in Settings.Host
 	Verifier   *access.Verifier
 	Store      store.AnnouncementStore
-	Invalidate func()           // drops the GET /v1/announcements cache of this process after a write
-	Now        func() time.Time // default time.Now
-	Logger     *slog.Logger     // receives the audit lines; default slog.Default()
-	Timeout    time.Duration    // deadline of each request, so a stuck store call frees its connection; default 5 s
+	Invalidate func() // drops the GET /v1/announcements cache of this process after a write
+	// MinBuilds enables the minimum app build page (nil: no page and no link);
+	// InvalidateMinBuilds drops the API's minimum build cache of this process
+	// after a change.
+	MinBuilds           store.MinBuildStore
+	InvalidateMinBuilds func()
+	Now                 func() time.Time // default time.Now
+	Logger              *slog.Logger     // receives the audit lines; default slog.Default()
+	Timeout             time.Duration    // deadline of each request, so a stuck store call frees its connection; default 5 s
 }
 
 const (
@@ -42,15 +47,17 @@ const (
 )
 
 type server struct {
-	host       string
-	verifier   *access.Verifier
-	st         store.AnnouncementStore
-	invalidate func()
-	now        func() time.Time
-	log        *slog.Logger
-	zone       *time.Location
-	csrfKey    []byte
-	timeout    time.Duration
+	host          string
+	verifier      *access.Verifier
+	st            store.AnnouncementStore
+	invalidate    func()
+	mb            store.MinBuildStore
+	invalidateMin func()
+	now           func() time.Time
+	log           *slog.Logger
+	zone          *time.Location
+	csrfKey       []byte
+	timeout       time.Duration
 }
 
 // New returns the backoffice handler. It never serves anything without a
@@ -78,6 +85,10 @@ func New(c Config) (http.Handler, error) {
 	if s.invalidate == nil {
 		s.invalidate = func() {}
 	}
+	s.mb, s.invalidateMin = c.MinBuilds, c.InvalidateMinBuilds
+	if s.invalidateMin == nil {
+		s.invalidateMin = func() {}
+	}
 	if _, err := rand.Read(s.csrfKey); err != nil {
 		return nil, err
 	}
@@ -90,6 +101,10 @@ func New(c Config) (http.Handler, error) {
 	mux.HandleFunc("POST /announcements/{id}", s.guard(s.update))
 	mux.HandleFunc("GET /announcements/{id}/delete", s.guard(s.confirmDelete))
 	mux.HandleFunc("POST /announcements/{id}/delete", s.guard(s.remove))
+	if s.mb != nil {
+		mux.HandleFunc("GET /min-build", s.guard(s.minBuild))
+		mux.HandleFunc("POST /min-build", s.guard(s.setMinBuild))
+	}
 	// Authentication comes before routing: a request without a valid token
 	// gets the same 403 whatever the path or method.
 	return s.secure(s.contain(s.authenticate(mux))), nil
@@ -204,6 +219,7 @@ type row struct {
 
 type listPage struct {
 	Email                     string
+	MinBuilds                 bool // link to the minimum build page
 	Current, Scheduled, Ended []row
 }
 
@@ -247,7 +263,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	p := listPage{Email: identity(r).Email}
+	p := listPage{Email: identity(r).Email, MinBuilds: s.mb != nil}
 	for _, a := range all {
 		x := row{ID: a.ID, Kind: a.Kind, Critical: a.Critical, Title: a.Texts.EN.Title,
 			Starts: a.StartsAt.In(s.zone).Format("2006-01-02 15:04"), Ends: a.EndsAt.In(s.zone).Format("2006-01-02 15:04")}

@@ -21,3 +21,7 @@ func TestFakeSatisfiesAnnouncementContract(t *testing.T) {
 func TestFakeSatisfiesShareContract(t *testing.T) {
 	RunShares(t, func(*testing.T) store.ShareStore { return NewFake() })
 }
+
+func TestFakeSatisfiesMinBuildContract(t *testing.T) {
+	RunMinBuilds(t, func(*testing.T) store.MinBuildStore { return NewFake() })
+}
