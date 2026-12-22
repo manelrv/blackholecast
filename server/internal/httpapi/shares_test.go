@@ -890,3 +890,41 @@ func TestShareCapKeepsTheCodeRetryLoop(t *testing.T) {
 		t.Errorf("taken codes below the cap: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// midnightShares moves the clock across UTC midnight right after the store
+// evaluated a capped creation, as a slow store call would.
+type midnightShares struct {
+	*recShares
+	clock *testClock
+	to    time.Time
+}
+
+func (m *midnightShares) UpsertShareCapped(ctx context.Context, s store.Share, now time.Time) (store.Share, bool, error) {
+	out, created, err := m.recShares.UpsertShareCapped(ctx, s, now)
+	m.clock.mu.Lock()
+	m.clock.t = m.to
+	m.clock.mu.Unlock()
+	return out, created, err
+}
+
+// The request is one instant: a refusal the store gave 100 ms before midnight
+// waits one second, not a day, even if the clock passes midnight meanwhile.
+func TestShareCapRetryAfterUsesTheInstantTheStoreUsed(t *testing.T) {
+	clock := &testClock{t: time.Date(2026, 12, 22, 23, 59, 59, 900_000_000, time.UTC)}
+	rs := newShares()
+	if err := rs.SetShareDailyCap(context.Background(), 1, clock.t); err != nil {
+		t.Fatal(err)
+	}
+	h := shareAPI(&midnightShares{recShares: rs, clock: clock, to: time.Date(2026, 12, 23, 0, 0, 0, 100_000_000, time.UTC)}, httpapi.WithClock(clock.now))
+	if rec := postShare(h, radioBody("a"), ""); rec.Code != http.StatusCreated {
+		t.Fatalf("first: %d %s", rec.Code, rec.Body)
+	}
+	clock.t = time.Date(2026, 12, 22, 23, 59, 59, 900_000_000, time.UTC)
+	rec := postShare(h, radioBody("b"), "")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("refusal: %d %s", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("Retry-After"); got != "1" {
+		t.Errorf("Retry-After = %q, want 1", got)
+	}
+}

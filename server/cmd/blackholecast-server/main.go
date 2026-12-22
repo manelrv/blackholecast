@@ -73,7 +73,7 @@ func run(addr string) error {
 		extra = append(extra, httpapi.WithStore(st))
 		if ss, ok := st.(store.ShareStore); ok {
 			shares = ss
-			shareOpts = append(shareOpts, httpapi.WithShares(withShareCapAlert(ss, rep, time.Now)))
+			shareOpts = append(shareOpts, httpapi.WithShares(withShareCapAlert(ss, rep)))
 			shareExtra = append(shareExtra, httpapi.WithShares(ss))
 		}
 		if as, ok := st.(store.AnnouncementStore); ok {

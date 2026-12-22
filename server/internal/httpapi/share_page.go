@@ -482,7 +482,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	if m := r.URL.Query()["t"]; len(m) == 1 && rec.Kind == "episode" && shareMinute.MatchString(m[0]) {
 		url += "?t=" + m[0] // digits only: nothing else of the query reaches the page
 	}
-	d := pageData{Lang: lang, Code: rec.Code, S: t, Landing: siteURL[lang], Title: rec.Title, URL: url, Class: rec.Kind, Tint: defaultCoverTint()}
+	d := pageData{Lang: lang, Code: rec.Code, S: t, Landing: siteURL[lang], Title: withoutFeedURL(rec.Title, rec.FeedURL), URL: url, Class: rec.Kind, Tint: defaultCoverTint()}
 	if rec.Tint != nil {
 		d.Tint = *rec.Tint
 	}
@@ -490,7 +490,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	d.Image = s.cfg.shareURL(rec.Code) + "/cover" // always: the route serves the default when the cover is unusable
 	switch rec.Kind {
 	case "episode":
-		d.Kind, d.PodcastTitle, d.Description = t.KindEpisode, rec.PodcastTitle, withoutFeedURL(rec.Description, rec.FeedURL)
+		d.Kind, d.PodcastTitle, d.Description = t.KindEpisode, withoutFeedURL(rec.PodcastTitle, rec.FeedURL), withoutFeedURL(rec.Description, rec.FeedURL)
 		d.Ring = &ringData{Mode: "still"}
 		at := 0
 		if m := r.URL.Query()["t"]; len(m) == 1 && shareMinute.MatchString(m[0]) {
@@ -512,6 +512,9 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	default:
 		d.Kind, d.Description = t.KindRadio, rec.Description
 		d.Ring = &ringData{Mode: "pulse"}
+	}
+	if d.Title == "" {
+		d.Title = d.Kind // a title that was only the feed URL: the kind label stands in
 	}
 	if d.Description == "" {
 		d.Description = d.fallback()

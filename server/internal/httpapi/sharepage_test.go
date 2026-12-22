@@ -1021,3 +1021,50 @@ func TestShareHTMLDoesNotRepeatFeedURLFromDescription(t *testing.T) {
 		}
 	}
 }
+
+// The page also never shows the feed URL when the title or the podcast title
+// quotes it, in any place they appear; the JSON keeps them as stored.
+func TestShareHTMLDoesNotRepeatFeedURLFromTitles(t *testing.T) {
+	const feed = "https://feeds.example.org/launch.xml"
+	for _, rec := range []store.Share{episodeShare(), podcastShare()} {
+		rec.FeedURL = feed
+		rec.Title = "Hear " + feed + " now"
+		rec.PodcastTitle = "Show at " + feed
+		if rec.Kind == "podcast" {
+			rec.PodcastTitle = ""
+		}
+		h := shareSite(seeded(t, rec))
+		r := page(h, "/"+rec.Code, "en")
+		body := r.Body.String()
+		if r.Code != 200 || strings.Contains(body, feed) {
+			t.Errorf("%s HTML: status=%d, contains feed=%t\n%s", rec.Kind, r.Code, strings.Contains(body, feed), body)
+		}
+		for _, want := range []string{"<title>Hear  now · BlackholeCast</title>", `og:title" content="Hear  now"`, `twitter:title" content="Hear  now"`, "<h1>Hear  now</h1>"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s HTML lacks %q", rec.Kind, want)
+			}
+		}
+		if rec.Kind == "episode" && !strings.Contains(body, "<strong>Show at</strong>") {
+			t.Errorf("episode HTML lacks the podcast line without the feed")
+		}
+		j := decodeShare(t, page(h, "/"+rec.Code+".json", ""))
+		if j["title"] != rec.Title || j["feedUrl"] != feed {
+			t.Errorf("%s JSON changed: %v", rec.Kind, j)
+		}
+	}
+}
+
+// A title that was only the feed URL leaves nothing to show: the page uses the
+// kind label, and the podcast line is dropped.
+func TestShareHTMLTitleThatWasOnlyTheFeedURLFallsBack(t *testing.T) {
+	const feed = "https://feeds.example.org/launch.xml"
+	rec := episodeShare()
+	rec.FeedURL, rec.Title, rec.PodcastTitle = feed, feed, feed
+	body := page(shareSite(seeded(t, rec)), "/"+rec.Code, "en").Body.String()
+	if strings.Contains(body, feed) || strings.Contains(body, "<h1></h1>") || strings.Contains(body, "<title> ·") || strings.Contains(body, `class="from"`) {
+		t.Errorf("empty titles shown:\n%s", body)
+	}
+	if !strings.Contains(body, "<h1>Episode</h1>") {
+		t.Errorf("no fallback heading:\n%s", body)
+	}
+}

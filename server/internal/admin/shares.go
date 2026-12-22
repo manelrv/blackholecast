@@ -76,7 +76,7 @@ func (s *server) confirmTakedown(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.fail(w, "share get")
 	default:
-		s.render(w, http.StatusOK, "takedown", takedownPage{CSRF: s.csrfToken(identity(r)), Code: rec.Code, Kind: rec.Kind, Title: rec.Title, Podcast: rec.PodcastTitle})
+		s.render(w, http.StatusOK, "takedown", takedownPage{CSRF: s.csrfToken(identity(r)), Code: rec.Code, Kind: rec.Kind, Title: withoutFeedURL(rec.Title, rec.FeedURL), Podcast: withoutFeedURL(rec.PodcastTitle, rec.FeedURL)})
 	}
 }
 
@@ -148,4 +148,14 @@ func parseCap(v string) (int, bool) {
 	}
 	n, err := strconv.Atoi(v)
 	return n, err == nil && n >= 1 && n <= store.MaxShareDailyCap
+}
+
+// withoutFeedURL is text with every copy of feedURL removed: the page never
+// shows the feed URL. Same rule as withoutFeedURL in internal/httpapi (the
+// share page); kept local because admin does not import httpapi.
+func withoutFeedURL(text, feedURL string) string {
+	if feedURL == "" {
+		return text
+	}
+	return strings.TrimSpace(strings.ReplaceAll(text, feedURL, ""))
 }

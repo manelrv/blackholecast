@@ -193,6 +193,7 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 	if s.FeedURL != "" && refusePrivateFeed(w, s.FeedURL) {
 		return
 	}
+	now := h.cfg.now() // one instant for the store, Retry-After and the alert
 	// A collision with another item's code is astronomically unlikely, but a
 	// new code is cheap; the same item always gets its stored code back.
 	for range maxShareCodeTries {
@@ -202,12 +203,12 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Code = code
-		stored, created, err := h.cfg.shares.UpsertShareCapped(r.Context(), s, h.cfg.now())
+		stored, created, err := h.cfg.shares.UpsertShareCapped(r.Context(), s, now)
 		if errors.Is(err, store.ErrCodeTaken) {
 			continue
 		}
 		if errors.Is(err, store.ErrShareCapReached) {
-			h.capReached(w)
+			h.capReached(w, now)
 			return
 		}
 		if err != nil {
@@ -230,10 +231,10 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 // the per-client rate limit, and Retry-After the seconds to the next UTC
 // midnight, when the count starts again. The counter feeds the daily report;
 // the alert mail is sent by the store the server is built with (see main), not
-// here.
-func (h *shares) capReached(w http.ResponseWriter) {
+// here. now is the instant the store evaluated the request at.
+func (h *shares) capReached(w http.ResponseWriter, now time.Time) {
 	h.cfg.stats.ShareRefused()
-	now := h.cfg.now().UTC()
+	now = now.UTC()
 	next := store.ShareDay(now).AddDate(0, 0, 1)
 	secs := int((next.Sub(now) + time.Second - 1) / time.Second)
 	w.Header().Set("Retry-After", strconv.Itoa(max(secs, 1)))

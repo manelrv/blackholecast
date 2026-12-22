@@ -109,6 +109,7 @@ func TestTakedownConfirmShowsTheRecordWithoutItsFeed(t *testing.T) {
 		if strings.Contains(body, "feeds.example.com") || strings.Contains(body, "private-feed") {
 			t.Errorf("confirm page shows the feed URL:\n%s", body)
 		}
+		wantCacheNote(t, "confirm page", body, "abcdefgh2")
 		if err := m.get("abcdefgh2"); err != nil {
 			t.Errorf("looking must not take down: %v", err)
 		}
@@ -159,9 +160,11 @@ func TestTakedownRemovesTheShareAndKeepsTheCodeGone(t *testing.T) {
 		if !strings.Contains(line, "share taken down") || !strings.Contains(line, "maintainer@example.com") || strings.Contains(line, "abcdefgh2") {
 			t.Errorf("audit line = %q (publisher yes, code no)", line)
 		}
-		if body := m.do(req{path: "/shares?done=1"}).Body.String(); !strings.Contains(body, "taken down") {
+		body := m.do(req{path: "/shares?done=1"}).Body.String()
+		if !strings.Contains(body, "taken down") {
 			t.Errorf("the page does not confirm:\n%s", body)
 		}
+		wantCacheNote(t, "done page", body, "&lt;code&gt;")
 		// Again: nothing to take down.
 		if status, _ := m.post("abcdefgh2", csrf); status != 404 {
 			t.Errorf("second takedown: %d, want 404", status)
@@ -243,4 +246,35 @@ func TestTakedownStoreFailureIsAContainedPage(t *testing.T) {
 	if rec.Code != 500 || strings.Contains(rec.Body.String(), "secret") || strings.Contains(m.logs.String(), "secret") {
 		t.Errorf("%d %q logs %q", rec.Code, rec.Body, m.logs)
 	}
+}
+
+// A copy cached before a takedown can outlive it (page 5 minutes, cover up to a
+// day in browsers and Cloudflare): the maintainer is told, with the two URLs to
+// purge when it is urgent.
+func wantCacheNote(t *testing.T, where, body, code string) {
+	t.Helper()
+	for _, want := range []string{"up to a day", "https://share.blackholecast.com/" + code, "https://share.blackholecast.com/" + code + "/cover", "Cloudflare"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("%s lacks %q:\n%s", where, want, body)
+		}
+	}
+}
+
+// The confirmation shows what the code points to, but never the feed URL, even
+// when the title or the podcast title quotes it.
+func TestTakedownConfirmHidesTheFeedURLQuotedInTitles(t *testing.T) {
+	shareBackends(t, func(t *testing.T, st annAndShares) {
+		m := newShareSite(t, st)
+		s := store.Share{Code: "abcdefgh2", Kind: "episode", FeedURL: feedSecret, EpisodeGUID: "g", Title: "Hear " + feedSecret + " now", PodcastTitle: "Show at " + feedSecret}
+		if _, _, err := m.sh.UpsertShare(context.Background(), s, now); err != nil {
+			t.Fatal(err)
+		}
+		body := m.do(req{path: "/shares/takedown?code=abcdefgh2"}).Body.String()
+		if strings.Contains(body, feedSecret) || strings.Contains(body, "private-feed") {
+			t.Errorf("confirm page shows the feed URL:\n%s", body)
+		}
+		if !strings.Contains(body, "Hear  now") || !strings.Contains(body, "Show at") {
+			t.Errorf("confirm page lost the rest of the titles:\n%s", body)
+		}
+	})
 }

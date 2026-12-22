@@ -43,14 +43,14 @@ const pageTemplates = `
 <p id="share-cap-today">New share links today (UTC): {{.Today}} of {{.Cap}}</p>
 <form method="post" action="/shares/cap"><input type="hidden" name="csrf" value="{{.CSRF}}"><label>Daily cap <input type="text" name="daily_cap" value="{{.CapTyped}}" inputmode="numeric" maxlength="6"></label> <button type="submit">Save</button></form>
 <h2>Take down a link</h2>
-{{if .Done}}<p role="status">The share link was taken down.</p>{{end}}
+{{if .Done}}<p role="status">The share link was taken down. A copy cached before this may still be served: the page for up to five minutes, the cover for up to a day. If it is urgent, purge <code>https://share.blackholecast.com/&lt;code&gt;</code> and <code>https://share.blackholecast.com/&lt;code&gt;/cover</code> in Cloudflare.</p>{{end}}
 {{if .Error}}<p class="error" id="err-code" role="alert">{{.Error}}</p>{{end}}
 <form method="get" action="/shares/takedown"><label>Code <input type="text" name="code" value="{{.Code}}" maxlength="64" required></label> <button type="submit">Look up</button></form>
 {{template "foot"}}{{end}}
 
 {{define "takedown"}}{{template "head"}}
 <h1>Take down share</h1>
-<p>Take down <code>{{.Code}}</code>: {{.Kind}} <strong>{{.Title}}</strong>{{if .Podcast}} (podcast: {{.Podcast}}){{end}}? Its page, data and cover answer 410 Gone from now on and the code is never used again. Copies kept by browsers or by the CDN may last up to five minutes. This cannot be undone.</p>
+<p>Take down <code>{{.Code}}</code>: {{.Kind}} <strong>{{.Title}}</strong>{{if .Podcast}} (podcast: {{.Podcast}}){{end}}? Its page, data and cover answer 410 Gone from now on and the code is never used again. A copy cached before this may still be served: the page for up to five minutes, the cover for up to a day, in browsers and in Cloudflare. If it is urgent, purge <code>https://share.blackholecast.com/{{.Code}}</code> and <code>https://share.blackholecast.com/{{.Code}}/cover</code> in Cloudflare. This cannot be undone.</p>
 <form method="post" action="/shares/takedown"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="code" value="{{.Code}}">
 <button type="submit">Take down</button> <a href="/shares">Cancel</a></form>
 {{template "foot"}}{{end}}
