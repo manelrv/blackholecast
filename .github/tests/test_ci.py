@@ -227,13 +227,14 @@ class FilterTests(Base):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(outputs, self.BOTH)
 
-    def test_workflow_runs_on_pull_requests_and_by_hand_only(self):
+    def test_workflow_runs_on_pull_requests_pushes_to_main_and_by_hand(self):
         with open(WORKFLOW, encoding="utf-8") as f:
             text = f.read()
         on = re.search(r"^on:\n((?:  .*\n)+)", text, re.M).group(1)
         self.assertEqual(
             re.findall(r"^  (\w+):", on, re.M),
-            ["pull_request", "workflow_dispatch"])
+            ["pull_request", "push", "workflow_dispatch"])
+        self.assertIn("    branches: [main]\n", on)
 
     def test_unfetchable_base_fails_with_no_outputs(self):
         repo, _ = self.make_repo({"README.md": "a"}, {"README.md": "b"})
@@ -677,6 +678,273 @@ class HostedRunnersTests(unittest.TestCase):
 
     def test_app_tests_use_the_four_cpus(self):
         self.assertIn("flutter test --concurrency=4", self.code())
+
+
+DEPLOY = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "workflows", "deploy.yml"
+)
+
+
+class DeployWorkflowTests(Base):
+    """Production deploys only after CI passed on a push to main: the guards
+    of .github/workflows/deploy.yml, which holds the only secret."""
+
+    @staticmethod
+    def code():
+        with open(DEPLOY, encoding="utf-8") as f:
+            return "\n".join(l for l in f.read().split("\n")
+                             if not l.lstrip().startswith("#"))
+
+    def test_runs_only_after_ci_completes_on_main(self):
+        code = self.code()
+        on = re.search(r"^on:\n((?:  .*\n)+)", code, re.M).group(1)
+        self.assertEqual(re.findall(r"^  (\w+):", on, re.M), ["workflow_run"])
+        self.assertIn("workflows: [CI]", on)
+        self.assertIn("types: [completed]", on)
+        self.assertIn("branches: [main]", on)
+
+    def test_job_is_limited_to_successful_push_runs_of_this_repository(self):
+        code = self.code()
+        for cond in (
+            "github.repository == 'manelrv/blackholecast'",
+            "github.event.workflow_run.conclusion == 'success'",
+            "github.event.workflow_run.event == 'push'",
+            "github.event.workflow_run.head_branch == 'main'",
+            "github.event.workflow_run.head_repository.full_name == github.repository",
+        ):
+            self.assertIn(cond, code)
+
+    def test_token_permissions_concurrency_and_timeout(self):
+        code = self.code()
+        self.assertRegex(code, r"(?m)^permissions:\n  contents: read\n")
+        self.assertRegex(
+            code,
+            r"(?m)^concurrency:\n  group: deploy-production\n  cancel-in-progress: false\n")
+        self.assertRegex(code, r"(?m)^    timeout-minutes: \d+$")
+
+    def test_secret_is_not_echoed_and_no_repository_code_runs(self):
+        code = self.code()
+        self.assertEqual(code.count("secrets."), 1)
+        self.assertIn("COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}", code)
+        self.assertNotIn("echo \"$COOLIFY_TOKEN", code)
+        self.assertNotIn("actions/checkout", code)
+        self.assertNotIn("pull_request", code)
+
+    def test_deploys_the_production_app_through_the_api(self):
+        code = self.code()
+        self.assertIn("--fail-with-body", code)
+        self.assertIn("n0tp4zc3p3vcg3a2dytunssn", code)
+        self.assertIn("/api/v1/deploy?uuid=$APP_UUID&force=false", code)
+
+    def test_superseded_commit_is_skipped_before_the_deploy(self):
+        code = self.code()
+        self.assertLess(code.index("repos/$REPO/commits/main"),
+                        code.index("/api/v1/deploy"))
+        self.assertEqual(code.count("steps.head.outputs.deploy == 'true'"), 2)
+
+
+def extract_deploy_run(step_name):
+    """Return the `run: |` block of the step of deploy.yml with this name."""
+    with open(DEPLOY, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    start = lines.index("      - name: " + step_name)
+    run = next(i for i in range(start, len(lines)) if lines[i] == "        run: |")
+    body = []
+    for l in lines[run + 1:]:
+        if l.strip() == "":
+            body.append("")
+        elif l.startswith("          "):
+            body.append(l[10:])
+        else:
+            break
+    return "\n".join(body) + "\n"
+
+
+class DeployStepTests(Base):
+    """The steps of deploy.yml run with stub curl and gh on PATH (jq is the
+    real one; gh answers the head of main read after the request) and a `sleep`
+    function that only advances SECONDS."""
+
+    ASK = "Ask Coolify to deploy"
+    WAIT = "Wait for production to answer"
+    UUID = "dep0123456789"
+    OK = '{"deployments":[{"message":"Queued","resource_uuid":"r","deployment_uuid":"%s"}]}' % UUID
+    TOKEN = "12|abcDEF123"
+    SHA1 = "a" * 40
+    SHA2 = "b" * 40
+
+    def setUp(self):
+        super().setUp()
+        self.bin = os.path.join(self.tmp, "bin")
+        os.mkdir(self.bin)
+        self.write_stub("curl", """#!/bin/bash
+echo "$*" >> "$STUB_DIR/curl_calls"
+case "$*" in
+  *--config*) cat > "$STUB_DIR/curl_stdin" ;;
+esac
+case "$*" in
+  *api/v1/deploy*)
+    out=""
+    while [ $# -gt 0 ]; do
+      if [ "$1" = --output ]; then out="$2"; fi
+      shift
+    done
+    printf '%s\n' "$out" > "$STUB_DIR/curl_output_path"
+    cp "$STUB_DIR/body" "$out"
+    printf '%s' "${STUB_DEPLOY_STATUS:-200}"
+    exit "${STUB_DEPLOY_RC:-0}" ;;
+  *)
+    printf '%s' "$STUB_HEALTH_CODE"
+    exit "${STUB_HEALTH_RC:-0}" ;;
+esac
+""")
+        self.write_stub("gh", """#!/bin/bash
+echo "$STUB_MAIN_NOW"
+""")
+        with open(os.path.join(self.tmp, "bash_env"), "w") as f:
+            f.write('sleep() { SECONDS=$((SECONDS + ${1%%.*})); }\n')
+
+    def write_stub(self, name, text):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as f:
+            f.write(text)
+        os.chmod(path, 0o755)
+
+    def run_step(self, name, body="", **env):
+        with open(os.path.join(self.tmp, "body"), "w") as f:
+            f.write(body)
+        full = {
+            "PATH": self.bin + os.pathsep + os.environ["PATH"],
+            "STUB_DIR": self.tmp,
+            "BASH_ENV": os.path.join(self.tmp, "bash_env"),
+            "COOLIFY_TOKEN": self.TOKEN,
+            "COOLIFY_URL": "https://coolify.example",
+            "APP_UUID": "app-uuid",
+            "GH_TOKEN": "x",
+            "REPO": "o/r",
+            "RUN_SHA": self.SHA1,
+            "STUB_MAIN_NOW": self.SHA1,
+            "STUB_HEALTH_CODE": "200",
+            # The step creates its temporary file in RUNNER_TEMP (bare mktemp
+            # on macOS ignores TMPDIR): keep it inside the test directory.
+            "RUNNER_TEMP": self.tmp,
+            **env,
+        }
+        proc, _ = self.run_script(extract_deploy_run(name), self.tmp, full)
+        return proc
+
+    def ask(self, body, **env):
+        return self.run_step(self.ASK, body, **env)
+
+    def test_empty_body_fails(self):
+        proc = self.ask("")
+        self.assertNotEqual(proc.returncode, 0)
+
+    def test_empty_or_null_deployment_uuid_fails(self):
+        for uuid in ('""', "null"):
+            body = '{"deployments":[{"message":"Queued","deployment_uuid":%s}]}' % uuid
+            self.assertNotEqual(self.ask(body).returncode, 0, uuid)
+        self.assertNotEqual(self.ask('{"deployments":[]}').returncode, 0)
+
+    def test_non_json_or_redirect_body_fails(self):
+        for body in ("<html>Redirecting to /login</html>", "Found. Redirecting"):
+            self.assertNotEqual(self.ask(body).returncode, 0, body)
+
+    def test_redirect_with_a_queued_body_fails(self):
+        proc = self.ask(self.OK, STUB_DEPLOY_STATUS="302")
+        self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("Coolify answered HTTP 302", proc.stdout)
+        self.assertNotIn(self.UUID, proc.stdout)
+
+    def test_removes_response_file_when_curl_fails(self):
+        for status, rc in (("401", "22"), ("503", "22"), ("200", "28")):
+            with self.subTest(status=status, curl_exit=rc):
+                proc = self.ask(self.OK, STUB_DEPLOY_STATUS=status, STUB_DEPLOY_RC=rc)
+                self.assertEqual(proc.returncode, 1)
+                self.assertEqual(proc.stdout, "::error::the Coolify deploy request failed\n")
+                with open(os.path.join(self.tmp, "curl_output_path")) as f:
+                    path = f.read().rstrip("\n")
+                self.assertTrue(path.startswith(self.tmp + os.sep), path)
+                self.assertFalse(os.path.exists(path), path)
+
+    def test_removes_response_file_after_status_and_body_checks(self):
+        for status, body, rc, output in (
+            ("202", self.OK, 0, "Queued (deployment %s)\n" % self.UUID),
+            ("200", "{broken", 1, "::error::Coolify did not answer with a queued deployment\n"),
+            ("302", self.OK, 1, "::error::Coolify answered HTTP 302\n"),
+        ):
+            with self.subTest(status=status, body=body):
+                proc = self.ask(body, STUB_DEPLOY_STATUS=status)
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (rc, output, ""))
+                with open(os.path.join(self.tmp, "curl_output_path")) as f:
+                    path = f.read().rstrip("\n")
+                self.assertEqual(os.path.dirname(path), self.tmp)
+                self.assertFalse(os.path.exists(path), path)
+
+    def test_http_error_fails(self):
+        proc = self.ask('{"message":"Unauthenticated."}', STUB_DEPLOY_RC="22")
+        self.assertNotEqual(proc.returncode, 0)
+
+    def test_requests_no_redirects_by_post_with_the_token_on_stdin(self):
+        proc = self.ask(self.OK)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(os.path.join(self.tmp, "curl_calls")) as f:
+            args = f.read()
+        self.assertIn("--max-redirs 0", args)
+        self.assertIn("--fail-with-body", args)
+        self.assertIn("--request POST", args)
+        self.assertNotIn(self.TOKEN, args)
+        with open(os.path.join(self.tmp, "curl_stdin")) as f:
+            self.assertIn("Bearer " + self.TOKEN, f.read())
+
+    def test_queued_answer_passes_and_prints_only_message_and_uuid(self):
+        proc = self.ask(self.OK)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout, "Queued (deployment %s)\n" % self.UUID)
+        self.assertEqual(proc.stderr, "")
+
+    def test_token_with_a_forbidden_character_fails_without_printing_it(self):
+        for token in ('12|ab"cd', "12|ab\\cd", "12|ab\ncd", ""):
+            proc = self.ask(self.OK, COOLIFY_TOKEN=token)
+            self.assertNotEqual(proc.returncode, 0, repr(token))
+            if token:
+                self.assertNotIn(token, proc.stdout + proc.stderr)
+            self.assertFalse(
+                os.path.exists(os.path.join(self.tmp, "curl_calls")), repr(token))
+
+    def test_main_moved_during_the_request_warns_and_stays_green(self):
+        proc = self.ask(self.OK, STUB_MAIN_NOW=self.SHA2)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("::warning::", proc.stdout)
+        self.assertIn(self.SHA1, proc.stdout)
+        self.assertIn(self.SHA2, proc.stdout)
+        self.assertIn("before its CI passed", proc.stdout)
+
+    def test_main_unchanged_prints_no_warning(self):
+        proc = self.ask(self.OK)
+        self.assertNotIn("::warning::", proc.stdout)
+
+    def wait(self, **env):
+        return self.run_step(self.WAIT, **env)
+
+    def test_health_200_with_exit_0_passes(self):
+        proc = self.wait()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_health_200_but_curl_timed_out_fails(self):
+        proc = self.wait(STUB_HEALTH_RC="28")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("did not answer 200", proc.stdout)
+
+    def test_health_never_200_fails_within_the_deadline(self):
+        proc = self.wait(STUB_HEALTH_CODE="503")
+        self.assertNotEqual(proc.returncode, 0)
+        attempts = proc.stdout.count("/health answered")
+        # 300 s deadline, 30 s first sleep, 10 s between attempts.
+        self.assertGreaterEqual(attempts, 25)
+        self.assertLessEqual(attempts, 28)
+        self.assertIn("did not answer 200 within 5 minutes", proc.stdout)
+
 
 
 if __name__ == "__main__":

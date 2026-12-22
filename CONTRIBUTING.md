@@ -68,3 +68,7 @@ Other rules:
   unit of work per commit.
 - Code, comments, commit messages and docs in English.
 - Keep a pull request to one subject.
+- CI runs on every pull request and again on `main` after the merge. Once the
+  maintainer turns off Coolify's auto-deploy webhook (the cutover in
+  `docs/architecture.md`), production deploys only through a request that the Deploy workflow makes after
+  that run passes (Coolify builds `main` as it is then; see the residual race there).
