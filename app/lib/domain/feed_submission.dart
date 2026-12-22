@@ -1,7 +1,8 @@
 /// Submitting a podcast the user added by link to the open podcast index (S5).
 ///
 /// Pure Dart. The app never submits a private feed: stored credentials, URL
-/// userinfo or a secret-looking query parameter all refuse, without a request.
+/// userinfo, a secret-looking query parameter, a private path word or a
+/// paid-feed host all refuse, without a request.
 library;
 
 import 'dart:convert';
@@ -23,12 +24,43 @@ const secretQueryNames = <String>{
   'googleaccessid', 'x-goog-signature', 'x-goog-credential',
 };
 
+/// Whole words that, in a feed URL's path, mark a feed made for one listener
+/// or one paying audience. Mirrors `privatePathWords` in
+/// `server/internal/httpapi/submit.go`: keep both lists identical.
+const privatePathWords = <String>{
+  'private',
+  'token',
+  'secret',
+  'auth',
+  'premium',
+  'member',
+  'members',
+  'subscriber',
+  'subscribers',
+  'patron',
+  'patrons',
+};
+
+/// Hosts of members-only feeds (and their subdomains). Mirrors
+/// `paidFeedHosts` in `server/internal/httpapi/submit.go`.
+const paidFeedHosts = <String>[
+  'supercast.com',
+  'patreon.com',
+  'memberful.com',
+  'supportingcast.fm',
+];
+
+final _notWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+
 const _maxFeedUrlBytes = 2048;
 
-/// Whether [feedUrl] may be submitted: the server's `validSubmitURL`. http or
-/// https, a host, no userinfo, no whitespace or control characters, at most
-/// 2048 bytes, and no query parameter named in [secretQueryNames] (compared
-/// case-insensitively after percent-decoding).
+/// Whether [feedUrl] may be submitted or shared: the server's `validSubmitURL`
+/// without its `privateFeedURL`. http or https, a host, no userinfo, no
+/// whitespace or control characters, at most 2048 bytes, no query parameter
+/// named in [secretQueryNames] (compared case-insensitively after
+/// percent-decoding), no path word from [privatePathWords] (the decoded path
+/// split on anything but letters and digits, case-insensitively) and no host
+/// from [paidFeedHosts]. Long random ids alone do not count.
 bool isSubmittableFeedUrl(String feedUrl) {
   if (feedUrl.isEmpty || utf8.encode(feedUrl).length > _maxFeedUrlBytes) {
     return false;
@@ -51,6 +83,13 @@ bool isSubmittableFeedUrl(String feedUrl) {
     }
     if (secretQueryNames.contains(name.toLowerCase())) return false;
   }
+  var host = uri.host.toLowerCase();
+  if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+  if (paidFeedHosts.any((d) => host == d || host.endsWith('.$d'))) {
+    return false;
+  }
+  final path = uri.pathSegments.join('/').toLowerCase();
+  if (path.split(_notWord).any(privatePathWords.contains)) return false;
   return true;
 }
 

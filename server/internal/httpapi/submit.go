@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"blackholecast/server/internal/errsummary"
 	"blackholecast/server/internal/podcastindex"
@@ -58,18 +59,71 @@ func validSubmitURL(s string) bool {
 		return false
 	}
 	u, err := url.Parse(s)
-	if err != nil {
-		return false
-	}
-	for _, pair := range strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
+	return err == nil && !secretQuery(u.RawQuery)
+}
+
+func secretQuery(raw string) bool {
+	for _, pair := range strings.FieldsFunc(raw, func(r rune) bool { return r == '&' || r == ';' }) {
 		name, _, _ := strings.Cut(pair, "=")
 		if dec, err := url.QueryUnescape(name); err == nil {
 			name = dec
 		}
 		if secretQueryNames[strings.ToLower(name)] {
-			return false
+			return true
 		}
 	}
+	return false
+}
+
+// privatePathWords are whole words that, in a feed URL's path, mark a feed
+// made for one listener or one paying audience. The app keeps the same list
+// (app/lib/domain/feed_submission.dart).
+var privatePathWords = map[string]bool{
+	"private": true, "token": true, "secret": true, "auth": true, "premium": true,
+	"member": true, "members": true, "subscriber": true, "subscribers": true,
+	"patron": true, "patrons": true,
+}
+
+// paidFeedHosts are services that host members-only feeds; a feed on one of
+// them, or on a subdomain, is private. Same list in the app.
+var paidFeedHosts = []string{"supercast.com", "patreon.com", "memberful.com", "supportingcast.fm"}
+
+// privateFeedURL reports whether a feed URL looks like it belongs to one
+// listener: credentials, a secret-looking query name, a path word from
+// privatePathWords (the path is split on anything but letters and digits,
+// after percent-decoding, case-insensitively), or a host in paidFeedHosts.
+// Such a feed is never shared nor submitted to Podcast Index: once public, its
+// token is public for good. Long random ids alone do not count (many public
+// hosts use them).
+func privateFeedURL(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	if u.User != nil || secretQuery(u.RawQuery) {
+		return true
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	for _, d := range paidFeedHosts {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	notWord := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
+	for _, w := range strings.FieldsFunc(strings.ToLower(u.Path), notWord) {
+		if privatePathWords[w] {
+			return true
+		}
+	}
+	return false
+}
+
+// refusePrivateFeed answers 400 private_feed when feedURL is private.
+func refusePrivateFeed(w http.ResponseWriter, feedURL string) bool {
+	if !privateFeedURL(feedURL) {
+		return false
+	}
+	writeError(w, http.StatusBadRequest, "private_feed", "private feeds are never shared or submitted")
 	return true
 }
 
@@ -327,6 +381,9 @@ func (s *submissions) refundAdd(user string, at time.Time) {
 func (a *accounts) submitPodcast(w http.ResponseWriter, r *http.Request, sess store.Session) {
 	var body submitRequest
 	if !decodeBodyLimit(w, r, &body, maxSubmitBody) {
+		return
+	}
+	if refusePrivateFeed(w, body.FeedURL) {
 		return
 	}
 	if !validSubmitURL(body.FeedURL) {

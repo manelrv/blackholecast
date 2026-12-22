@@ -196,7 +196,7 @@ func shareLang(header string) string {
 
 // shareStrings are the texts of the pages in one language.
 type shareStrings struct {
-	Open, GetApp, FeedLead, FeedLink, Hint          string
+	Open, GetApp, Hint                              string
 	KindEpisode, KindPodcast, KindRadio             string
 	FallbackEpisode, FallbackPodcast, FallbackRadio string
 	From                                            string // before the podcast name of an episode
@@ -209,7 +209,7 @@ type shareStrings struct {
 
 var shareText = map[string]shareStrings{
 	"en": {
-		Open: "Open in BlackholeCast", GetApp: "Get the app", FeedLead: "Listen in any podcast app:", FeedLink: "RSS feed",
+		Open: "Open in BlackholeCast", GetApp: "Get the app",
 		Hint:        "If you have BlackholeCast, the button opens it. If not, get the app first.",
 		KindEpisode: "Episode", KindPodcast: "Podcast", KindRadio: "Radio station",
 		FallbackEpisode: "An episode shared with BlackholeCast", FallbackPodcast: "A podcast shared with BlackholeCast", FallbackRadio: "A radio station shared with BlackholeCast",
@@ -218,7 +218,7 @@ var shareText = map[string]shareStrings{
 		BusyTitle: "Please try again", BusyText: "This page is not available right now. Try again in a moment.",
 	},
 	"es": {
-		Open: "Abrir en BlackholeCast", GetApp: "Descargar la app", FeedLead: "Escúchalo en cualquier app de podcasts:", FeedLink: "feed RSS",
+		Open: "Abrir en BlackholeCast", GetApp: "Descargar la app",
 		Hint:        "Si tienes BlackholeCast, el botón la abre. Si no, descarga primero la app.",
 		KindEpisode: "Episodio", KindPodcast: "Podcast", KindRadio: "Emisora de radio",
 		FallbackEpisode: "Un episodio compartido con BlackholeCast", FallbackPodcast: "Un podcast compartido con BlackholeCast", FallbackRadio: "Una emisora de radio compartida con BlackholeCast",
@@ -227,7 +227,7 @@ var shareText = map[string]shareStrings{
 		BusyTitle: "Inténtalo de nuevo", BusyText: "Esta página no está disponible ahora mismo. Inténtalo de nuevo en un momento.",
 	},
 	"ca": {
-		Open: "Obre a BlackholeCast", GetApp: "Descarrega l'app", FeedLead: "Escolta'l en qualsevol app de podcasts:", FeedLink: "feed RSS",
+		Open: "Obre a BlackholeCast", GetApp: "Descarrega l'app",
 		Hint:        "Si tens BlackholeCast, el botó l'obre. Si no, descarrega primer l'app.",
 		KindEpisode: "Episodi", KindPodcast: "Podcast", KindRadio: "Emissora de ràdio",
 		FallbackEpisode: "Un episodi compartit amb BlackholeCast", FallbackPodcast: "Un podcast compartit amb BlackholeCast", FallbackRadio: "Una emissora de ràdio compartida amb BlackholeCast",
@@ -273,8 +273,8 @@ type pageData struct {
 	S          shareStrings
 	Landing    string
 	// the item page
-	Title, Description, Kind, PodcastTitle, Feed string
-	URL, Image                                   string // absolute
+	Title, Description, Kind, PodcastTitle string
+	URL, Image                             string // absolute
 	// Class is the state of the page (episode, podcast or radio) and Tint the
 	// colour bucket of its glow: one of the palettes of share.css.
 	Class string
@@ -466,7 +466,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	d.Image = s.cfg.shareURL(rec.Code) + "/cover" // always: the route serves the default when the cover is unusable
 	switch rec.Kind {
 	case "episode":
-		d.Kind, d.PodcastTitle, d.Feed, d.Description = t.KindEpisode, rec.PodcastTitle, rec.FeedURL, rec.Description
+		d.Kind, d.PodcastTitle, d.Description = t.KindEpisode, rec.PodcastTitle, rec.Description
 		d.Ring = &ringData{Mode: "still"}
 		at := 0
 		if m := r.URL.Query()["t"]; len(m) == 1 && shareMinute.MatchString(m[0]) {
@@ -483,7 +483,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case "podcast":
-		d.Kind, d.Feed, d.Description = t.KindPodcast, rec.FeedURL, rec.Description
+		d.Kind, d.Description = t.KindPodcast, rec.Description
 		d.Ring = &ringData{Mode: "dash"}
 	default:
 		d.Kind, d.Description = t.KindRadio, rec.Description

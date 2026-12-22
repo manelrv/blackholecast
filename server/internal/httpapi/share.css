@@ -96,8 +96,7 @@ progress::-webkit-progress-value { background: var(--corona); border-radius: 2px
 progress::-moz-progress-bar { background: var(--corona); }
 .desc { margin: 0 0 16px; max-width: 52ch; text-align: left; white-space: pre-line; opacity: .9; text-wrap: pretty;
   overflow-wrap: anywhere; }
-.hint, .feed { margin: 0 0 6px; max-width: 52ch; color: var(--muted); font-size: 13px; line-height: 18px; }
-.feed a { color: var(--text); overflow-wrap: anywhere; }
+.hint { margin: 0 0 6px; max-width: 52ch; color: var(--muted); font-size: 13px; line-height: 18px; }
 
 /* Phone: the actions are fixed at the bottom, like a play button. */
 .actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; gap: 10px;

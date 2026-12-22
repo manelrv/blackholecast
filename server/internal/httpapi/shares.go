@@ -183,6 +183,9 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrictBody(w, r, &req, maxShareBody) {
 		return
 	}
+	if (req.Kind == "episode" || req.Kind == "podcast") && req.FeedURL != nil && refusePrivateFeed(w, *req.FeedURL) {
+		return
+	}
 	s, msg := validateShare(req)
 	if msg != "" {
 		badRequest(w, msg)

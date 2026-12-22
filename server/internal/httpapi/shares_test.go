@@ -188,14 +188,8 @@ func TestShareCreateRejectsInvalidInput(t *testing.T) {
 		{"feedUrl not a URL", set("feedUrl", "feeds.example.com/show.xml")},
 		{"feedUrl ftp", set("feedUrl", "ftp://feeds.example.com/show.xml")},
 		{"feedUrl javascript", set("feedUrl", "javascript:alert(1)")},
-		{"feedUrl with userinfo", set("feedUrl", "https://user:pass@feeds.example.com/show.xml")},
 		{"feedUrl over 2048 bytes", set("feedUrl", "https://feeds.example.com/"+long(2048))},
 		{"feedUrl with a space", set("feedUrl", "https://feeds.example.com/a b.xml")},
-		{"feedUrl with token", set("feedUrl", "https://feeds.example.com/show.xml?token=abc")},
-		{"feedUrl with Token (case)", set("feedUrl", "https://feeds.example.com/show.xml?Token=abc")},
-		{"feedUrl with encoded secret name", set("feedUrl", "https://feeds.example.com/show.xml?%74oken=abc")},
-		{"feedUrl with a presigned signature", set("feedUrl", "https://b.s3.amazonaws.com/show.xml?X-Amz-Signature=abc&X-Amz-Expires=60")},
-		{"feedUrl with key and other params", set("feedUrl", "https://feeds.example.com/show.xml?a=1&key=abc")},
 		{"missing episodeGuid", del("episodeGuid")},
 		{"empty episodeGuid", set("episodeGuid", "")},
 		{"episodeGuid over 1024 bytes", set("episodeGuid", long(1025))},
@@ -221,6 +215,90 @@ func TestShareCreateRejectsInvalidInput(t *testing.T) {
 				t.Errorf("the error repeats the input: %s", rec.Body)
 			}
 		})
+	}
+}
+
+// privateFeeds are feed URLs that belong to one listener (S7): credentials,
+// a secret-looking query name, a path segment with a private word, or a host
+// of a paid-feed service.
+var privateFeeds = []string{
+	"https://user:pass@feeds.example.com/show.xml",
+	"https://user@feeds.example.com/show.xml",
+	"https://feeds.example.com/show.xml?token=abc",
+	"https://feeds.example.com/show.xml?Token=abc",
+	"https://feeds.example.com/show.xml?%74oken=abc",
+	"https://b.s3.amazonaws.com/show.xml?X-Amz-Signature=abc&X-Amz-Expires=60",
+	"https://feeds.example.com/show.xml?a=1&key=abc",
+	"https://feeds.example.com/private/abc123/feed.xml",
+	"https://feeds.example.com/show/token-abc123.xml",
+	"https://feeds.example.com/SECRET/abc.xml",
+	"https://feeds.example.com/auth/abc.xml",
+	"https://feeds.example.com/premium_feed/abc.xml",
+	"https://feeds.example.com/members/abc.xml",
+	"https://feeds.example.com/member/abc.xml",
+	"https://feeds.example.com/subscriber/abc.xml",
+	"https://feeds.example.com/subscribers/abc.xml",
+	"https://feeds.example.com/patron/abc.xml",
+	"https://feeds.example.com/patrons.xml",
+	"https://feeds.example.com/%70rivate/abc.xml",
+	"https://feeds.supercast.com/episodes/abc123.rss",
+	"https://show.supercast.com/feeds/abc123",
+	"https://www.patreon.com/rss/creator",
+	"https://patreon.com/rss/creator",
+	"https://feeds.memberful.com/abc.rss",
+	"https://show.supportingcast.fm/content/abc.rss",
+	"https://SHOW.Supercast.com./feeds/abc",
+}
+
+// publicFeeds have long ids or lookalike words and stay shareable.
+var publicFeeds = []string{
+	"https://feeds.acast.com/public/shows/69779e4cf4b515342e3b249c",
+	"https://anchor.fm/s/10e30d900/podcast/rss",
+	"https://rss.libsyn.com/shows/89874/destinations/444979.xml",
+	"https://feeds.ivoox.com/feed_fg_f142809_filtro_1.xml",
+	"https://feeds.example.com/privateer/tokens/keyword/authors/premiums/membership.xml",
+	"https://feeds.megaphone.fm/ABCD1234567890",
+	"https://notsupercast.com/feed.xml",
+	"https://supercast.com.example.org/feed.xml",
+}
+
+func TestShareCreateRefusesPrivateFeeds(t *testing.T) {
+	for _, kind := range []string{"episode", "podcast"} {
+		for _, u := range privateFeeds {
+			s := newShares()
+			body := episodeBody(func(m map[string]any) { m["feedUrl"] = u })
+			if kind == "podcast" {
+				b, _ := json.Marshal(map[string]string{"kind": "podcast", "feedUrl": u, "title": "T"})
+				body = string(b)
+			}
+			rec := postShare(shareAPI(s), body, "")
+			if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "private_feed" {
+				t.Errorf("%s %s: %d %s", kind, u, rec.Code, rec.Body)
+			}
+			if n := s.upserts.Load(); n != 0 {
+				t.Errorf("%s %s: a refused request reached the store %d times", kind, u, n)
+			}
+			if strings.Contains(rec.Body.String(), "abc") {
+				t.Errorf("%s %s: the error repeats the input: %s", kind, u, rec.Body)
+			}
+		}
+	}
+	for _, u := range publicFeeds {
+		if rec := postShare(shareAPI(newShares()), episodeBody(func(m map[string]any) { m["feedUrl"] = u }), ""); rec.Code != http.StatusCreated {
+			t.Errorf("%s: %d %s", u, rec.Code, rec.Body)
+		}
+	}
+}
+
+// A cover image is not a feed: a path word does not make it private, and a
+// signed cover URL stays a plain invalid request.
+func TestShareCreateCoverIsNotAFeed(t *testing.T) {
+	h := shareAPI(newShares())
+	if rec := postShare(h, episodeBody(func(m map[string]any) { m["imageUrl"] = "https://cdn.example.com/premium/members/cover.jpg" }), ""); rec.Code != http.StatusCreated {
+		t.Errorf("path words: %d %s", rec.Code, rec.Body)
+	}
+	if rec := postShare(h, episodeBody(func(m map[string]any) { m["imageUrl"] = "https://cdn.example.com/c.jpg?signature=abc" }), ""); rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" {
+		t.Errorf("signed cover: %d %s", rec.Code, rec.Body)
 	}
 }
 

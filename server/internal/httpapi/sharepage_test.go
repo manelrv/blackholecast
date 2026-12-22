@@ -113,14 +113,12 @@ func TestSharePageHasEscapedTitleAndPreviewMeta(t *testing.T) {
 		`Space &lt;b&gt;Talk&lt;/b&gt;`,
 		`Open in BlackholeCast`, `Get the app`, `href="https://blackholecast.com/"`,
 		`href="blackholecast://share/epiabc234"`, // same-site https never reaches the app: the button uses the scheme
-		`href="https://feeds.example.com/show.xml?a=1&amp;b=2"`,
-		`RSS feed`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
-	for _, bad := range []string{`<script`, `alert("x")`, `<b>Talk`, `javascript:`} {
+	for _, bad := range []string{`<script`, `alert("x")`, `<b>Talk`, `javascript:`, `feeds.example.com`, `RSS`} {
 		if strings.Contains(body, bad) {
 			t.Errorf("page holds the unescaped %q", bad)
 		}
@@ -149,11 +147,11 @@ func TestSharePageIsLocalizedByAcceptLanguage(t *testing.T) {
 		accept, lang string
 		wants        []string
 	}{
-		{"", "en", []string{"Open in BlackholeCast", "Get the app", "https://blackholecast.com/", "Listen in any podcast app"}},
+		{"", "en", []string{"Open in BlackholeCast", "Get the app", "https://blackholecast.com/"}},
 		{"fr-FR,fr;q=0.9", "en", []string{"Open in BlackholeCast"}},
 		{"*", "en", []string{"Open in BlackholeCast"}},
-		{"es-ES,es;q=0.9,en;q=0.8", "es", []string{"Abrir en BlackholeCast", "Descargar la app", "https://blackholecast.com/es/", "feed RSS"}},
-		{"ca", "ca", []string{"Obre a BlackholeCast", "Descarrega l&#39;app", "https://blackholecast.com/ca/", "feed RSS"}},
+		{"es-ES,es;q=0.9,en;q=0.8", "es", []string{"Abrir en BlackholeCast", "Descargar la app", "https://blackholecast.com/es/"}},
+		{"ca", "ca", []string{"Obre a BlackholeCast", "Descarrega l&#39;app", "https://blackholecast.com/ca/"}},
 		{"en;q=0.5, ca;q=0.9", "ca", []string{"Obre a BlackholeCast"}},
 		{"es;q=0, ca;q=0.1, en;q=0.05", "ca", []string{"Obre a BlackholeCast"}},
 		{"CA-ES", "ca", []string{"Obre a BlackholeCast"}},
@@ -195,8 +193,10 @@ func TestSharePageIsLocalizedByAcceptLanguage(t *testing.T) {
 func TestSharePageByKind(t *testing.T) {
 	h := shareSite(seeded(t, podcastShare(), radioShare(), store.Share{Code: "noimg2345", Kind: "podcast", FeedURL: "https://f.example.com/a.xml", Title: "No cover"}))
 	pod := page(h, "/podabc234", "").Body.String()
-	if !strings.Contains(pod, `href="https://feeds.example.com/show.xml"`) {
-		t.Error("podcast page lacks the public RSS link")
+	// The page never publishes the feed URL (S8): a feed shared before the
+	// private-feed rule may still carry a token.
+	if strings.Contains(pod, "feeds.example.com") || strings.Contains(pod, "RSS") {
+		t.Error("podcast page shows the feed URL")
 	}
 	radio := page(h, "/radabc234", "").Body.String()
 	if strings.Contains(radio, "RSS") || !strings.Contains(radio, `src="/radabc234/cover"`) || !strings.Contains(radio, `og:image" content="https://share.example.test/radabc234/cover"`) || !strings.Contains(radio, `content="summary_large_image"`) {
