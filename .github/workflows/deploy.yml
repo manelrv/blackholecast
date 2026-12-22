@@ -47,14 +47,14 @@ jobs:
           # The deploy is of whatever main is when Coolify builds (its deploy API
           # documents no commit parameter), so a run for an older commit must not
           # request a deploy: the newer commit's own CI run requests one if it
-          # passes.
+          # passes and that commit is still the head of main then.
           main_sha="$(gh api "repos/$REPO/commits/main" --jq .sha)"
           if [ -z "$main_sha" ]; then
             echo "::error::cannot read the head of main"
             exit 1
           fi
           if [ "$main_sha" != "$RUN_SHA" ]; then
-            echo "::notice::Skipped: CI passed for $RUN_SHA but main is now at $main_sha; the CI run of that commit requests its deploy if it passes."
+            echo "::notice::Skipped: CI passed for $RUN_SHA but main is now at $main_sha; the CI run of that commit requests a deploy if it passes and the commit is still the head of main."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
