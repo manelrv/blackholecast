@@ -59,6 +59,7 @@ func Format(s Snapshot, version string, now, started time.Time) (subject, body s
 		} else {
 			fmt.Fprintf(&b, "Share links stored: %d\n", s.SharesTotal)
 		}
+		fmt.Fprintf(&b, "Share links refused by the daily cap: %d\n", s.SharesRefused)
 	}
 
 	var rows []string

@@ -63,12 +63,17 @@ func run(addr string) error {
 	defer closeStore()
 	var announcements store.AnnouncementStore
 	var minBuilds store.MinBuildStore
+	var shares store.ShareStore
 	shareHost, shareOpts := shareSettings(os.Getenv)
 	shareExtra := append([]httpapi.Option{httpapi.WithStats(stats)}, shareOpts...)
+	// The report's mailer and address also carry the share cap alert (S5 of
+	// odd/tasks/launch-fixes.md); nil when the report is off.
+	rep := newReporter(os.Getenv, stats, time.Now)
 	if st != nil {
 		extra = append(extra, httpapi.WithStore(st))
 		if ss, ok := st.(store.ShareStore); ok {
-			shareOpts = append(shareOpts, httpapi.WithShares(ss))
+			shares = ss
+			shareOpts = append(shareOpts, httpapi.WithShares(withShareCapAlert(ss, rep)))
 			shareExtra = append(shareExtra, httpapi.WithShares(ss))
 		}
 		if as, ok := st.(store.AnnouncementStore); ok {
@@ -99,7 +104,7 @@ func run(addr string) error {
 	}
 
 	// Started after the store is open, so the report can read the share total.
-	if rep := newReporter(os.Getenv, stats, time.Now); rep != nil {
+	if rep != nil {
 		connectReport(rep, st, shareHost)
 		reported := make(chan struct{})
 		go func() { defer close(reported); rep.Run(ctx) }()
@@ -110,7 +115,7 @@ func run(addr string) error {
 	api := withShareHost(shareHost, newHandler(os.Getenv, extra...), newShareHandler(os.Getenv, shareExtra...))
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           withBackoffice(os.Getenv, api, announcements, inv, minBuilds, minInv),
+		Handler:           withBackoffice(os.Getenv, api, announcements, inv, minBuilds, minInv, shares),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

@@ -233,6 +233,26 @@ void main() {
       expect(item, isNull);
     });
 
+    test('a 410 (a link taken down) is null, like a 404', () async {
+      final item = await api(
+        (_) => http.Response('{"error":"share_removed"}', 410),
+      ).byCode('k3m9x2abq');
+      expect(item, isNull);
+    });
+
+    test('a 500 is a failure, not "not found"', () async {
+      await expectLater(
+        api((_) => http.Response('', 500)).byCode('k3m9x2abq'),
+        throwsA(
+          isA<SearchException>().having(
+            (e) => e.kind,
+            'kind',
+            SearchErrorKind.unavailable,
+          ),
+        ),
+      );
+    });
+
     test('a kind this version does not know, or a record without its '
         'identity, is not openable (null)', () async {
       for (final record in [

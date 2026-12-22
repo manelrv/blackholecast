@@ -311,5 +311,20 @@ void main() {
       );
       expect(podcastShare, findsNothing);
     });
+
+    testWidgets('a private path word or a paid-feed host (T11 S7)', (
+      tester,
+    ) async {
+      for (final url in [
+        'https://feeds.example.com/private/abc123/feed.xml',
+        'https://show.supercast.com/feeds/abc123',
+      ]) {
+        await pumpButton(
+          tester,
+          Podcast(feedUrl: Uri.parse(url), title: 'Paid'),
+        );
+        expect(podcastShare, findsNothing, reason: url);
+      }
+    });
   });
 }

@@ -269,7 +269,7 @@ func shrinkOnWhite(src image.Image, maxSide int) *image.RGBA {
 
 // serveCover answers GET /{code}/cover.
 func (s *shareSite) serveCover(w http.ResponseWriter, r *http.Request) {
-	rec, ok := s.record(w, r, r.PathValue("code"), false)
+	rec, ok := s.record(w, r, r.PathValue("code"), asBare)
 	if !ok {
 		return
 	}

@@ -123,13 +123,27 @@ func (s *shareSite) limited(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// How a refusal of record is written: a page, a JSON error, or a bare status.
+const (
+	asPage = iota
+	asJSON
+	asBare
+)
+
 // record loads the record of the request's code. When there is none (or the
 // code is malformed, which never reaches the store) it has already answered:
-// the 404 page when html, a bare 404 otherwise.
-func (s *shareSite) record(w http.ResponseWriter, r *http.Request, code string, html bool) (store.Share, bool) {
+// the 404 page for asPage, a bare 404 otherwise; a code that was taken down
+// answers 410 (the page, the share_removed JSON error, or a bare 410).
+func (s *shareSite) record(w http.ResponseWriter, r *http.Request, code string, as int) (store.Share, bool) {
 	fail := func(status int) (store.Share, bool) {
 		switch {
-		case html:
+		case status == http.StatusGone && as == asJSON:
+			w.Header().Set("Cache-Control", "no-store")
+			writeError(w, status, "share_removed", "this share link was removed")
+		case status == http.StatusGone && as == asBare:
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, "gone", status)
+		case as == asPage:
 			s.errorPage(w, r, status)
 		case status == http.StatusNotFound:
 			http.NotFound(w, r)
@@ -148,6 +162,8 @@ func (s *shareSite) record(w http.ResponseWriter, r *http.Request, code string, 
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return fail(http.StatusNotFound)
+	case errors.Is(err, store.ErrShareGone):
+		return fail(http.StatusGone)
 	case err != nil:
 		if r.Context().Err() != nil {
 			return store.Share{}, false
@@ -196,7 +212,7 @@ func shareLang(header string) string {
 
 // shareStrings are the texts of the pages in one language.
 type shareStrings struct {
-	Open, GetApp, FeedLead, FeedLink, Hint          string
+	Open, GetApp, Hint                              string
 	KindEpisode, KindPodcast, KindRadio             string
 	FallbackEpisode, FallbackPodcast, FallbackRadio string
 	From                                            string // before the podcast name of an episode
@@ -204,35 +220,39 @@ type shareStrings struct {
 	Since                                           string // "From 12:30": %s is the minute of the link
 	Start                                           string // label of the seek bar of an episode from its start
 	NotFoundTitle, NotFoundText                     string
+	GoneTitle, GoneText                             string
 	BusyTitle, BusyText                             string
 }
 
 var shareText = map[string]shareStrings{
 	"en": {
-		Open: "Open in BlackholeCast", GetApp: "Get the app", FeedLead: "Listen in any podcast app:", FeedLink: "RSS feed",
+		Open: "Open in BlackholeCast", GetApp: "Get the app",
 		Hint:        "If you have BlackholeCast, the button opens it. If not, get the app first.",
 		KindEpisode: "Episode", KindPodcast: "Podcast", KindRadio: "Radio station",
 		FallbackEpisode: "An episode shared with BlackholeCast", FallbackPodcast: "A podcast shared with BlackholeCast", FallbackRadio: "A radio station shared with BlackholeCast",
 		From: "from", OnAir: "On air", Since: "From %s", Start: "Start of the episode",
 		NotFoundTitle: "Link not found", NotFoundText: "This link does not exist or is no longer available.",
+		GoneTitle: "Link removed", GoneText: "This link was removed and is no longer available.",
 		BusyTitle: "Please try again", BusyText: "This page is not available right now. Try again in a moment.",
 	},
 	"es": {
-		Open: "Abrir en BlackholeCast", GetApp: "Descargar la app", FeedLead: "Escúchalo en cualquier app de podcasts:", FeedLink: "feed RSS",
+		Open: "Abrir en BlackholeCast", GetApp: "Descargar la app",
 		Hint:        "Si tienes BlackholeCast, el botón la abre. Si no, descarga primero la app.",
 		KindEpisode: "Episodio", KindPodcast: "Podcast", KindRadio: "Emisora de radio",
 		FallbackEpisode: "Un episodio compartido con BlackholeCast", FallbackPodcast: "Un podcast compartido con BlackholeCast", FallbackRadio: "Una emisora de radio compartida con BlackholeCast",
 		From: "de", OnAir: "En directo", Since: "Desde el %s", Start: "Inicio del episodio",
 		NotFoundTitle: "Enlace no encontrado", NotFoundText: "Este enlace no existe o ya no está disponible.",
+		GoneTitle: "Enlace retirado", GoneText: "Este enlace se ha retirado y ya no está disponible.",
 		BusyTitle: "Inténtalo de nuevo", BusyText: "Esta página no está disponible ahora mismo. Inténtalo de nuevo en un momento.",
 	},
 	"ca": {
-		Open: "Obre a BlackholeCast", GetApp: "Descarrega l'app", FeedLead: "Escolta'l en qualsevol app de podcasts:", FeedLink: "feed RSS",
+		Open: "Obre a BlackholeCast", GetApp: "Descarrega l'app",
 		Hint:        "Si tens BlackholeCast, el botó l'obre. Si no, descarrega primer l'app.",
 		KindEpisode: "Episodi", KindPodcast: "Podcast", KindRadio: "Emissora de ràdio",
 		FallbackEpisode: "Un episodi compartit amb BlackholeCast", FallbackPodcast: "Un podcast compartit amb BlackholeCast", FallbackRadio: "Una emissora de ràdio compartida amb BlackholeCast",
 		From: "de", OnAir: "En directe", Since: "Des del %s", Start: "Inici de l'episodi",
 		NotFoundTitle: "Enllaç no trobat", NotFoundText: "Aquest enllaç no existeix o ja no està disponible.",
+		GoneTitle: "Enllaç retirat", GoneText: "Aquest enllaç s'ha retirat i ja no està disponible.",
 		BusyTitle: "Torna-ho a provar", BusyText: "Aquesta pàgina no està disponible ara mateix. Torna-ho a provar d'aquí a un moment.",
 	},
 }
@@ -273,8 +293,8 @@ type pageData struct {
 	S          shareStrings
 	Landing    string
 	// the item page
-	Title, Description, Kind, PodcastTitle, Feed string
-	URL, Image                                   string // absolute
+	Title, Description, Kind, PodcastTitle string
+	URL, Image                             string // absolute
 	// Class is the state of the page (episode, podcast or radio) and Tint the
 	// colour bucket of its glow: one of the palettes of share.css.
 	Class string
@@ -395,13 +415,17 @@ func (s *shareSite) render(w http.ResponseWriter, status int, cache string, d pa
 	_, _ = w.Write(buf.Bytes())
 }
 
-// errorPage is the page of a refusal (404, 429, 503): the reason and "Get the
+// errorPage is the page of a refusal (404, 410, 429, 503): the reason and "Get the
 // app".
 func (s *shareSite) errorPage(w http.ResponseWriter, r *http.Request, status int) {
 	lang := shareLang(r.Header.Get("Accept-Language"))
 	t := shareText[lang]
 	d := pageData{Lang: lang, S: t, Landing: siteURL[lang], NotFound: true, Class: "notfound", Tint: defaultCoverTint(), Heading: t.NotFoundTitle, Text: t.NotFoundText}
-	if status != http.StatusNotFound {
+	switch status {
+	case http.StatusNotFound:
+	case http.StatusGone:
+		d.Heading, d.Text = t.GoneTitle, t.GoneText
+	default:
 		d.Heading, d.Text = t.BusyTitle, t.BusyText
 	}
 	s.render(w, status, "no-store", d)
@@ -448,7 +472,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 		s.serveJSON(w, r, base)
 		return
 	}
-	rec, ok := s.record(w, r, code, true)
+	rec, ok := s.record(w, r, code, asPage)
 	if !ok {
 		return
 	}
@@ -458,7 +482,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	if m := r.URL.Query()["t"]; len(m) == 1 && rec.Kind == "episode" && shareMinute.MatchString(m[0]) {
 		url += "?t=" + m[0] // digits only: nothing else of the query reaches the page
 	}
-	d := pageData{Lang: lang, Code: rec.Code, S: t, Landing: siteURL[lang], Title: rec.Title, URL: url, Class: rec.Kind, Tint: defaultCoverTint()}
+	d := pageData{Lang: lang, Code: rec.Code, S: t, Landing: siteURL[lang], Title: withoutFeedURL(rec.Title, rec.FeedURL), URL: url, Class: rec.Kind, Tint: defaultCoverTint()}
 	if rec.Tint != nil {
 		d.Tint = *rec.Tint
 	}
@@ -466,7 +490,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 	d.Image = s.cfg.shareURL(rec.Code) + "/cover" // always: the route serves the default when the cover is unusable
 	switch rec.Kind {
 	case "episode":
-		d.Kind, d.PodcastTitle, d.Feed, d.Description = t.KindEpisode, rec.PodcastTitle, rec.FeedURL, rec.Description
+		d.Kind, d.PodcastTitle, d.Description = t.KindEpisode, withoutFeedURL(rec.PodcastTitle, rec.FeedURL), withoutFeedURL(rec.Description, rec.FeedURL)
 		d.Ring = &ringData{Mode: "still"}
 		at := 0
 		if m := r.URL.Query()["t"]; len(m) == 1 && shareMinute.MatchString(m[0]) {
@@ -483,11 +507,14 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case "podcast":
-		d.Kind, d.Feed, d.Description = t.KindPodcast, rec.FeedURL, rec.Description
+		d.Kind, d.Description = t.KindPodcast, withoutFeedURL(rec.Description, rec.FeedURL)
 		d.Ring = &ringData{Mode: "dash"}
 	default:
 		d.Kind, d.Description = t.KindRadio, rec.Description
 		d.Ring = &ringData{Mode: "pulse"}
+	}
+	if d.Title == "" {
+		d.Title = d.Kind // a title that was only the feed URL: the kind label stands in
 	}
 	if d.Description == "" {
 		d.Description = d.fallback()
@@ -499,7 +526,7 @@ func (s *shareSite) servePage(w http.ResponseWriter, r *http.Request) {
 // Share schema of GET /v1/shares/{code}, with no app token, under the page
 // rate limit and logging nothing per visit.
 func (s *shareSite) serveJSON(w http.ResponseWriter, r *http.Request, code string) {
-	rec, ok := s.record(w, r, code, false)
+	rec, ok := s.record(w, r, code, asJSON)
 	if !ok {
 		return
 	}
@@ -552,4 +579,14 @@ func writeWellKnown(w http.ResponseWriter, v any) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", fmt.Sprint(len(b)))
 	_, _ = w.Write(b)
+}
+
+// withoutFeedURL is desc with every copy of feedURL removed: the page never
+// shows the feed URL (launch fix T11, S8), and a record made before the
+// private-feed rule may hold a token in it. The JSON keeps the record as is.
+func withoutFeedURL(desc, feedURL string) string {
+	if feedURL == "" {
+		return desc
+	}
+	return strings.TrimSpace(strings.ReplaceAll(desc, feedURL, ""))
 }

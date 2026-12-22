@@ -47,13 +47,42 @@ final refused = <String, String>{
   'azure sas': 'https://a.blob.core.windows.net/c/f.xml?sv=2022-11-02&se=2030-01-01&sp=r&sig=abc',
   'se+sp+sig': 'https://a.example/f.xml?se=1&sp=r&SIG=abc',
   'encoded amz': 'https://a.example/f.xml?X%2DAmz%2DSignature=abc',
+  // Private feeds by path word or paid-feed host (T11 S7), mirror of
+  // `privateFeeds` in server/internal/httpapi/shares_test.go.
+  'path private': 'https://feeds.example.com/private/abc123/feed.xml',
+  'path token': 'https://feeds.example.com/show/token-abc123.xml',
+  'path upper': 'https://feeds.example.com/SECRET/abc.xml',
+  'path auth': 'https://feeds.example.com/auth/abc.xml',
+  'path premium': 'https://feeds.example.com/premium_feed/abc.xml',
+  'path members': 'https://feeds.example.com/members/abc.xml',
+  'path member': 'https://feeds.example.com/member/abc.xml',
+  'path subscriber': 'https://feeds.example.com/subscriber/abc.xml',
+  'path subscribers': 'https://feeds.example.com/subscribers/abc.xml',
+  'path patron': 'https://feeds.example.com/patron/abc.xml',
+  'path patrons': 'https://feeds.example.com/patrons.xml',
+  'path encoded': 'https://feeds.example.com/%70rivate/abc.xml',
+  'supercast': 'https://feeds.supercast.com/episodes/abc123.rss',
+  'supercast sub': 'https://show.supercast.com/feeds/abc123',
+  'patreon www': 'https://www.patreon.com/rss/creator',
+  'patreon': 'https://patreon.com/rss/creator',
+  'memberful': 'https://feeds.memberful.com/abc.rss',
+  'supportingcast': 'https://show.supportingcast.fm/content/abc.rss',
+  'host case and dot': 'https://SHOW.Supercast.com./feeds/abc',
 };
 
 final accepted = <String>[
   'https://a.example/feed.xml',
   'http://a.example/feed?format=rss&page=2',
   'https://a.example/feed?tokens=1&keyword=2&identity=3&passport=4',
-  'https://a.example/token/key/secret/feed.xml',
+  'https://a.example/tokens/keyword/privateer/feed.xml',
+  'https://feeds.acast.com/public/shows/69779e4cf4b515342e3b249c',
+  'https://anchor.fm/s/10e30d900/podcast/rss',
+  'https://rss.libsyn.com/shows/89874/destinations/444979.xml',
+  'https://feeds.ivoox.com/feed_fg_f142809_filtro_1.xml',
+  'https://feeds.example.com/privateer/tokens/keyword/authors/premiums/membership.xml',
+  'https://feeds.megaphone.fm/ABCD1234567890',
+  'https://notsupercast.com/feed.xml',
+  'https://supercast.com.example.org/feed.xml',
   'https://a.example/feed?expires=1&sp=r&se=2&sv=3',
   'https://a.example/feed.xml#token=1',
 ];
@@ -89,6 +118,23 @@ class Rig {
 }
 
 void main() {
+  test('decoded path boundaries match the server without throwing', () {
+    // Go splits on anything but Unicode letters and decimal digits, and an
+    // invalid UTF-8 byte is a boundary too.
+    expect(
+      isSubmittableFeedUrl('https://feeds.example.org/private%C2%B2/rss'),
+      isFalse,
+    );
+    expect(
+      isSubmittableFeedUrl('https://feeds.example.org/%FF-token/rss'),
+      isFalse,
+    );
+    expect(
+      isSubmittableFeedUrl('https://feeds.example.org/%FFshow/rss'),
+      isTrue,
+    );
+  });
+
   group('isSubmittableFeedUrl (mirror of the server rules)', () {
     for (final e in refused.entries) {
       test(

@@ -16,7 +16,7 @@ const pageTemplates = `
 
 {{define "list"}}{{template "head"}}
 <h1>Announcements</h1>
-<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a>{{if .MinBuilds}} <a href="/min-build">Minimum app build</a>{{end}}</p>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a>{{if .MinBuilds}} <a href="/min-build">Minimum app build</a>{{end}}{{if .Shares}} <a href="/shares">Shares</a>{{end}}</p>
 <section id="current"><h2>Current</h2>{{template "rows" .Current}}</section>
 <section id="scheduled"><h2>Scheduled</h2>{{template "rows" .Scheduled}}</section>
 <section id="ended"><h2>Ended</h2>{{template "rows" .Ended}}</section>
@@ -32,6 +32,27 @@ const pageTemplates = `
 <td><form method="post" action="/min-build"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="platform" value="{{.Platform}}">
 <input type="text" name="min_build" value="{{.Value}}" inputmode="numeric" aria-label="Minimum build for {{.Platform}}"> <button type="submit">Save</button></form></td></tr>
 {{end}}</tbody></table>
+{{template "foot"}}{{end}}
+
+{{define "shares"}}{{template "head"}}
+<h1>Shares</h1>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. <a href="/">Announcements</a></p>
+<p>Take a share link down by its code (the part after the host in the link, like <code>k7m2q9xwd</code>). Its page, its data and its cover then answer 410 Gone and the code is never used again.</p>
+<h2>Daily cap</h2>
+<p>The whole server creates at most this many new share links per UTC day; over it, new links are refused until midnight UTC (links that already exist keep working, and sharing an item that has a link still answers with it). One email goes to the report address the first time the cap is hit each day. A change applies to the next share link created.</p>
+<p id="share-cap-today">New share links today (UTC): {{.Today}} of {{.Cap}}</p>
+<form method="post" action="/shares/cap"><input type="hidden" name="csrf" value="{{.CSRF}}"><label>Daily cap <input type="text" name="daily_cap" value="{{.CapTyped}}" inputmode="numeric" maxlength="6"></label> <button type="submit">Save</button></form>
+<h2>Take down a link</h2>
+{{if .Done}}<p role="status">The share link was taken down. A copy cached before this may still be served: the page for up to five minutes, the cover for up to a day. If it is urgent, purge <code>https://share.blackholecast.com/&lt;code&gt;</code> and <code>https://share.blackholecast.com/&lt;code&gt;/cover</code> in Cloudflare.</p>{{end}}
+{{if .Error}}<p class="error" id="err-code" role="alert">{{.Error}}</p>{{end}}
+<form method="get" action="/shares/takedown"><label>Code <input type="text" name="code" value="{{.Code}}" maxlength="64" required></label> <button type="submit">Look up</button></form>
+{{template "foot"}}{{end}}
+
+{{define "takedown"}}{{template "head"}}
+<h1>Take down share</h1>
+<p>Take down <code>{{.Code}}</code>: {{.Kind}} <strong>{{.Title}}</strong>{{if .Podcast}} (podcast: {{.Podcast}}){{end}}? Its page, data and cover answer 410 Gone from now on and the code is never used again. A copy cached before this may still be served: the page for up to five minutes, the cover for up to a day, in browsers and in Cloudflare. If it is urgent, purge <code>https://share.blackholecast.com/{{.Code}}</code> and <code>https://share.blackholecast.com/{{.Code}}/cover</code> in Cloudflare. This cannot be undone.</p>
+<form method="post" action="/shares/takedown"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="code" value="{{.Code}}">
+<button type="submit">Take down</button> <a href="/shares">Cancel</a></form>
 {{template "foot"}}{{end}}
 
 {{define "confirm"}}{{template "head"}}

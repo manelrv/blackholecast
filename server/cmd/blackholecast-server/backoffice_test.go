@@ -31,13 +31,13 @@ func TestBackofficeIsOffUnlessFullyConfigured(t *testing.T) {
 		"nothing set": {},
 		"no AUD":      {"BLACKHOLECAST_ADMIN_HOST": full["BLACKHOLECAST_ADMIN_HOST"], "BLACKHOLECAST_ADMIN_TEAM_DOMAIN": full["BLACKHOLECAST_ADMIN_TEAM_DOMAIN"]},
 	} {
-		h := withBackoffice(func(k string) string { return env[k] }, api, storetest.NewFake(), inv, nil, &httpapi.MinBuildInvalidator{})
+		h := withBackoffice(func(k string) string { return env[k] }, api, storetest.NewFake(), inv, nil, &httpapi.MinBuildInvalidator{}, nil)
 		if got := statusOn(h, "admin.example.com", "/"); got != http.StatusNotFound {
 			t.Errorf("%s: GET / on the admin host = %d, want 404", name, got)
 		}
 	}
 	// Configured, but without a database: still off.
-	h := withBackoffice(func(k string) string { return full[k] }, api, nil, inv, nil, &httpapi.MinBuildInvalidator{})
+	h := withBackoffice(func(k string) string { return full[k] }, api, nil, inv, nil, &httpapi.MinBuildInvalidator{}, nil)
 	if got := statusOn(h, "admin.example.com", "/"); got != http.StatusNotFound {
 		t.Errorf("no store: %d, want 404", got)
 	}
@@ -50,7 +50,7 @@ func TestBackofficeOwnsItsHostAndNothingElse(t *testing.T) {
 		"BLACKHOLECAST_ADMIN_AUD":         "aud",
 	}
 	api := newHandler(func(string) string { return "" })
-	h := withBackoffice(func(k string) string { return env[k] }, api, storetest.NewFake(), &httpapi.AnnouncementsInvalidator{}, nil, &httpapi.MinBuildInvalidator{})
+	h := withBackoffice(func(k string) string { return env[k] }, api, storetest.NewFake(), &httpapi.AnnouncementsInvalidator{}, nil, &httpapi.MinBuildInvalidator{}, nil)
 	if got := statusOn(h, "admin.example.com", "/"); got != http.StatusForbidden {
 		t.Errorf("admin host without a token = %d, want 403", got)
 	}
@@ -97,7 +97,7 @@ func TestMinimumBuildIsWiredIntoTheServer(t *testing.T) {
 		"BLACKHOLECAST_ADMIN_TEAM_DOMAIN": "https://team.cloudflareaccess.com",
 		"BLACKHOLECAST_ADMIN_AUD":         "aud",
 	}
-	h := withBackoffice(func(k string) string { return env[k] }, api, fake, &httpapi.AnnouncementsInvalidator{}, fake, &httpapi.MinBuildInvalidator{})
+	h := withBackoffice(func(k string) string { return env[k] }, api, fake, &httpapi.AnnouncementsInvalidator{}, fake, &httpapi.MinBuildInvalidator{}, nil)
 	if got := statusOn(h, "admin.example.com", "/min-build"); got != http.StatusForbidden {
 		t.Errorf("/min-build on the admin host without a token = %d, want 403", got)
 	}

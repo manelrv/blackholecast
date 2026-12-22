@@ -145,13 +145,28 @@ func TestSubmitValidation(t *testing.T) {
 		"azure sas":      submitBody("https://a.blob.core.windows.net/c/f.xml?sv=2022-11-02&se=2030-01-01&sp=r&sig=abc"),
 		"se+sp+sig":      submitBody("https://a.example/f.xml?se=1&sp=r&SIG=abc"),
 		"encoded amz":    submitBody("https://a.example/f.xml?X%2DAmz%2DSignature=abc"),
+		"path private":   submitBody("https://a.example/private/abc/feed.xml"),
+		"path token":     submitBody("https://a.example/feeds/token-abc.xml"),
+		"path members":   submitBody("https://a.example/Members/abc.xml"),
+		"supercast":      submitBody("https://show.supercast.com/feeds/abc"),
+		"patreon":        submitBody("https://www.patreon.com/rss/creator"),
 	}
+	// What was refused before T11 (malformed, credentials, secret query names)
+	// stays an invalid request; a valid URL with a private path word or on a
+	// paid-feed host is a private feed (S7).
+	private := map[string]bool{"path private": true, "path token": true, "path members": true, "supercast": true, "patreon": true}
+	cases["ftp private path"] = submitBody("ftp://a.example/private/feed")
+	cases["space private path"] = submitBody("https://a.example/private/a b")
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeSubmitter{}
 			e := newEnv(t, httpapi.WithSubmitter(f))
 			tok := e.signIn("a@example.com", "d").AccessToken
-			e.wantError(e.call("POST", "/v1/podcasts/submit", body, bearer(tok)), 400, "invalid_request")
+			want := "invalid_request"
+			if private[name] {
+				want = "private_feed"
+			}
+			e.wantError(e.call("POST", "/v1/podcasts/submit", body, bearer(tok)), 400, want)
 			if l, a := f.counts(); l+a != 0 {
 				t.Error("upstream called for an invalid request")
 			}
@@ -164,7 +179,8 @@ func TestSubmitAcceptsPlainAndLookalikeQueries(t *testing.T) {
 		"https://a.example/feed.xml",
 		"http://a.example/feed?format=rss&page=2",
 		"https://a.example/feed?tokens=1&keyword=2&identity=3&passport=4", // names that merely contain a word
-		"https://a.example/token/key/secret/feed.xml",                     // path words are fine
+		"https://a.example/tokens/keyword/privateer/feed.xml",             // path words that merely contain a word
+		"https://feeds.acast.com/public/shows/69779e4cf4b515342e3b249c",   // long public ids
 		"https://a.example/feed?expires=1&sp=r&se=2&sv=3",                 // expiry-like names without a signature
 	} {
 		e := newEnv(t, httpapi.WithSubmitter(&fakeSubmitter{}))

@@ -25,6 +25,21 @@ Episode episode({String? description, Uri? image, Duration? duration}) =>
     );
 
 void main() {
+  test('feed-only path rules do not drop public artwork (T11 S7)', () {
+    const logo = 'https://cdn.example.org/premium/members/logo.jpg';
+    const station = RadioStation(
+      id: 'curated:rne',
+      name: 'RNE',
+      streamUrl: 'https://radio.example.org/live',
+      favicon: logo,
+    );
+    expect(
+      ShareRequest.podcast(podcast(image: logo)).toJson()['imageUrl'],
+      logo,
+    );
+    expect(ShareRequest.radio(station).toJson()['imageUrl'], logo);
+  });
+
   group('ShareRequest', () {
     test('episode: feed, guid, titles, cover and plain-text notes', () {
       final r = ShareRequest.episode(

@@ -113,14 +113,12 @@ func TestSharePageHasEscapedTitleAndPreviewMeta(t *testing.T) {
 		`Space &lt;b&gt;Talk&lt;/b&gt;`,
 		`Open in BlackholeCast`, `Get the app`, `href="https://blackholecast.com/"`,
 		`href="blackholecast://share/epiabc234"`, // same-site https never reaches the app: the button uses the scheme
-		`href="https://feeds.example.com/show.xml?a=1&amp;b=2"`,
-		`RSS feed`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
-	for _, bad := range []string{`<script`, `alert("x")`, `<b>Talk`, `javascript:`} {
+	for _, bad := range []string{`<script`, `alert("x")`, `<b>Talk`, `javascript:`, `feeds.example.com`, `RSS`} {
 		if strings.Contains(body, bad) {
 			t.Errorf("page holds the unescaped %q", bad)
 		}
@@ -149,11 +147,11 @@ func TestSharePageIsLocalizedByAcceptLanguage(t *testing.T) {
 		accept, lang string
 		wants        []string
 	}{
-		{"", "en", []string{"Open in BlackholeCast", "Get the app", "https://blackholecast.com/", "Listen in any podcast app"}},
+		{"", "en", []string{"Open in BlackholeCast", "Get the app", "https://blackholecast.com/"}},
 		{"fr-FR,fr;q=0.9", "en", []string{"Open in BlackholeCast"}},
 		{"*", "en", []string{"Open in BlackholeCast"}},
-		{"es-ES,es;q=0.9,en;q=0.8", "es", []string{"Abrir en BlackholeCast", "Descargar la app", "https://blackholecast.com/es/", "feed RSS"}},
-		{"ca", "ca", []string{"Obre a BlackholeCast", "Descarrega l&#39;app", "https://blackholecast.com/ca/", "feed RSS"}},
+		{"es-ES,es;q=0.9,en;q=0.8", "es", []string{"Abrir en BlackholeCast", "Descargar la app", "https://blackholecast.com/es/"}},
+		{"ca", "ca", []string{"Obre a BlackholeCast", "Descarrega l&#39;app", "https://blackholecast.com/ca/"}},
 		{"en;q=0.5, ca;q=0.9", "ca", []string{"Obre a BlackholeCast"}},
 		{"es;q=0, ca;q=0.1, en;q=0.05", "ca", []string{"Obre a BlackholeCast"}},
 		{"CA-ES", "ca", []string{"Obre a BlackholeCast"}},
@@ -195,8 +193,10 @@ func TestSharePageIsLocalizedByAcceptLanguage(t *testing.T) {
 func TestSharePageByKind(t *testing.T) {
 	h := shareSite(seeded(t, podcastShare(), radioShare(), store.Share{Code: "noimg2345", Kind: "podcast", FeedURL: "https://f.example.com/a.xml", Title: "No cover"}))
 	pod := page(h, "/podabc234", "").Body.String()
-	if !strings.Contains(pod, `href="https://feeds.example.com/show.xml"`) {
-		t.Error("podcast page lacks the public RSS link")
+	// The page never publishes the feed URL (S8): a feed shared before the
+	// private-feed rule may still carry a token.
+	if strings.Contains(pod, "feeds.example.com") || strings.Contains(pod, "RSS") {
+		t.Error("podcast page shows the feed URL")
 	}
 	radio := page(h, "/radabc234", "").Body.String()
 	if strings.Contains(radio, "RSS") || !strings.Contains(radio, `src="/radabc234/cover"`) || !strings.Contains(radio, `og:image" content="https://share.example.test/radabc234/cover"`) || !strings.Contains(radio, `content="summary_large_image"`) {
@@ -946,5 +946,125 @@ func TestShareJSONLogsNothingAndSharesThePageLimit(t *testing.T) {
 	}
 	if logs.Len() != 0 {
 		t.Errorf("log lines for visits: %s", logs.String())
+	}
+}
+
+// takenDown seeds a store with the three kinds and takes the episode down.
+func takenDown(t *testing.T) *storetest.Fake {
+	t.Helper()
+	f := seeded(t, episodeShare(), podcastShare())
+	if err := f.TakeDownShare(context.Background(), episodeShare().Code, t0); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestShareTakenDownPageIs410PageWithGetTheApp(t *testing.T) {
+	h := shareSite(takenDown(t))
+	for lang, want := range map[string]string{"en": "Get the app", "es": "Descargar la app", "ca": "Descarrega l&#39;app"} {
+		rec := page(h, "/epiabc234?t=90", lang)
+		body := rec.Body.String()
+		if rec.Code != http.StatusGone || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" ||
+			rec.Header().Get("Cache-Control") != "no-store" ||
+			!strings.Contains(body, want) || !strings.Contains(body, `<meta name="robots" content="noindex">`) ||
+			strings.Contains(body, "og:image") || strings.Contains(body, "epiabc234") || strings.Contains(body, "feeds.example.com") {
+			t.Errorf("%s: %d %q cache %q\n%s", lang, rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"), body)
+		}
+	}
+	// Its own text, not the 404 one, in each language.
+	for lang, notFound := range map[string]string{"en": "does not exist", "es": "no existe", "ca": "no existeix"} {
+		if body := page(h, "/epiabc234", lang).Body.String(); strings.Contains(body, notFound) {
+			t.Errorf("%s: the 410 page says the link does not exist", lang)
+		}
+	}
+	for lang, want := range map[string]string{"en": "removed", "es": "retirado", "ca": "retirat"} {
+		if body := page(h, "/epiabc234", lang).Body.String(); !strings.Contains(body, want) {
+			t.Errorf("%s: the 410 page lacks %q", lang, want)
+		}
+	}
+}
+
+func TestShareTakenDownJSONAndCoverAre410(t *testing.T) {
+	h := shareSite(takenDown(t))
+	rec := page(h, "/epiabc234.json", "")
+	if rec.Code != http.StatusGone || errorCode(t, rec) != "share_removed" || rec.Header().Get("Cache-Control") != "no-store" ||
+		strings.Contains(rec.Body.String(), "feeds.example.com") {
+		t.Errorf("json: %d %s", rec.Code, rec.Body)
+	}
+	rec = page(h, "/epiabc234/cover", "")
+	if rec.Code != http.StatusGone || strings.HasPrefix(rec.Header().Get("Content-Type"), "image/") || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("cover: %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"))
+	}
+	// The other record is untouched.
+	for _, target := range []string{"/podabc234", "/podabc234.json", "/podabc234/cover"} {
+		if rec := page(h, target, ""); rec.Code != http.StatusOK {
+			t.Errorf("%s: %d", target, rec.Code)
+		}
+	}
+}
+
+// S8: the feed URL never reaches the HTML, not even through a description
+// that quotes it (a record made before the private-feed rule may carry a
+// token); the JSON keeps it for the app.
+func TestShareHTMLDoesNotRepeatFeedURLFromDescription(t *testing.T) {
+	for _, rec := range []store.Share{episodeShare(), podcastShare()} {
+		rec.FeedURL = "https://feeds.example.org/launch.xml"
+		rec.Description = "Subscribe to the RSS at " + rec.FeedURL + " today"
+		h := shareSite(seeded(t, rec))
+		r := page(h, "/"+rec.Code, "en")
+		if r.Code != 200 || strings.Contains(r.Body.String(), rec.FeedURL) || !strings.Contains(r.Body.String(), "Subscribe to the RSS at") {
+			t.Errorf("%s HTML: status=%d, contains feed=%t", rec.Kind, r.Code, strings.Contains(r.Body.String(), rec.FeedURL))
+		}
+		r = page(h, "/"+rec.Code+".json", "")
+		if r.Code != 200 || decodeShare(t, r)["feedUrl"] != rec.FeedURL {
+			t.Errorf("%s JSON: status=%d body=%s", rec.Kind, r.Code, r.Body)
+		}
+	}
+}
+
+// The page also never shows the feed URL when the title or the podcast title
+// quotes it, in any place they appear; the JSON keeps them as stored.
+func TestShareHTMLDoesNotRepeatFeedURLFromTitles(t *testing.T) {
+	const feed = "https://feeds.example.org/launch.xml"
+	for _, rec := range []store.Share{episodeShare(), podcastShare()} {
+		rec.FeedURL = feed
+		rec.Title = "Hear " + feed + " now"
+		rec.PodcastTitle = "Show at " + feed
+		if rec.Kind == "podcast" {
+			rec.PodcastTitle = ""
+		}
+		h := shareSite(seeded(t, rec))
+		r := page(h, "/"+rec.Code, "en")
+		body := r.Body.String()
+		if r.Code != 200 || strings.Contains(body, feed) {
+			t.Errorf("%s HTML: status=%d, contains feed=%t\n%s", rec.Kind, r.Code, strings.Contains(body, feed), body)
+		}
+		for _, want := range []string{"<title>Hear  now · BlackholeCast</title>", `og:title" content="Hear  now"`, `twitter:title" content="Hear  now"`, "<h1>Hear  now</h1>"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s HTML lacks %q", rec.Kind, want)
+			}
+		}
+		if rec.Kind == "episode" && !strings.Contains(body, "<strong>Show at</strong>") {
+			t.Errorf("episode HTML lacks the podcast line without the feed")
+		}
+		j := decodeShare(t, page(h, "/"+rec.Code+".json", ""))
+		if j["title"] != rec.Title || j["feedUrl"] != feed {
+			t.Errorf("%s JSON changed: %v", rec.Kind, j)
+		}
+	}
+}
+
+// A title that was only the feed URL leaves nothing to show: the page uses the
+// kind label, and the podcast line is dropped.
+func TestShareHTMLTitleThatWasOnlyTheFeedURLFallsBack(t *testing.T) {
+	const feed = "https://feeds.example.org/launch.xml"
+	rec := episodeShare()
+	rec.FeedURL, rec.Title, rec.PodcastTitle = feed, feed, feed
+	body := page(shareSite(seeded(t, rec)), "/"+rec.Code, "en").Body.String()
+	if strings.Contains(body, feed) || strings.Contains(body, "<h1></h1>") || strings.Contains(body, "<title> ·") || strings.Contains(body, `class="from"`) {
+		t.Errorf("empty titles shown:\n%s", body)
+	}
+	if !strings.Contains(body, "<h1>Episode</h1>") {
+		t.Errorf("no fallback heading:\n%s", body)
 	}
 }

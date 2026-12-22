@@ -1847,12 +1847,19 @@ paths:
         and `submitted` when it was just added.
 
 
-        Refused with `400 invalid_request` (the app never sends these either):
-        a URL that is not an http or https URL of at most 2048 bytes with a
-        host, one with userinfo (`https://user:password@host/`), or one with a
-        query parameter whose name suggests a secret: `token`, `key`, `auth`,
-        `secret`, `sig`, `signature`, `password`, `pass`, `user`, `uid` or
-        `id_token`, compared case-insensitively.
+        Refused with `400 invalid_request` (checked first) when the URL is
+        not an http or https URL of at most 2048 bytes with a host, has
+        whitespace or control characters, has userinfo
+        (`https://user:password@host/`), or has a query parameter whose name
+        suggests a secret (`token`, `key`, `auth`, `secret`, `sig`,
+        `signature`, `password`, `pass`, `user`, `uid` or `id_token`, compared
+        case-insensitively). Only a URL that passed all of that is then
+        refused with `400 private_feed` (the app never sends these either)
+        when it has a path word (the percent-decoded path split on anything
+        but Unicode letters and decimal digits, invalid UTF-8 counting as a
+        boundary, compared case-insensitively):
+        `private`, `token`, `secret`, `auth`, `premium`, `member`, `members`, `subscriber`, `subscribers`, `patron` or `patrons`, or a host that is, or is a subdomain of, a paid-feed
+        service: `supercast.com`, `patreon.com`, `memberful.com` or `supportingcast.fm`. Long random ids alone do not count.
 
 
         Limits: at most 20 submissions per user in any rolling 24 hours (`429
@@ -1889,15 +1896,26 @@ paths:
               example:
                 status: submitted
         "400":
-          description: Malformed JSON, or a `feed_url` the rules above refuse (code `invalid_request`).
+          description: >
+            `private_feed`: the `feed_url` is valid but has a private path
+            word or a paid-feed host (rules above). `invalid_request`:
+            malformed JSON, or a `feed_url` that is not a valid URL, has
+            userinfo or a secret-looking query parameter name.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-              example:
-                error:
-                  code: invalid_request
-                  message: feed_url must be an http or https URL without credentials
+              examples:
+                private_feed:
+                  value:
+                    error:
+                      code: private_feed
+                      message: private feeds are never shared or submitted
+                invalid_request:
+                  value:
+                    error:
+                      code: invalid_request
+                      message: feed_url must be an http or https URL without credentials
         "401":
           description: >
             Unauthorized (code `unauthorized`): `X-App-Token` is missing or wrong,
@@ -2309,11 +2327,27 @@ paths:
         description of at most 300 characters) and nothing about who shared it
         (no account, device or IP is stored with it). No account is needed: the
         app token is enough, like `/v1/discover/*`. A feed with stored
-        credentials is never shared: the app refuses before calling, and the
-        server refuses a `feedUrl` or `imageUrl` that is not an http or https
-        URL of at most 2048 bytes with a host, has userinfo, or has a query
-        parameter whose name suggests a secret (the same list as
-        `/v1/podcasts/submit`).
+        credentials is never shared: the app refuses before calling, and for
+        an `episode` or `podcast` the server answers `400 private_feed` (checked
+        after rate limit, strict body decoding and every other validation, on
+        the trimmed `feedUrl` that would be stored, before the store and the
+        daily cap) when that valid `feedUrl` has a path word (the
+        percent-decoded path split on anything but Unicode letters and
+        decimal digits, invalid UTF-8 counting as a boundary, compared
+        case-insensitively) among `private`, `token`, `secret`, `auth`, `premium`, `member`, `members`, `subscriber`, `subscribers`, `patron` or `patrons`, or a host that is, or is a
+        subdomain of, `supercast.com`, `patreon.com`, `memberful.com` or `supportingcast.fm` (the same rule as `/v1/podcasts/submit`). Long
+        random ids alone do not count. The server also refuses with
+        `400 invalid_request` a `feedUrl` or `imageUrl` that is not an http or
+        https URL of at most 2048 bytes with a host, has userinfo, or has a
+        query parameter whose name suggests a secret (the cover keeps this
+        rule only: path words and paid-feed hosts do not apply to images; the
+        app checks a cover the same way and leaves out one that fails). The
+        public share page never shows the feed URL: every copy of it is
+        removed from the description, the title and the podcast title
+        wherever the page shows them (text, title tag and preview meta tags;
+        a title that was only the feed URL shows the kind instead); the JSON
+        keeps the record, `feedUrl` and the stored titles included, because
+        the app subscribes from it.
 
 
         Limits: bodies up to 8 KiB; `title` and `podcastTitle` 200 characters,
@@ -2321,6 +2355,13 @@ paths:
         (UTF-8), `stationId` 80, `durationSeconds` 1 to 172800 (episodes
         only; refused for other kinds). At most 120 links
         per hour per client IP (`429 rate_limited` with `Retry-After`). The
+        whole server also creates at most a daily number of new links
+        (default 1000 per UTC day, set in the backoffice): past it a request
+        for an item that has no link yet answers `429 share_cap_reached` with
+        `Retry-After` the seconds to the next UTC midnight from the instant
+        the cap was checked (one timestamp for the cap, the store and
+        `Retry-After`), while an item that
+        already has a link still answers `200` with it. The
         page and the cover are served by the share host, not by this API.
       tags: [shares]
       security:
@@ -2365,21 +2406,57 @@ paths:
                 imageUrl: https://cdn.example.com/cover.jpg
                 description: A short plain-text summary.
         "400":
-          description: Malformed JSON, an unknown `kind`, a missing or too long field, or a URL the rules above refuse (code `invalid_request`).
+          description: >
+            `private_feed`: the `feedUrl` of an episode or podcast is valid
+            but has a private path word or a paid-feed host (rules above).
+            `invalid_request`: malformed JSON, an unknown `kind`, a missing or
+            too long field, or a URL the rules above refuse (userinfo and
+            secret-looking query names included).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-              example:
-                error:
-                  code: invalid_request
-                  message: feedUrl must be an http or https URL without credentials
+              examples:
+                private_feed:
+                  value:
+                    error:
+                      code: private_feed
+                      message: private feeds are never shared or submitted
+                invalid_request:
+                  value:
+                    error:
+                      code: invalid_request
+                      message: feedUrl must be an http or https URL without credentials
         "401":
           $ref: "#/components/responses/DiscoverUnauthorized"
         "426":
           $ref: "#/components/responses/UpgradeRequired"
         "429":
-          $ref: "#/components/responses/DiscoverRateLimited"
+          description: >
+            `rate_limited`: too many requests from this client IP.
+            `share_cap_reached`: the server-wide daily cap on new share links
+            is reached (new items only). Both carry `Retry-After` in seconds;
+            for the cap it is the time to the next UTC midnight.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                rate_limited:
+                  value:
+                    error:
+                      code: rate_limited
+                      message: too many requests
+                share_cap_reached:
+                  value:
+                    error:
+                      code: share_cap_reached
+                      message: too many new share links were created today; try again after midnight UTC
         "500":
           description: Unexpected database failure (code `internal_error`). The body never carries details.
           content:
@@ -2413,7 +2490,9 @@ paths:
         Returns the item a share link points to, so the app that opened the
         link can open the episode, podcast or radio station. The `t` of an
         episode link (`?t=<seconds>`) is not part of the record: it only lives
-        in the URL. A code that is malformed or unknown answers `404 not_found`.
+        in the URL. A code that is malformed or unknown answers `404 not_found`; one
+        the maintainer took down answers `410 share_removed` for good (the code is
+        never issued again).
         Rate limited per client IP like the other read endpoints; the code is
         never logged.
       tags: [shares]
@@ -2447,6 +2526,16 @@ paths:
                 error:
                   code: not_found
                   message: unknown share link
+        "410":
+          description: The link was taken down (code `share_removed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: share_removed
+                  message: this share link was removed
         "426":
           $ref: "#/components/responses/UpgradeRequired"
         "429":

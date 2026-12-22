@@ -239,6 +239,75 @@ func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
 			t.Errorf("repeat: %+v created=%v err=%v", again, created, err)
 		}
 	})
+	sub("takedown removes the record, tombstones the code and frees the identity", func(t *testing.T, s store.ShareStore) {
+		a, other := shareOf("episode", "a"), shareOf("podcast", "b")
+		for _, x := range []store.Share{a, other} {
+			if _, _, err := s.UpsertShare(ctx, x, t0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.TakeDownShare(ctx, a.Code, t0.Add(time.Hour)); err != nil {
+			t.Fatalf("take down: %v", err)
+		}
+		if _, err := s.GetShare(ctx, a.Code); !errors.Is(err, store.ErrShareGone) {
+			t.Errorf("get after takedown: %v, want ErrShareGone", err)
+		}
+		if n, err := s.CountShares(ctx); err != nil || n != 1 {
+			t.Errorf("count = %d, %v, want 1", n, err)
+		}
+		if got, err := s.ListSharesCreatedSince(ctx, t0, 5); err != nil || len(got) != 1 || got[0].Code != other.Code {
+			t.Errorf("list = %+v, %v", got, err)
+		}
+		if got, err := s.GetShare(ctx, other.Code); err != nil || got.Code != other.Code {
+			t.Errorf("another record must stay: %+v, %v", got, err)
+		}
+		if changed, err := s.SetShareTint(ctx, a.Code, a.ImageURL, 3); err != nil || changed {
+			t.Errorf("tint of a taken-down code: changed=%v err=%v", changed, err)
+		}
+		// The code is never issued again, not even to a new item.
+		b := shareOf("episode", "c")
+		b.Code = a.Code
+		if _, _, err := s.UpsertShare(ctx, b, t0.Add(2*time.Hour)); !errors.Is(err, store.ErrCodeTaken) {
+			t.Errorf("reuse of a taken-down code: %v, want ErrCodeTaken", err)
+		}
+		if _, err := s.GetShare(ctx, a.Code); !errors.Is(err, store.ErrShareGone) {
+			t.Errorf("the refused reuse stored something: %v", err)
+		}
+		// The same item shared again gets a new code.
+		again := shareOf("episode", "a")
+		again.Code = "newcodexx1"
+		got, created, err := s.UpsertShare(ctx, again, t0.Add(2*time.Hour))
+		if err != nil || !created || got.Code != "newcodexx1" {
+			t.Fatalf("re-share: %+v created=%v err=%v", got, created, err)
+		}
+		// A refresh of a live record is not blocked by a candidate code that was taken down.
+		refresh := shareOf("episode", "a")
+		refresh.Code = a.Code
+		if got, created, err := s.UpsertShare(ctx, refresh, t0.Add(3*time.Hour)); err != nil || created || got.Code != "newcodexx1" {
+			t.Errorf("refresh with a tombstoned candidate: %+v created=%v err=%v", got, created, err)
+		}
+	})
+	sub("takedown of an unknown or already taken-down code is not found and writes nothing", func(t *testing.T, s store.ShareStore) {
+		if err := s.TakeDownShare(ctx, "neverseen9", t0); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("unknown code: %v, want ErrNotFound", err)
+		}
+		if _, err := s.GetShare(ctx, "neverseen9"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("a refused takedown left a tombstone: %v", err)
+		}
+		x := store.Share{Code: "neverseen9", Kind: "radio", StationID: "curated:x", Title: "X"}
+		if _, created, err := s.UpsertShare(ctx, x, t0); err != nil || !created {
+			t.Errorf("the code must still be usable: created=%v err=%v", created, err)
+		}
+		if err := s.TakeDownShare(ctx, "neverseen9", t0); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.TakeDownShare(ctx, "neverseen9", t0.Add(time.Hour)); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("second takedown: %v, want ErrNotFound", err)
+		}
+		if _, err := s.GetShare(ctx, "neverseen9"); !errors.Is(err, store.ErrShareGone) {
+			t.Errorf("still gone: %v", err)
+		}
+	})
 	sub("unknown code", func(t *testing.T, s store.ShareStore) {
 		if _, err := s.GetShare(ctx, "nosuchcode"); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("err = %v, want ErrNotFound", err)
@@ -292,6 +361,185 @@ func RunShares(t *testing.T, newStore func(t *testing.T) store.ShareStore) {
 		}
 		if got, _ := s.ListSharesCreatedSince(ctx, t0, 0); len(got) != 0 {
 			t.Errorf("limit 0 = %+v", got)
+		}
+	})
+
+	// ---- the global daily cap (S5 of odd/tasks/launch-fixes.md) ----
+
+	day := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	sub("the daily cap defaults to 1000 and is validated when set", func(t *testing.T, s store.ShareStore) {
+		if n, err := s.ShareDailyCap(ctx); err != nil || n != 1000 {
+			t.Fatalf("default = %d, %v", n, err)
+		}
+		for _, bad := range []int{0, -1, 100001, 1 << 40} {
+			err := s.SetShareDailyCap(ctx, bad, t0)
+			var ve *store.ValidationError
+			if !errors.As(err, &ve) || ve.Field != "dailyCap" {
+				t.Errorf("cap %d: %v, want a *ValidationError on dailyCap", bad, err)
+			}
+			if n, _ := s.ShareDailyCap(ctx); n != 1000 {
+				t.Errorf("cap %d refused but the stored cap is %d", bad, n)
+			}
+		}
+		for _, ok := range []int{1, 100000, 250} {
+			if err := s.SetShareDailyCap(ctx, ok, t0); err != nil {
+				t.Fatalf("cap %d: %v", ok, err)
+			}
+			if n, err := s.ShareDailyCap(ctx); err != nil || n != ok {
+				t.Errorf("cap %d read back as %d, %v", ok, n, err)
+			}
+		}
+	})
+	sub("a capped upsert refuses a new record at the cap and stores nothing", func(t *testing.T, s store.ShareStore) {
+		if err := s.SetShareDailyCap(ctx, 2, t0); err != nil {
+			t.Fatal(err)
+		}
+		now := day.Add(10 * time.Hour)
+		for _, id := range []string{"a", "b"} {
+			if _, created, err := s.UpsertShareCapped(ctx, shareOf("episode", id), now); err != nil || !created {
+				t.Fatalf("%s under the cap: created=%v err=%v", id, created, err)
+			}
+		}
+		third := shareOf("episode", "c")
+		got, created, err := s.UpsertShareCapped(ctx, third, now)
+		if !errors.Is(err, store.ErrShareCapReached) || created || !reflect.DeepEqual(got, store.Share{}) {
+			t.Fatalf("at the cap: %+v created=%v err=%v", got, created, err)
+		}
+		if _, err := s.GetShare(ctx, third.Code); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("a refused record exists: %v", err)
+		}
+		if n, _ := s.CountShares(ctx); n != 2 {
+			t.Errorf("stored = %d, want 2", n)
+		}
+		if n, _ := s.CountSharesCreatedSince(ctx, day); n != 2 {
+			t.Errorf("created today = %d, want 2", n)
+		}
+	})
+	sub("an item that already has a code is served at the cap and refreshed", func(t *testing.T, s store.ShareStore) {
+		if err := s.SetShareDailyCap(ctx, 1, t0); err != nil {
+			t.Fatal(err)
+		}
+		now := day.Add(10 * time.Hour)
+		first, _, err := s.UpsertShareCapped(ctx, shareOf("episode", "a"), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again := shareOf("episode", "a")
+		again.Code, again.Title = "otherxxxx1", "Renamed"
+		got, created, err := s.UpsertShareCapped(ctx, again, now.Add(time.Minute))
+		if err != nil || created || got.Code != first.Code || got.Title != "Renamed" {
+			t.Fatalf("existing at the cap: %+v created=%v err=%v", got, created, err)
+		}
+		if _, _, err := s.UpsertShareCapped(ctx, shareOf("podcast", "b"), now); !errors.Is(err, store.ErrShareCapReached) {
+			t.Errorf("a new item at the cap: %v", err)
+		}
+	})
+	sub("the cap counts records created since UTC midnight only", func(t *testing.T, s store.ShareStore) {
+		if err := s.SetShareDailyCap(ctx, 1, t0); err != nil {
+			t.Fatal(err)
+		}
+		late := day.Add(24*time.Hour - time.Second)
+		if _, _, err := s.UpsertShareCapped(ctx, shareOf("episode", "a"), late); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.UpsertShareCapped(ctx, shareOf("episode", "b"), late); !errors.Is(err, store.ErrShareCapReached) {
+			t.Errorf("same day: %v", err)
+		}
+		if _, created, err := s.UpsertShareCapped(ctx, shareOf("episode", "b"), day.Add(24*time.Hour)); err != nil || !created {
+			t.Errorf("at the next UTC midnight: created=%v err=%v", created, err)
+		}
+		if n, _ := s.CountSharesCreatedSince(ctx, day.Add(24*time.Hour)); n != 1 {
+			t.Errorf("created since the next midnight = %d, want 1", n)
+		}
+	})
+	sub("a changed cap applies to the next request", func(t *testing.T, s store.ShareStore) {
+		now := day.Add(time.Hour)
+		if err := s.SetShareDailyCap(ctx, 1, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.UpsertShareCapped(ctx, shareOf("episode", "a"), now); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.UpsertShareCapped(ctx, shareOf("episode", "b"), now); !errors.Is(err, store.ErrShareCapReached) {
+			t.Fatalf("at 1: %v", err)
+		}
+		if err := s.SetShareDailyCap(ctx, 2, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, created, err := s.UpsertShareCapped(ctx, shareOf("episode", "b"), now); err != nil || !created {
+			t.Errorf("after raising to 2: created=%v err=%v", created, err)
+		}
+		if err := s.SetShareDailyCap(ctx, 1, now); err != nil { // below today's count: nothing is deleted
+			t.Fatal(err)
+		}
+		if n, _ := s.CountShares(ctx); n != 2 {
+			t.Errorf("lowering the cap removed records: %d left", n)
+		}
+		if _, _, err := s.UpsertShareCapped(ctx, shareOf("episode", "c"), now); !errors.Is(err, store.ErrShareCapReached) {
+			t.Errorf("below the count: %v", err)
+		}
+	})
+	sub("a capped upsert keeps the taken-down code rule", func(t *testing.T, s store.ShareStore) {
+		now := day.Add(time.Hour)
+		gone := shareOf("episode", "a")
+		if _, _, err := s.UpsertShareCapped(ctx, gone, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.TakeDownShare(ctx, gone.Code, now); err != nil {
+			t.Fatal(err)
+		}
+		reuse := shareOf("episode", "b")
+		reuse.Code = gone.Code
+		if _, _, err := s.UpsertShareCapped(ctx, reuse, now); !errors.Is(err, store.ErrCodeTaken) {
+			t.Errorf("taken-down code below the cap: %v, want ErrCodeTaken", err)
+		}
+		// A takedown frees its slot: the record is gone.
+		if err := s.SetShareDailyCap(ctx, 1, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, created, err := s.UpsertShareCapped(ctx, shareOf("episode", "c"), now); err != nil || !created {
+			t.Errorf("after a takedown: created=%v err=%v", created, err)
+		}
+	})
+	sub("an uncapped upsert ignores the cap", func(t *testing.T, s store.ShareStore) {
+		if err := s.SetShareDailyCap(ctx, 1, t0); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{"a", "b", "c"} {
+			if _, created, err := s.UpsertShare(ctx, shareOf("episode", id), t0); err != nil || !created {
+				t.Fatalf("%s: created=%v err=%v", id, created, err)
+			}
+		}
+	})
+	sub("the cap alert of a UTC day is claimed once", func(t *testing.T, s store.ShareStore) {
+		claim := func(d time.Time) bool {
+			t.Helper()
+			ok, err := s.ClaimShareCapAlert(ctx, d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return ok
+		}
+		if !claim(day) {
+			t.Fatal("the first claim of a day failed")
+		}
+		if claim(day) {
+			t.Error("the same day was claimed twice")
+		}
+		if claim(day.Add(-24 * time.Hour)) {
+			t.Error("an earlier day was claimed after a later one")
+		}
+		if !claim(day.Add(24 * time.Hour)) {
+			t.Error("the next day could not be claimed")
+		}
+		if n, err := s.ShareDailyCap(ctx); err != nil || n != 1000 {
+			t.Errorf("claiming changed the cap: %d, %v", n, err)
+		}
+		if err := s.SetShareDailyCap(ctx, 7, t0); err != nil {
+			t.Fatal(err)
+		}
+		if claim(day.Add(24 * time.Hour)) {
+			t.Error("setting the cap reset the claim")
 		}
 	})
 }

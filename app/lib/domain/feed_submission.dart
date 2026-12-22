@@ -1,7 +1,8 @@
 /// Submitting a podcast the user added by link to the open podcast index (S5).
 ///
 /// Pure Dart. The app never submits a private feed: stored credentials, URL
-/// userinfo or a secret-looking query parameter all refuse, without a request.
+/// userinfo, a secret-looking query parameter, a private path word or a
+/// paid-feed host all refuse, without a request.
 library;
 
 import 'dart:convert';
@@ -23,13 +24,80 @@ const secretQueryNames = <String>{
   'googleaccessid', 'x-goog-signature', 'x-goog-credential',
 };
 
+/// Whole words that, in a feed URL's path, mark a feed made for one listener
+/// or one paying audience. Mirrors `privatePathWords` in
+/// `server/internal/httpapi/submit.go`: keep both lists identical.
+const privatePathWords = <String>{
+  'private',
+  'token',
+  'secret',
+  'auth',
+  'premium',
+  'member',
+  'members',
+  'subscriber',
+  'subscribers',
+  'patron',
+  'patrons',
+};
+
+/// Hosts of members-only feeds (and their subdomains). Mirrors
+/// `paidFeedHosts` in `server/internal/httpapi/submit.go`.
+const paidFeedHosts = <String>[
+  'supercast.com',
+  'patreon.com',
+  'memberful.com',
+  'supportingcast.fm',
+];
+
+/// Go's `unicode.IsLetter` and `unicode.IsDigit`: letters and decimal digits
+/// only (`²` is a boundary).
+final _notWord = RegExp(r'[^\p{L}\p{Nd}]+', unicode: true);
+
 const _maxFeedUrlBytes = 2048;
 
-/// Whether [feedUrl] may be submitted: the server's `validSubmitURL`. http or
-/// https, a host, no userinfo, no whitespace or control characters, at most
-/// 2048 bytes, and no query parameter named in [secretQueryNames] (compared
-/// case-insensitively after percent-decoding).
+/// Whether [feedUrl] may be submitted or shared: the server's `validSubmitURL`
+/// and not its `privateFeedURL`, so [isPublicUrl] plus no path word from
+/// [privatePathWords] (the percent-decoded path, invalid UTF-8 read as U+FFFD,
+/// split on anything but letters and decimal digits, case-insensitively) and
+/// no host from [paidFeedHosts]. Long random ids alone do not count.
 bool isSubmittableFeedUrl(String feedUrl) {
+  if (!isPublicUrl(feedUrl)) return false;
+  final uri = Uri.parse(feedUrl);
+  var host = uri.host.toLowerCase();
+  if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+  if (paidFeedHosts.any((d) => host == d || host.endsWith('.$d'))) {
+    return false;
+  }
+  final path = _decodePath(uri.path).toLowerCase();
+  return !path.split(_notWord).any(privatePathWords.contains);
+}
+
+/// [path] with its %XX escapes decoded as UTF-8 bytes, like Go's `url.URL.Path`;
+/// a malformed sequence becomes U+FFFD instead of throwing.
+String _decodePath(String path) {
+  final bytes = <int>[];
+  for (var i = 0; i < path.length; i++) {
+    final c = path[i];
+    final hex = c == '%' && i + 2 < path.length
+        ? int.tryParse(path.substring(i + 1, i + 3), radix: 16)
+        : null;
+    if (hex != null) {
+      bytes.add(hex);
+      i += 2;
+    } else {
+      bytes.addAll(utf8.encode(c));
+    }
+  }
+  return utf8.decode(bytes, allowMalformed: true);
+}
+
+/// Whether [url] passes the server's URL checks that are not about privacy:
+/// http or https, a host, no userinfo, no whitespace or control characters, at
+/// most 2048 bytes and no query parameter named in [secretQueryNames]
+/// (compared case-insensitively after percent-decoding). A cover URL needs only
+/// this: a path word does not make an image private.
+bool isPublicUrl(String feedUrl) {
   if (feedUrl.isEmpty || utf8.encode(feedUrl).length > _maxFeedUrlBytes) {
     return false;
   }

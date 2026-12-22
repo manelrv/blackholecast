@@ -51,6 +51,7 @@ type Counters struct {
 	store    map[string]int
 	rejected int
 	shares   int
+	refused  int // share links refused by the daily cap
 
 	// tokenCount is how many app tokens the server accepts (set once, kept
 	// across windows); tokenUse counts accepted requests per 1-based position.
@@ -83,6 +84,7 @@ func (c *Counters) reset() {
 	c.store = map[string]int{}
 	c.rejected = 0
 	c.shares = 0
+	c.refused = 0
 	c.tokenUse = map[int]int{}
 	c.newAccounts, c.deletedAccounts, c.syncRequests = 0, 0, 0
 	c.usage = map[string]int{}
@@ -150,6 +152,16 @@ func (c *Counters) ShareCreated() {
 	}
 	c.mu.Lock()
 	c.shares++
+	c.mu.Unlock()
+}
+
+// ShareRefused counts a share link creation refused by the global daily cap.
+func (c *Counters) ShareRefused() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.refused++
 	c.mu.Unlock()
 }
 
@@ -322,6 +334,8 @@ type Snapshot struct {
 	AppTokenUse   map[int]int
 	// SharesCreated is the share links created for new items in the window.
 	SharesCreated int
+	// SharesRefused is the creations the global daily cap refused.
+	SharesRefused int
 
 	// The overview counts of the window: accounts created and deleted, sync
 	// requests, requests per counted group (Usage, keys as usageKeys),
@@ -358,7 +372,7 @@ func (c *Counters) SnapshotAndReset() Snapshot {
 		lat[g] = *h
 	}
 	s := Snapshot{Since: c.since, Requests: c.requests, Status: c.status,
-		MailFailures: c.mail, StoreErrors: c.store, TokenRejections: c.rejected, SharesCreated: c.shares,
+		MailFailures: c.mail, StoreErrors: c.store, TokenRejections: c.rejected, SharesCreated: c.shares, SharesRefused: c.refused,
 		AppTokenCount: c.tokenCount, AppTokenUse: c.tokenUse,
 		NewAccounts: c.newAccounts, DeletedAccounts: c.deletedAccounts, SyncRequests: c.syncRequests,
 		Usage: c.usage, Submissions: c.submissions, Latency: lat, Routes: c.routes}
@@ -416,6 +430,7 @@ func (c *Counters) Merge(s Snapshot) {
 	}
 	c.tokenCount = max(c.tokenCount, s.AppTokenCount)
 	c.shares += s.SharesCreated
+	c.refused += s.SharesRefused
 	c.newAccounts += s.NewAccounts
 	c.deletedAccounts += s.DeletedAccounts
 	c.syncRequests += s.SyncRequests

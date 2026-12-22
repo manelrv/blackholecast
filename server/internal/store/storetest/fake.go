@@ -51,6 +51,9 @@ type Fake struct {
 	blobs         map[string]map[blobKey]fakeBlob // user id -> (blob id, sha256)
 	announcements map[string]store.Announcement   // by id
 	shares        map[string]store.Share          // by code
+	takenDown     map[string]time.Time            // codes taken down, never reissued
+	shareCap      int                             // the daily share cap; 0 = the default
+	shareAlertDay time.Time                       // the UTC day whose cap alert was claimed
 	buildLimits   map[string]store.BuildLimit     // by platform
 	fail          error
 	skip          int

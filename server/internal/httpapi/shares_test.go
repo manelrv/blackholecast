@@ -36,6 +36,15 @@ type recShares struct {
 }
 
 func (r *recShares) UpsertShare(ctx context.Context, s store.Share, now time.Time) (store.Share, bool, error) {
+	return r.upsert(ctx, s, now, false)
+}
+
+// UpsertShareCapped is what the handler calls (the daily cap, S5).
+func (r *recShares) UpsertShareCapped(ctx context.Context, s store.Share, now time.Time) (store.Share, bool, error) {
+	return r.upsert(ctx, s, now, true)
+}
+
+func (r *recShares) upsert(ctx context.Context, s store.Share, now time.Time, capped bool) (store.Share, bool, error) {
 	r.upserts.Add(1)
 	r.proposals = append(r.proposals, s.Code)
 	if r.err != nil {
@@ -44,6 +53,9 @@ func (r *recShares) UpsertShare(ctx context.Context, s store.Share, now time.Tim
 	if r.taken.Load() > 0 {
 		r.taken.Add(-1)
 		return store.Share{}, false, store.ErrCodeTaken
+	}
+	if capped {
+		return r.ShareStore.UpsertShareCapped(ctx, s, now)
 	}
 	return r.ShareStore.UpsertShare(ctx, s, now)
 }
@@ -188,14 +200,8 @@ func TestShareCreateRejectsInvalidInput(t *testing.T) {
 		{"feedUrl not a URL", set("feedUrl", "feeds.example.com/show.xml")},
 		{"feedUrl ftp", set("feedUrl", "ftp://feeds.example.com/show.xml")},
 		{"feedUrl javascript", set("feedUrl", "javascript:alert(1)")},
-		{"feedUrl with userinfo", set("feedUrl", "https://user:pass@feeds.example.com/show.xml")},
 		{"feedUrl over 2048 bytes", set("feedUrl", "https://feeds.example.com/"+long(2048))},
 		{"feedUrl with a space", set("feedUrl", "https://feeds.example.com/a b.xml")},
-		{"feedUrl with token", set("feedUrl", "https://feeds.example.com/show.xml?token=abc")},
-		{"feedUrl with Token (case)", set("feedUrl", "https://feeds.example.com/show.xml?Token=abc")},
-		{"feedUrl with encoded secret name", set("feedUrl", "https://feeds.example.com/show.xml?%74oken=abc")},
-		{"feedUrl with a presigned signature", set("feedUrl", "https://b.s3.amazonaws.com/show.xml?X-Amz-Signature=abc&X-Amz-Expires=60")},
-		{"feedUrl with key and other params", set("feedUrl", "https://feeds.example.com/show.xml?a=1&key=abc")},
 		{"missing episodeGuid", del("episodeGuid")},
 		{"empty episodeGuid", set("episodeGuid", "")},
 		{"episodeGuid over 1024 bytes", set("episodeGuid", long(1025))},
@@ -221,6 +227,113 @@ func TestShareCreateRejectsInvalidInput(t *testing.T) {
 				t.Errorf("the error repeats the input: %s", rec.Body)
 			}
 		})
+	}
+}
+
+// privateFeeds are feed URLs that belong to one listener (S7): credentials,
+// a secret-looking query name, a path segment with a private word, or a host
+// of a paid-feed service.
+var privateFeeds = []string{
+	"https://feeds.example.com/private/abc123/feed.xml",
+	" https://feeds.example.com/private/abc123/feed.xml ", // checked after trimming, as stored
+	"https://feeds.example.com/show/token-abc123.xml",
+	"https://feeds.example.com/SECRET/abc.xml",
+	"https://feeds.example.com/auth/abc.xml",
+	"https://feeds.example.com/premium_feed/abc.xml",
+	"https://feeds.example.com/members/abc.xml",
+	"https://feeds.example.com/member/abc.xml",
+	"https://feeds.example.com/subscriber/abc.xml",
+	"https://feeds.example.com/subscribers/abc.xml",
+	"https://feeds.example.com/patron/abc.xml",
+	"https://feeds.example.com/patrons.xml",
+	"https://feeds.example.com/%70rivate/abc.xml",
+	"https://feeds.supercast.com/episodes/abc123.rss",
+	"https://show.supercast.com/feeds/abc123",
+	"https://www.patreon.com/rss/creator",
+	"https://patreon.com/rss/creator",
+	"https://feeds.memberful.com/abc.rss",
+	"https://show.supportingcast.fm/content/abc.rss",
+	"https://SHOW.Supercast.com./feeds/abc",
+}
+
+// credentialFeeds were refused before T11 and keep their invalid_request.
+var credentialFeeds = []string{
+	"https://user:pass@feeds.example.com/show.xml",
+	"https://user@feeds.example.com/show.xml",
+	"https://feeds.example.com/show.xml?token=abc",
+	"https://feeds.example.com/show.xml?Token=abc",
+	"https://feeds.example.com/show.xml?%74oken=abc",
+	"https://b.s3.amazonaws.com/show.xml?X-Amz-Signature=abc&X-Amz-Expires=60",
+	"https://feeds.example.com/show.xml?a=1&key=abc",
+}
+
+// An invalid URL stays an invalid request even when its path looks private:
+// the private check runs on the validated feed only.
+func TestSharePrivateCheckUsesTheValidatedFeed(t *testing.T) {
+	invalid := append([]string{
+		"ftp://feeds.example.org/private/rss",
+		"https://feeds.example.org/private/some feed.xml",
+		"http://127.0.0.1/token/rss",
+		"https://user@feeds.example.org/private/rss",
+	}, credentialFeeds...)
+	for _, u := range invalid {
+		s := newShares()
+		r := postShare(shareAPI(s), episodeBody(func(m map[string]any) { m["feedUrl"] = u }), "")
+		if r.Code != 400 || errorCode(t, r) != "invalid_request" || s.upserts.Load() != 0 {
+			t.Errorf("%q: status=%d body=%s upserts=%d", u, r.Code, r.Body, s.upserts.Load())
+		}
+	}
+}
+
+// publicFeeds have long ids or lookalike words and stay shareable.
+var publicFeeds = []string{
+	"https://feeds.acast.com/public/shows/69779e4cf4b515342e3b249c",
+	"https://anchor.fm/s/10e30d900/podcast/rss",
+	"https://rss.libsyn.com/shows/89874/destinations/444979.xml",
+	"https://feeds.ivoox.com/feed_fg_f142809_filtro_1.xml",
+	"https://feeds.example.com/privateer/tokens/keyword/authors/premiums/membership.xml",
+	"https://feeds.megaphone.fm/ABCD1234567890",
+	"https://notsupercast.com/feed.xml",
+	"https://supercast.com.example.org/feed.xml",
+}
+
+func TestShareCreateRefusesPrivateFeeds(t *testing.T) {
+	for _, kind := range []string{"episode", "podcast"} {
+		for _, u := range privateFeeds {
+			s := newShares()
+			body := episodeBody(func(m map[string]any) { m["feedUrl"] = u })
+			if kind == "podcast" {
+				b, _ := json.Marshal(map[string]string{"kind": "podcast", "feedUrl": u, "title": "T"})
+				body = string(b)
+			}
+			rec := postShare(shareAPI(s), body, "")
+			if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "private_feed" {
+				t.Errorf("%s %s: %d %s", kind, u, rec.Code, rec.Body)
+			}
+			if n := s.upserts.Load(); n != 0 {
+				t.Errorf("%s %s: a refused request reached the store %d times", kind, u, n)
+			}
+			if strings.Contains(rec.Body.String(), "abc") {
+				t.Errorf("%s %s: the error repeats the input: %s", kind, u, rec.Body)
+			}
+		}
+	}
+	for _, u := range publicFeeds {
+		if rec := postShare(shareAPI(newShares()), episodeBody(func(m map[string]any) { m["feedUrl"] = u }), ""); rec.Code != http.StatusCreated {
+			t.Errorf("%s: %d %s", u, rec.Code, rec.Body)
+		}
+	}
+}
+
+// A cover image is not a feed: a path word does not make it private, and a
+// signed cover URL stays a plain invalid request.
+func TestShareCreateCoverIsNotAFeed(t *testing.T) {
+	h := shareAPI(newShares())
+	if rec := postShare(h, episodeBody(func(m map[string]any) { m["imageUrl"] = "https://cdn.example.com/premium/members/cover.jpg" }), ""); rec.Code != http.StatusCreated {
+		t.Errorf("path words: %d %s", rec.Code, rec.Body)
+	}
+	if rec := postShare(h, episodeBody(func(m map[string]any) { m["imageUrl"] = "https://cdn.example.com/c.jpg?signature=abc" }), ""); rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" {
+		t.Errorf("signed cover: %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -644,5 +757,174 @@ func TestShareCreateRejectsDuplicateFieldNames(t *testing.T) {
 	// The same names once each stay valid.
 	if rec := postShare(shareAPI(newShares()), episodeBody(nil), ""); rec.Code != http.StatusCreated {
 		t.Errorf("valid body: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShareGetTakenDownIs410ShareRemoved(t *testing.T) {
+	st := storetest.NewFake()
+	h := shareAPI(st)
+	rec := postShare(h, episodeBody(nil), "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	first := decodeShare(t, rec)["code"].(string)
+	if err := st.TakeDownShare(context.Background(), first, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	rec = do(h, "/v1/shares/"+first, "")
+	if rec.Code != http.StatusGone || errorCode(t, rec) != "share_removed" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("get: %d %s", rec.Code, rec.Body)
+	}
+	// Sharing the same item again gives a new code that works.
+	rec = postShare(h, episodeBody(nil), "")
+	second, _ := decodeShare(t, rec)["code"].(string)
+	if rec.Code != http.StatusCreated || second == "" || second == first {
+		t.Fatalf("re-share: %d %s (first %s)", rec.Code, rec.Body, first)
+	}
+	if rec := do(h, "/v1/shares/"+second, ""); rec.Code != http.StatusOK {
+		t.Errorf("get new code: %d", rec.Code)
+	}
+}
+
+// ---- the global daily cap (S5 of odd/tasks/launch-fixes.md) ----
+
+func capSite(t *testing.T, limit int, opts ...httpapi.Option) (http.Handler, *recShares, *errsummary.Counters) {
+	t.Helper()
+	s := newShares()
+	if err := s.SetShareDailyCap(context.Background(), limit, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	stats := errsummary.New(time.Now)
+	return shareAPI(s, append([]httpapi.Option{httpapi.WithStats(stats)}, opts...)...), s, stats
+}
+
+func radioBody(id string) string {
+	return `{"kind":"radio","stationId":"curated:` + id + `","title":"Station ` + id + `"}`
+}
+
+func TestShareCapRefusesANewItemWith429AndItsOwnCode(t *testing.T) {
+	clock := &testClock{t: time.Date(2026, 12, 22, 22, 30, 0, 0, time.UTC)}
+	h, s, stats := capSite(t, 2, httpapi.WithClock(clock.now))
+	for _, id := range []string{"a", "b"} {
+		if rec := postShare(h, radioBody(id), ""); rec.Code != http.StatusCreated {
+			t.Fatalf("%s under the cap: %d %s", id, rec.Code, rec.Body)
+		}
+	}
+	rec := postShare(h, radioBody("c"), "")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("at the cap: %d %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		Error struct{ Code, Message string }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Error.Code != "share_cap_reached" || body.Error.Message == "" {
+		t.Errorf("body = %s (%v)", rec.Body, err)
+	}
+	if got := rec.Header().Get("Retry-After"); got != "5400" { // 22:30 to midnight UTC
+		t.Errorf("Retry-After = %q, want 5400", got)
+	}
+	if got := rec.Header().Get("Cache-Control"); !strings.Contains(got, "no-store") {
+		t.Errorf("Cache-Control = %q", got)
+	}
+	if n, _ := s.CountShares(context.Background()); n != 2 {
+		t.Errorf("stored = %d, want 2", n)
+	}
+	snap := stats.SnapshotAndReset()
+	if snap.SharesRefused != 1 || snap.SharesCreated != 2 {
+		t.Errorf("counters: refused=%d created=%d, want 1 and 2", snap.SharesRefused, snap.SharesCreated)
+	}
+	if len(snap.StoreErrors) != 0 {
+		t.Errorf("a refusal is not a store error: %v", snap.StoreErrors)
+	}
+	// Midnight UTC: the new day has room again.
+	clock.t = time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	if rec := postShare(h, radioBody("c"), ""); rec.Code != http.StatusCreated {
+		t.Errorf("next UTC day: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShareCapStillAnswersAnItemThatHasACode(t *testing.T) {
+	h, _, stats := capSite(t, 1)
+	first := postShare(h, radioBody("a"), "")
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first: %d", first.Code)
+	}
+	again := postShare(h, radioBody("a"), "")
+	if again.Code != http.StatusOK || again.Body.String() != first.Body.String() {
+		t.Errorf("same item at the cap: %d %s", again.Code, again.Body)
+	}
+	if rec := postShare(h, radioBody("b"), ""); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("new item at the cap: %d", rec.Code)
+	}
+	if got := stats.SnapshotAndReset().SharesRefused; got != 1 {
+		t.Errorf("refused = %d, want 1 (the repeat is not refused)", got)
+	}
+}
+
+func TestShareCapOutranksNothingBeforeTheClientRateLimit(t *testing.T) {
+	h, _, _ := capSite(t, 1, httpapi.WithShareLimits(httpapi.ShareLimits{Create: 1, CreateWindow: time.Hour, View: 10, ViewWindow: time.Minute}))
+	if rec := postShare(h, radioBody("a"), "198.51.100.7:1"); rec.Code != http.StatusCreated {
+		t.Fatal(rec.Code)
+	}
+	rec := postShare(h, radioBody("b"), "198.51.100.7:1") // over the per-IP budget and over the cap
+	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), `"rate_limited"`) {
+		t.Errorf("the per-IP limiter must answer first: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShareCapIsNotAppliedToInvalidRequests(t *testing.T) {
+	h, _, stats := capSite(t, 1)
+	postShare(h, radioBody("a"), "")
+	if rec := postShare(h, `{"kind":"radio"}`, ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("invalid body at the cap: %d, want 400", rec.Code)
+	}
+	if got := stats.SnapshotAndReset().SharesRefused; got != 0 {
+		t.Errorf("refused = %d, want 0", got)
+	}
+}
+
+func TestShareCapKeepsTheCodeRetryLoop(t *testing.T) {
+	h, s, _ := capSite(t, 5)
+	s.taken.Store(2)
+	if rec := postShare(h, radioBody("a"), ""); rec.Code != http.StatusCreated {
+		t.Errorf("taken codes below the cap: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// midnightShares moves the clock across UTC midnight right after the store
+// evaluated a capped creation, as a slow store call would.
+type midnightShares struct {
+	*recShares
+	clock *testClock
+	to    time.Time
+}
+
+func (m *midnightShares) UpsertShareCapped(ctx context.Context, s store.Share, now time.Time) (store.Share, bool, error) {
+	out, created, err := m.recShares.UpsertShareCapped(ctx, s, now)
+	m.clock.mu.Lock()
+	m.clock.t = m.to
+	m.clock.mu.Unlock()
+	return out, created, err
+}
+
+// The request is one instant: a refusal the store gave 100 ms before midnight
+// waits one second, not a day, even if the clock passes midnight meanwhile.
+func TestShareCapRetryAfterUsesTheInstantTheStoreUsed(t *testing.T) {
+	clock := &testClock{t: time.Date(2026, 12, 22, 23, 59, 59, 900_000_000, time.UTC)}
+	rs := newShares()
+	if err := rs.SetShareDailyCap(context.Background(), 1, clock.t); err != nil {
+		t.Fatal(err)
+	}
+	h := shareAPI(&midnightShares{recShares: rs, clock: clock, to: time.Date(2026, 12, 23, 0, 0, 0, 100_000_000, time.UTC)}, httpapi.WithClock(clock.now))
+	if rec := postShare(h, radioBody("a"), ""); rec.Code != http.StatusCreated {
+		t.Fatalf("first: %d %s", rec.Code, rec.Body)
+	}
+	clock.t = time.Date(2026, 12, 22, 23, 59, 59, 900_000_000, time.UTC)
+	rec := postShare(h, radioBody("b"), "")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("refusal: %d %s", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("Retry-After"); got != "1" {
+		t.Errorf("Retry-After = %q, want 1", got)
 	}
 }
