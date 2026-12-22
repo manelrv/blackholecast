@@ -64,6 +64,39 @@ void main() {
       expect(seen.headers['X-App-Build'], '19');
     });
 
+    test(
+      'a base path with repeated slashes matches what the clients send',
+      () async {
+        final base = Uri.parse('https://api.example.test/edge//podcasts/');
+        for (final path in [
+          '/edge/podcasts/v1/search',
+          '/edge//podcasts/v1/search',
+          '/edge///podcasts/v1/search',
+        ]) {
+          await client(
+            (_) async => http.Response('{}', 200),
+            base: base,
+          ).get(Uri.https('api.example.test', path));
+          expect(seen.headers['X-App-Build'], '19', reason: path);
+        }
+        for (final other in [
+          Uri.https('api.example.test', '/edge/other/v1/search'),
+          Uri.https('api.example.test', '/edge/podcasts/health'),
+          Uri.https('other.example.test', '/edge/podcasts/v1/search'),
+        ]) {
+          await client(
+            (_) async => http.Response('{}', 200),
+            base: base,
+          ).get(other);
+          expect(
+            seen.headers.containsKey('X-App-Build'),
+            isFalse,
+            reason: '$other',
+          );
+        }
+      },
+    );
+
     test('other hosts get neither header', () async {
       for (final url in [
         'https://feeds.example.org/v1/feed.xml',

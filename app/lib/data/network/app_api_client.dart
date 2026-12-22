@@ -47,9 +47,14 @@ class AppApiClient extends http.BaseClient {
         url.port != base.port) {
       return false;
     }
-    final prefix = base.path.replaceAll(RegExp(r'/+$'), '');
-    return url.path.startsWith('$prefix/v1/');
+    // Repeated slashes in the configured base are collapsed, as the clients
+    // that build the URLs from it do not rely on them.
+    final prefix = _collapse(base.path).replaceAll(RegExp(r'/+$'), '');
+    return _collapse(url.path).startsWith('$prefix/v1/');
   }
+
+  static String _collapse(String path) =>
+      path.replaceAll(RegExp(r'/{2,}'), '/');
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {

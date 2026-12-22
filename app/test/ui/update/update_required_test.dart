@@ -3,6 +3,7 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/state/update_required.dart';
 import 'package:blackholecast/ui/update/update_required_screen.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -107,6 +108,149 @@ void main() {
     handle.dispose();
   });
 
+  group('focus while blocked', () {
+    Future<(TextEditingController, FocusNode)> pumpField(
+      WidgetTester tester,
+    ) async {
+      final controller = TextEditingController();
+      final node = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(node.dispose);
+      opener = FakeExternalLinkOpener();
+      container = ProviderContainer(
+        overrides: [
+          episodePlayerProvider.overrideWithValue(FakeEpisodePlayer()),
+          externalLinkOpenerProvider.overrideWithValue(opener),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: UpdateRequiredGate(
+              child: Scaffold(
+                body: TextField(controller: controller, focusNode: node),
+              ),
+            ),
+          ),
+        ),
+      );
+      node.requestFocus();
+      await tester.pump();
+      tester.testTextInput.enterText('ab');
+      await tester.pump();
+      expect(node.hasFocus, isTrue);
+      return (controller, node);
+    }
+
+    testWidgets('a focused text field loses focus and cannot be typed in', (
+      tester,
+    ) async {
+      final (controller, node) = await pumpField(tester);
+      container.read(updateRequiredProvider.notifier).require();
+      await tester.pump();
+      expect(node.hasFocus, isFalse);
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasFocus, isFalse);
+      expect(controller.text, 'ab');
+    });
+
+    testWidgets('the button of the screen is reachable by keyboard', (
+      tester,
+    ) async {
+      await pumpField(tester);
+      container.read(updateRequiredProvider.notifier).require();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(
+        Focus.of(tester.element(find.text('Update'))).hasPrimaryFocus,
+        isTrue,
+      );
+    });
+
+    testWidgets('the field takes focus again once unblocked', (tester) async {
+      final (_, node) = await pumpField(tester);
+      container.read(updateRequiredProvider.notifier).require();
+      await tester.pump();
+      container.read(updateRequiredProvider.notifier).clear();
+      await tester.pump();
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasFocus, isTrue);
+    });
+  });
+
+  group('the car path', () {
+    final api = Uri.parse('https://api.example.com');
+
+    test('a 426 on a client built outside the scope blocks the app and a 2xx lifts it', () async {
+      // As in bootstrapAudio: the flag is made first, shared by override.
+      final flag = ValueNotifier<bool>(false);
+      var status = 426;
+      final car = apiClientOver(
+        MockClient(
+          (_) async => http.Response(
+            status == 426 ? '{"error":{"code":"upgrade_required"}}' : '{}',
+            status,
+          ),
+        ),
+        apiBase: api,
+        platform: TargetPlatform.android,
+        updateRequired: flag,
+      );
+      final c = ProviderContainer(
+        overrides: [updateRequiredFlagProvider.overrideWithValue(flag)],
+      );
+      addTearDown(c.dispose);
+      expect(c.read(updateRequiredProvider), isFalse);
+      await car.get(api.replace(path: '/v1/radio/stations'));
+      expect(c.read(updateRequiredProvider), isTrue);
+      status = 200;
+      await car.get(api.replace(path: '/v1/radio/stations'));
+      expect(c.read(updateRequiredProvider), isFalse);
+    });
+
+    testWidgets('it pauses playback like any other 426', (tester) async {
+      final flag = ValueNotifier<bool>(false);
+      final player = FakeEpisodePlayer();
+      final podcast = podcastOf('Alpha', episodes: [episodeOf('one')]);
+      player.emit(
+        PlaybackState(
+          podcast: podcast,
+          episode: podcast.episodes.first,
+          playing: true,
+        ),
+      );
+      container = ProviderContainer(
+        overrides: [
+          updateRequiredFlagProvider.overrideWithValue(flag),
+          episodePlayerProvider.overrideWithValue(player),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const UpdateRequiredGate(child: Scaffold(body: Text('app'))),
+          ),
+        ),
+      );
+      flag.value = true;
+      await tester.pump();
+      expect(find.byType(UpdateRequiredScreen), findsOneWidget);
+      expect(player.pauseCalls, 1);
+    });
+  });
+
   group('playback while blocked', () {
     Future<FakeEpisodePlayer> pumpPlaying(
       WidgetTester tester, {
@@ -181,9 +325,7 @@ void main() {
       expect(player.state.playing, isFalse);
     });
 
-    testWidgets('once unblocked, play works and is not paused', (
-      tester,
-    ) async {
+    testWidgets('once unblocked, play works and is not paused', (tester) async {
       final player = await pumpPlaying(tester, playing: false);
       container.read(updateRequiredProvider.notifier).require();
       await tester.pump();

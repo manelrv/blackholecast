@@ -53,6 +53,9 @@ class _UpdateRequiredGateState extends ConsumerState<UpdateRequiredGate> {
   }
 
   void _block() {
+    // The hidden app must not keep the keyboard (a Search field): focus goes
+    // and the subtree below cannot take it while blocked.
+    FocusManager.instance.primaryFocus?.unfocus();
     _pauseIfPlaying();
     _watching ??= ref.read(episodePlayerProvider).states.listen((state) {
       if (state.playing) _pauseIfPlaying();
@@ -88,7 +91,10 @@ class _UpdateRequiredGateState extends ConsumerState<UpdateRequiredGate> {
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        Offstage(offstage: blocked, child: widget.child),
+        Offstage(
+          offstage: blocked,
+          child: ExcludeFocus(excluding: blocked, child: widget.child),
+        ),
         if (blocked) const Positioned.fill(child: UpdateRequiredScreen()),
       ],
     );
@@ -130,6 +136,7 @@ class UpdateRequiredScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: BhcSpacing.xl),
                   FilledButton(
+                    autofocus: true,
                     onPressed: () => unawaited(
                       ref
                           .read(externalLinkOpenerProvider)

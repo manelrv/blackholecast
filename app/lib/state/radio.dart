@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show ValueNotifier, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -54,13 +55,16 @@ RadioBrowseSource? buildRadioBrowseSource({
   required http.Client client,
   required String Function() language,
   RadioApi? api,
+  ValueNotifier<bool>? updateRequired,
 }) {
-  // Outside the widgets (the car): headers only, nothing to show a block on.
+  // Outside the widgets (the car): the same block as every other call, through
+  // the process-level [updateRequired] that `bootstrapAudio` shares.
   api ??= buildRadioApi(
     apiClientOver(
       client,
       apiBase: Uri.tryParse(searchApiUrl.trim()),
       platform: defaultTargetPlatform,
+      updateRequired: updateRequired ?? ValueNotifier<bool>(false),
     ),
   );
   if (api is UnconfiguredRadioApi) return null;
