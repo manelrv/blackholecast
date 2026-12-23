@@ -24,6 +24,10 @@ Future<void> main() async {
   // player and "Report a problem" all share it.
   final recentErrors = FileRecentErrorStore();
   installErrorHooks(store: recentErrors);
+  // Deletes the copy an earlier build kept in the backed-up support folder
+  // (best effort) and purges old entries, at startup rather than at the first
+  // error.
+  unawaited(recentErrors.recent());
   registerFontLicenses();
   final List<Override> overrides;
   try {

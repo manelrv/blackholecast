@@ -9,6 +9,7 @@ import 'package:just_audio/just_audio.dart'
 
 import '../../domain/episode_player.dart';
 import '../../domain/recent_errors.dart';
+import '../player/native_effects_engine.dart' show NativeEngineError;
 
 /// The kind recorded for [error] (S15): a fixed name from
 /// [recentErrorKinds], chosen by `is` checks. Nothing the error carries (its
@@ -22,6 +23,7 @@ String errorKind(Object error) {
   if (error is LocalFileUnavailable) return 'LocalFileUnavailable';
   if (error is PlayerInterruptedException) return 'PlayerInterruptedException';
   if (error is PlayerException) return 'PlayerException';
+  if (error is NativeEngineError) return 'NativeEngineError';
   if (error is MissingPluginException) return 'MissingPluginException';
   if (error is PlatformException) return 'PlatformException';
   if (error is FormatException) return 'FormatException';
@@ -51,7 +53,8 @@ String errorKind(Object error) {
 }
 
 /// The kind and code recorded for [error]. The code comes from a typed field
-/// only: a `PlayerException`'s number, or a `PlatformException`'s code when it
+/// only: a `PlayerException`'s number (a `NativeEngineError` has none: its
+/// code is text from the platform), or a `PlatformException`'s code when it
 /// is a short token ([isValidErrorCode]); never from a message.
 ({String kind, String? code}) errorKindAndCode(Object error) {
   String? code;

@@ -1,4 +1,7 @@
 import 'package:blackholecast/data/errors/error_kind.dart';
+import 'package:blackholecast/data/player/native_effects_engine.dart'
+    show NativeEngineError;
+import 'package:blackholecast/domain/recent_errors.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -39,5 +42,16 @@ void main() {
     );
     expect(errorKindAndCode(PlatformException(code: 'A' * 17)).code, isNull);
     expect(errorKindAndCode(StateError('12')).code, isNull);
+  });
+
+  test('a native engine error has its fixed kind and never its text', () {
+    const error = NativeEngineError(
+      'read_failed',
+      'cannot read /Users/a/b.mp3',
+    );
+    final (:kind, :code) = errorKindAndCode(error);
+    expect(kind, 'NativeEngineError');
+    expect(recentErrorKinds, contains(kind));
+    expect(code, isNull);
   });
 }

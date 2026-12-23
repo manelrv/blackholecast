@@ -164,9 +164,12 @@ class FileRecentErrorStore implements RecentErrorStore {
     if (t is! String || s is! String || k is! String) return null;
     if (!recentErrorKinds.contains(k)) return null;
     if (c != null && (c is! String || !isValidErrorCode(c))) return null;
+    // Only the exact form this store writes: a time that parses by
+    // normalization (23:60 becomes the next day) is not a time we wrote.
     final time = DateTime.tryParse(t);
+    if (time == null || time.toUtc().toIso8601String() != t) return null;
     final source = ErrorSource.values.where((v) => v.name == s).firstOrNull;
-    if (time == null || source == null) return null;
+    if (source == null) return null;
     return RecentError(
       time: time.toUtc(),
       source: source,

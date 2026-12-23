@@ -234,4 +234,41 @@ void main() {
     await same.record(source: ErrorSource.app, kind: 'StateError');
     expect((await same.recent()).single.kind, 'StateError');
   });
+
+  test(
+    'a time that only parses by normalization is dropped and purged',
+    () async {
+      file().writeAsStringSync(
+        jsonEncode([
+          {'t': '2026-12-23T23:60:00.000Z', 's': 'app', 'k': 'StateError'},
+          {'t': '2026-12-23T09:30:00.000Z', 's': 'app', 'k': 'FormatException'},
+          {'t': '2026-12-23T09:30:00Z', 's': 'app', 'k': 'TypeError'},
+        ]),
+      );
+      expect((await store.recent()).map((e) => e.kind), ['FormatException']);
+      expect(
+        (jsonDecode(file().readAsStringSync()) as List).map(
+          (e) => (e as Map)['k'],
+        ),
+        ['FormatException'],
+      );
+    },
+  );
+
+  test(
+    'reading alone deletes the copy an earlier version left behind',
+    () async {
+      final old = Directory.systemTemp.createTempSync('recent_errors_old');
+      addTearDown(() => old.deleteSync(recursive: true));
+      File('${old.path}/${FileRecentErrorStore.fileName}')
+          .writeAsStringSync('[]');
+      final moved = FileRecentErrorStore(
+        directory: () async => dir,
+        legacyDirectory: () async => old,
+        now: () => clock,
+      );
+      expect(await moved.recent(), isEmpty);
+      expect(old.listSync(), isEmpty);
+    },
+  );
 }

@@ -72,6 +72,7 @@ const recentErrorKinds = <String>{
   'LocalFileUnavailable',
   'PlayerException',
   'PlayerInterruptedException',
+  'NativeEngineError',
   'PlatformException',
   'MissingPluginException',
   'FormatException',
