@@ -34,5 +34,5 @@ Must match the privacy policy (`site/privacy/`), `app/ios/Runner/PrivacyInfo.xcp
   - User Content > **Other User Content** (bookmark notes, folder and smart list names, generated transcripts).
   - Usage Data > **Product Interaction** (subscriptions, playback progress, queue, history and listening statistics, synced).
   - Identifiers > **Device ID** (a random per-device identifier used to merge synced changes).
-- Data collected, **not linked to the user**, not used for tracking, purpose **App Functionality** only: Usage Data > **Search History** (podcast and radio searches: the server keeps them only in memory for a few minutes, never on disk and not tied to an account or device, but they are collected, so declared).
+- Data collected, **not linked to the user**, not used for tracking, purpose **App Functionality** only: Search History > **Search History** (podcast and radio searches: the server keeps them only in memory for a few minutes, never on disk and not tied to an account or device, but they are collected, so declared).
 - Not collected: audio, location, contacts, diagnostics, crash data, purchases.
