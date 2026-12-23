@@ -26,7 +26,7 @@ Every claim in the descriptions must be true of the released app; update them in
 
 ### App Privacy answers (App Store Connect > App Privacy)
 
-Must match the privacy policy (`site/privacy/`) and `app/ios/Runner/PrivacyInfo.xcprivacy`.
+Must match the privacy policy (`site/privacy/`), `app/ios/Runner/PrivacyInfo.xcprivacy` and `app/macos/Runner/PrivacyInfo.xcprivacy`. The Google Play side is `google-play/data-safety.md`; both must match each other and `site/privacy/`.
 
 - Tracking: **No** (no data is used to track users, no data brokers, no ads).
 - Data collected (all **linked to the user** because they belong to the optional account, **not used for tracking**, purpose **App Functionality** only):
@@ -34,4 +34,5 @@ Must match the privacy policy (`site/privacy/`) and `app/ios/Runner/PrivacyInfo.
   - User Content > **Other User Content** (bookmark notes, folder and smart list names, generated transcripts).
   - Usage Data > **Product Interaction** (subscriptions, playback progress, queue, history and listening statistics, synced).
   - Identifiers > **Device ID** (a random per-device identifier used to merge synced changes).
-- Not collected: search queries (sent to our server to answer them, never stored: processed only in real time), audio, location, contacts, diagnostics, crash data, purchases.
+- Data collected, **not linked to the user**, not used for tracking, purpose **App Functionality** only: Usage Data > **Search History** (podcast and radio searches: the server keeps them only in memory for a few minutes, never on disk and not tied to an account or device, but they are collected, so declared).
+- Not collected: audio, location, contacts, diagnostics, crash data, purchases.
