@@ -141,12 +141,40 @@ func (p *Postgres) ReserveLoginCode(ctx context.Context, c NewLoginCode, lim Rat
 		if n >= lim.Max && oldest != nil {
 			return false, &RateLimitedError{RetryAfter: oldest.Add(lim.Window).Sub(c.Now)}
 		}
+		if c.DayMax > 0 { // the per-address daily cap: same answer as the hourly one
+			if err := tx.QueryRow(ctx,
+				"SELECT count(*), min(created_at) FROM login_codes WHERE email = $1 AND created_at > $2",
+				c.Email, c.Now.Add(-LoginCodeRetention)).Scan(&n, &oldest); err != nil {
+				return false, fail("reserve login code", err)
+			}
+			if n >= c.DayMax && oldest != nil {
+				return false, &RateLimitedError{RetryAfter: oldest.Add(LoginCodeRetention).Sub(c.Now)}
+			}
+		}
+		if !c.NoMail {
+			// The global budget: one lock for every reservation that sends a
+			// mail, held to the commit, so the count below sees every
+			// reservation that committed before this one and none can slip in
+			// between the count and the insert. Lock order: address, then this.
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", loginMailLockKey); err != nil {
+				return false, fail("reserve login code", err)
+			}
+			var used, limit int
+			if err := tx.QueryRow(ctx,
+				"SELECT (SELECT count(*) FROM login_codes WHERE mail_counted AND created_at >= $1), COALESCE((SELECT daily_cap FROM login_mail_settings), $2)",
+				ShareDay(c.Now), DefaultLoginMailDailyCap).Scan(&used, &limit); err != nil {
+				return false, fail("reserve login code", err)
+			}
+			if used >= limit {
+				return false, ErrLoginMailLimit
+			}
+		}
 		if _, err := tx.Exec(ctx, "UPDATE login_codes SET void = true WHERE email = $1 AND NOT void", c.Email); err != nil {
 			return false, fail("reserve login code", err)
 		}
 		if err := tx.QueryRow(ctx,
-			"INSERT INTO login_codes (email, salt, code_hash, created_at, expires_at, active) VALUES ($1, $2, $3, $4, $5, false) RETURNING id",
-			c.Email, c.Salt, c.Hash, c.Now, c.Expires).Scan(&id); err != nil {
+			"INSERT INTO login_codes (email, salt, code_hash, created_at, expires_at, active, mail_counted) VALUES ($1, $2, $3, $4, $5, false, $6) RETURNING id",
+			c.Email, c.Salt, c.Hash, c.Now, c.Expires, !c.NoMail).Scan(&id); err != nil {
 			return false, fail("reserve login code", err)
 		}
 		return true, nil
@@ -171,7 +199,7 @@ func (p *Postgres) PurgeLoginCodes(ctx context.Context, olderThan time.Time) (in
 }
 
 func (p *Postgres) VoidLoginCode(ctx context.Context, id int64) error {
-	if _, err := p.pool.Exec(ctx, "UPDATE login_codes SET void = true WHERE id = $1", id); err != nil {
+	if _, err := p.pool.Exec(ctx, "UPDATE login_codes SET void = true, mail_counted = false WHERE id = $1", id); err != nil {
 		return fail("void login code", err)
 	}
 	return nil

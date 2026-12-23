@@ -19,6 +19,7 @@ type code struct {
 	attempts         int
 	created, expires time.Time
 	void, active     bool
+	noMail, released bool // sends no mail (review), or its mail failed: not counted in the budget
 }
 
 type session struct {
@@ -54,6 +55,8 @@ type Fake struct {
 	takenDown     map[string]time.Time            // codes taken down, never reissued
 	shareCap      int                             // the daily share cap; 0 = the default
 	shareAlertDay time.Time                       // the UTC day whose cap alert was claimed
+	mailCap       int                             // the daily login email cap; 0 = the default
+	mailAlerts    map[string]time.Time            // the UTC day each login mail alert was claimed, by kind
 	buildLimits   map[string]store.BuildLimit     // by platform
 	fail          error
 	skip          int
@@ -111,6 +114,26 @@ func (f *Fake) ReserveLoginCode(_ context.Context, c store.NewLoginCode, lim sto
 		}
 		return 0, &store.RateLimitedError{RetryAfter: oldest.Add(lim.Window).Sub(c.Now)}
 	}
+	if c.DayMax > 0 {
+		var day []*code
+		for _, x := range f.codes {
+			if x.email == c.Email && x.created.After(c.Now.Add(-store.LoginCodeRetention)) {
+				day = append(day, x)
+			}
+		}
+		if len(day) >= c.DayMax {
+			oldest := day[0].created
+			for _, x := range day {
+				if x.created.Before(oldest) {
+					oldest = x.created
+				}
+			}
+			return 0, &store.RateLimitedError{RetryAfter: oldest.Add(store.LoginCodeRetention).Sub(c.Now)}
+		}
+	}
+	if !c.NoMail && f.countMail(store.ShareDay(c.Now)) >= f.loginMailCap() {
+		return 0, store.ErrLoginMailLimit
+	}
 	for _, x := range f.codes {
 		if x.email == c.Email {
 			x.void = true
@@ -118,7 +141,7 @@ func (f *Fake) ReserveLoginCode(_ context.Context, c store.NewLoginCode, lim sto
 	}
 	f.codeSeq++
 	id := f.codeSeq
-	f.codes = append(f.codes, &code{id: id, email: c.Email, salt: c.Salt, hash: c.Hash, created: c.Now, expires: c.Expires})
+	f.codes = append(f.codes, &code{id: id, email: c.Email, salt: c.Salt, hash: c.Hash, created: c.Now, expires: c.Expires, noMail: c.NoMail})
 	return id, nil
 }
 
@@ -162,7 +185,7 @@ func (f *Fake) VoidLoginCode(_ context.Context, id int64) error {
 	}
 	for _, x := range f.codes {
 		if x.id == id {
-			x.void = true
+			x.void, x.released = true, true
 		}
 	}
 	return nil
