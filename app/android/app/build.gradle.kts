@@ -68,6 +68,13 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
+            // Native symbols (Flutter engine, whisper_engine, the plugins'
+            // libraries) ride in the AAB, so Play symbolicates native crashes
+            // in Android vitals. No obfuscation and no R8, so nothing else
+            // needs a mapping file.
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
         }
     }
 }
