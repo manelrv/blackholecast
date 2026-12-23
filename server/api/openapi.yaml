@@ -778,8 +778,11 @@ paths:
         Sends a 6-digit code, valid for 10 minutes, to the email address. A new
         request invalidates every earlier code for that address. Always answers
         202 for a well-formed address, whether or not an account exists (no
-        account enumeration). Limits: 5 codes per hour per address, and a budget
-        per client IP. The email is written in `locale` (`en`, `es` or `ca`;
+        account enumeration). Limits: 5 codes per hour and 10 per 24 hours per
+        address (both answer `rate_limited`, the same for every address), a
+        budget per client IP, and a server-wide cap on login emails per UTC
+        day (default 80, set by the operator; over it the answer is
+        `login_mail_limit`, and nothing is sent). The email is written in `locale` (`en`, `es` or `ca`;
         anything else, or absent, is `en`). Emails and codes are never logged.
         A server may configure one store review address that gets no email and
         whose code is fixed by the operator; it answers the same 202.
@@ -822,10 +825,15 @@ paths:
           $ref: "#/components/responses/UpgradeRequired"
         "429":
           description: >
-            Too many requests (code `rate_limited`): 5 codes per hour for this
-            address, 20 requests per hour from this client IP, or too many
-            requests with a missing or wrong `X-App-Token`. `Retry-After` gives
-            seconds.
+            `rate_limited`: 5 codes per hour or 10 per 24 hours for this
+            address (the same answer for any address, so it does not reveal
+            whether an account exists), 20 requests per hour from this client
+            IP, or too many requests with a missing or wrong `X-App-Token`.
+            `login_mail_limit`: the server-wide cap on login emails for the
+            UTC day is reached; nothing was sent or reserved, and the same
+            address can try again after midnight UTC. Both carry `Retry-After`
+            in seconds; for `login_mail_limit` it is the time to the next UTC
+            midnight.
           headers:
             Retry-After:
               description: Seconds to wait before retrying.
@@ -835,10 +843,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-              example:
-                error:
-                  code: rate_limited
-                  message: too many requests
+              examples:
+                rate_limited:
+                  value:
+                    error:
+                      code: rate_limited
+                      message: too many requests
+                login_mail_limit:
+                  value:
+                    error:
+                      code: login_mail_limit
+                      message: too many sign-in emails were sent today; try again after midnight UTC
         "500":
           description: Unexpected server or database failure (code `internal_error`). The body never carries details.
           content:

@@ -10,14 +10,14 @@ import (
 	"blackholecast/server/internal/store"
 )
 
-// withBackoffice puts the backoffice (announcements, minimum app build, share takedown) on its own host in front of
+// withBackoffice puts the backoffice (announcements, minimum app build, share takedown and cap, login email cap) on its own host in front of
 // api: the admin host reaches only the backoffice and every other host only
 // the API. It returns api unchanged (the backoffice is off) unless the
 // BLACKHOLECAST_ADMIN_HOST, _TEAM_DOMAIN and _AUD variables are set and valid
 // and the database is there. A backoffice that cannot start never stops the
 // API (S6 of odd/tasks/announcements.md).
 func withBackoffice(getenv func(string) string, api http.Handler, as store.AnnouncementStore, inv *httpapi.AnnouncementsInvalidator,
-	mb store.MinBuildStore, minInv *httpapi.MinBuildInvalidator, sh store.ShareStore) http.Handler {
+	mb store.MinBuildStore, minInv *httpapi.MinBuildInvalidator, sh store.ShareStore, lm store.LoginMailStore) http.Handler {
 	cfg, ok := admin.SettingsFromEnv(getenv)
 	if !ok {
 		return api
@@ -32,7 +32,7 @@ func withBackoffice(getenv func(string) string, api http.Handler, as store.Annou
 		return api
 	}
 	h, err := admin.New(admin.Config{Host: cfg.Host, Verifier: v, Store: as, Invalidate: inv.Invalidate,
-		MinBuilds: mb, InvalidateMinBuilds: minInv.Invalidate, Shares: sh})
+		MinBuilds: mb, InvalidateMinBuilds: minInv.Invalidate, Shares: sh, LoginMail: lm})
 	if err != nil {
 		slog.Warn("backoffice disabled: it could not start")
 		return api

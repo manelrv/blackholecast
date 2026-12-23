@@ -6,7 +6,8 @@ const pageTemplates = `
 {{define "head"}}<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>BlackholeCast announcements</title>
-<link rel="stylesheet" href="/admin.css"></head><body><main>{{end}}
+<link rel="stylesheet" href="/admin.css"></head><body><main>
+{{nav}}{{end}}
 {{define "foot"}}</main></body></html>{{end}}
 
 {{define "rows"}}{{if .}}<table><thead><tr><th>Id</th><th>Title</th><th>Kind</th><th>Starts</th><th>Ends</th><th></th></tr></thead><tbody>
@@ -16,7 +17,7 @@ const pageTemplates = `
 
 {{define "list"}}{{template "head"}}
 <h1>Announcements</h1>
-<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a>{{if .MinBuilds}} <a href="/min-build">Minimum app build</a>{{end}}{{if .Shares}} <a href="/shares">Shares</a>{{end}}</p>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. Times are in Europe/Madrid. <a class="button" href="/announcements/new">New announcement</a></p>
 <section id="current"><h2>Current</h2>{{template "rows" .Current}}</section>
 <section id="scheduled"><h2>Scheduled</h2>{{template "rows" .Scheduled}}</section>
 <section id="ended"><h2>Ended</h2>{{template "rows" .Ended}}</section>
@@ -24,7 +25,7 @@ const pageTemplates = `
 
 {{define "minbuild"}}{{template "head"}}
 <h1>Minimum app build</h1>
-<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. <a href="/">Announcements</a></p>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}.</p>
 <p>An app whose build is below the minimum of its platform gets a blocking "update required" screen on its next request to the server, until it is updated. 0 removes the minimum. The minimum cannot be above the highest build the server has seen for that platform. Apps already running may take up to a minute to be affected.</p>
 {{if .Error}}<p class="error" id="err-min" role="alert">{{.Error}}</p>{{end}}
 <table><thead><tr><th>Platform</th><th>Minimum build</th><th>Highest build seen</th><th>Set minimum</th></tr></thead><tbody>
@@ -36,7 +37,7 @@ const pageTemplates = `
 
 {{define "shares"}}{{template "head"}}
 <h1>Shares</h1>
-<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}. <a href="/">Announcements</a></p>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}.</p>
 <p>Take a share link down by its code (the part after the host in the link, like <code>k7m2q9xwd</code>). Its page, its data and its cover then answer 410 Gone and the code is never used again.</p>
 <h2>Daily cap</h2>
 <p>The whole server creates at most this many new share links per UTC day; over it, new links are refused until midnight UTC (links that already exist keep working, and sharing an item that has a link still answers with it). One email goes to the report address the first time the cap is hit each day. A change applies to the next share link created.</p>
@@ -46,6 +47,15 @@ const pageTemplates = `
 {{if .Done}}<p role="status">The share link was taken down. A copy cached before this may still be served: the page for up to five minutes, the cover for up to a day. If it is urgent, purge <code>https://share.blackholecast.com/&lt;code&gt;</code> and <code>https://share.blackholecast.com/&lt;code&gt;/cover</code> in Cloudflare.</p>{{end}}
 {{if .Error}}<p class="error" id="err-code" role="alert">{{.Error}}</p>{{end}}
 <form method="get" action="/shares/takedown"><label>Code <input type="text" name="code" value="{{.Code}}" maxlength="64" required></label> <button type="submit">Look up</button></form>
+{{template "foot"}}{{end}}
+
+{{define "loginmail"}}{{template "head"}}
+<h1>Login emails</h1>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}.</p>
+<p>Every sign-in code is an email through Resend, whose free plan sends 100 emails a day (the App Store review account gets no email and is not counted). The whole server sends at most this many login code emails per UTC day; over it, sign-in codes are refused until midnight UTC (people who already have a code can still use it). One email goes to the report address when 80 % of the cap is reached and another when it is hit, each at most once a day. The default is 80, which leaves room on the plan's 100 for the daily report and these alerts. A change applies to the next code requested.</p>
+<p id="login-mail-today">Login code emails today (UTC): {{.Today}} of {{.Cap}}</p>
+{{if .Error}}<p class="error" id="err-cap" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/login-mail/cap"><input type="hidden" name="csrf" value="{{.CSRF}}"><label>Daily cap <input type="text" name="daily_cap" value="{{.CapTyped}}" inputmode="numeric" maxlength="6"></label> <button type="submit">Save</button></form>
 {{template "foot"}}{{end}}
 
 {{define "takedown"}}{{template "head"}}

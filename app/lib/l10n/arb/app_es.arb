@@ -359,6 +359,7 @@
   "accountErrorRateLimitedIn": "Demasiadas solicitudes. Inténtalo de nuevo en {wait}.",
   "accountErrorMailUnavailable": "Este servidor no puede enviar correos de acceso ahora mismo.",
   "accountErrorAccountsUnavailable": "Este servidor no ofrece cuentas.",
+  "accountErrorLoginMailLimit": "No podemos enviar códigos de acceso ahora mismo. Inténtalo de nuevo mañana.",
   "accountErrorMailFailed": "No pudimos enviar el correo. Inténtalo de nuevo en un momento.",
   "accountErrorNetwork": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
   "accountErrorUnknown": "Algo salió mal. Inténtalo de nuevo.",

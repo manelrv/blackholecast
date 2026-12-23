@@ -25,7 +25,10 @@ import (
 )
 
 const (
-	defaultCodePerEmail   = 5
+	defaultCodePerEmail = 5
+	// codePerEmailDay is the most login codes one address gets in 24 hours,
+	// on top of defaultCodePerEmail an hour (S10 of odd/tasks/launch-fixes.md).
+	codePerEmailDay       = 10
 	defaultCodePerIP      = 20
 	defaultCodeRateWindow = time.Hour
 
@@ -67,6 +70,21 @@ func ReviewAccount(email, code string) (Option, error) {
 	}
 	return func(c *config) { c.reviewEmail, c.reviewCode = e, code }, nil
 }
+
+// LoginMailAlerter is told about the login code emails so it can warn the
+// maintainer when the global daily budget (S9) nears its end (S11). Both calls
+// must return at once and never fail: the work is the alerter's, in the
+// background. now is the instant the request was evaluated at.
+type LoginMailAlerter interface {
+	// Sent: the provider accepted the mail of a code.
+	Sent(now time.Time)
+	// Refused: the global daily cap refused a code request when it counted
+	// used emails against a cap of limit (the figures the store refused with).
+	Refused(now time.Time, used, limit int)
+}
+
+// WithLoginMailAlert sets who is told about login code emails (default: nobody).
+func WithLoginMailAlert(a LoginMailAlerter) Option { return func(c *config) { c.loginMailAlert = a } }
 
 type accounts struct {
 	cfg     config
@@ -146,6 +164,18 @@ func writeRetry(w http.ResponseWriter, retry time.Duration) {
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
 	writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")
+}
+
+// writeLoginMailLimit answers a code request the global daily login email cap
+// refused (S9 of odd/tasks/launch-fixes.md): 429 with its own error code, so
+// the app can tell it from the per-client rate limit, and Retry-After the
+// seconds to the next UTC midnight, when the count starts again.
+func writeLoginMailLimit(w http.ResponseWriter, now time.Time) {
+	now = now.UTC()
+	next := store.ShareDay(now).AddDate(0, 0, 1)
+	secs := int((next.Sub(now) + time.Second - 1) / time.Second)
+	w.Header().Set("Retry-After", strconv.Itoa(max(secs, 1)))
+	writeError(w, http.StatusTooManyRequests, "login_mail_limit", "too many sign-in emails were sent today; try again after midnight UTC")
 }
 
 func badRequest(w http.ResponseWriter, msg string) {
@@ -286,18 +316,30 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 	if review {
 		code = a.cfg.reviewCode
 	}
-	now := a.cfg.now()
+	now := a.cfg.now() // the one clock read of this request: the store, the Retry-After and the alert all use it
 	// Reserve the code INACTIVE: earlier codes are voided and the per-email
 	// budget is spent in the same transaction. Only a send the provider
 	// accepted activates it, so a failed or uncertain send leaves no usable
 	// code whatever happens to the store afterwards (fail closed).
 	id, err := a.cfg.store.ReserveLoginCode(r.Context(), store.NewLoginCode{
 		Email: email, Salt: salt, Hash: saltedHash(salt, code), Now: now, Expires: now.Add(codeTTL),
+		DayMax: codePerEmailDay, NoMail: review,
 	}, store.RateLimit{Max: a.cfg.codePerEmail, Window: a.cfg.codeRateWin})
 	var limited *store.RateLimitedError
 	switch {
 	case errors.As(err, &limited):
+		// The hourly and the daily per-address limits answer the same, for
+		// every address: no account enumeration.
+		a.cfg.stats.LoginCodeRefusedByAddress()
 		writeRetry(w, limited.RetryAfter)
+		return
+	case errors.Is(err, store.ErrLoginMailLimit):
+		a.cfg.stats.LoginCodeRefusedByCap()
+		var capped *store.LoginMailLimitError
+		if a.cfg.loginMailAlert != nil && errors.As(err, &capped) {
+			a.cfg.loginMailAlert.Refused(now, capped.Used, capped.Cap)
+		}
+		writeLoginMailLimit(w, now)
 		return
 	case err != nil:
 		a.internal(w, r, "reserve login code")
@@ -316,6 +358,10 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 			// error page, so the app would never see the code.
 			writeError(w, http.StatusServiceUnavailable, "mail_failed", "could not send the email")
 			return
+		}
+		a.cfg.stats.LoginCodeSent()
+		if a.cfg.loginMailAlert != nil {
+			a.cfg.loginMailAlert.Sent(now)
 		}
 	}
 	if err := a.cfg.store.ActivateLoginCode(ctx, id); err != nil {

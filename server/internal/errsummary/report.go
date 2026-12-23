@@ -61,6 +61,11 @@ func Format(s Snapshot, version string, now, started time.Time) (subject, body s
 		}
 		fmt.Fprintf(&b, "Share links refused by the daily cap: %d\n", s.SharesRefused)
 	}
+	if s.ShowLoginMail {
+		fmt.Fprintf(&b, "Login codes sent: %d\n", s.LoginCodesSent)
+		fmt.Fprintf(&b, "Login codes refused by the address limits: %d\n", s.LoginCodesRefusedAddress)
+		fmt.Fprintf(&b, "Login codes refused by the daily cap: %d\n", s.LoginCodesRefusedGlobal)
+	}
 
 	var rows []string
 	for _, g := range groups {
@@ -279,6 +284,9 @@ type Reporter struct {
 	// ShareTotal reads the number of stored share links; nil leaves the share
 	// lines out of the report.
 	ShareTotal func(ctx context.Context) (int, error)
+	// LoginMail adds the login code lines (sent, refused by the address limits
+	// and by the daily cap) to the report: set when accounts are on.
+	LoginMail bool
 	// Name says which server sent the report (it is in the subject).
 	Name string
 	// ShareHost is the host of the share links, for the "shared today" URLs.
@@ -302,6 +310,7 @@ const maxShared = 5
 // the report: every day, also when the window holds no trigger.
 func (r *Reporter) SendNow(ctx context.Context) error {
 	s := r.Counters.SnapshotAndReset()
+	s.ShowLoginMail = r.LoginMail
 	if r.ShareTotal != nil {
 		s.ShowShares = true
 		n, err := r.ShareTotal(ctx)

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"blackholecast/server/internal/errsummary"
 	"blackholecast/server/internal/httpapi"
 	"blackholecast/server/internal/mailer"
 	"blackholecast/server/internal/store/storetest"
@@ -847,5 +848,224 @@ func TestAppTokenFailuresAreRateLimitedOnAccountRoutes(t *testing.T) {
 		if rec.Header().Get("Retry-After") == "" {
 			t.Errorf("%s %s: missing Retry-After", r[0], r[1])
 		}
+	}
+}
+
+// ---- the login email budget (S9, S10 of odd/tasks/launch-fixes.md) ----
+
+// S10: 10 codes per address per day on top of 5 per hour; the 11th answers
+// exactly like the hourly limit, for any address.
+func TestCodeRequestPerEmailDailyLimit(t *testing.T) {
+	e := newEnv(t, httpapi.WithCodeRateLimits(5, 1000, time.Hour))
+	for i := 0; i < 10; i++ { // 61 minutes apart: the hourly limit never applies
+		if rec := e.requestCode("a@example.com"); rec.Code != 202 {
+			t.Fatalf("request %d = %d %s", i+1, rec.Code, rec.Body)
+		}
+		e.clock.advance(61 * time.Minute)
+	}
+	hourly := newEnv(t, httpapi.WithCodeRateLimits(1, 1000, time.Hour))
+	hourly.requestCode("z@example.com")
+	want := hourly.requestCode("z@example.com") // what the hourly limit answers
+	rec := e.requestCode("A@Example.com")
+	e.wantError(rec, 429, "rate_limited")
+	if rec.Body.String() != want.Body.String() || rec.Header().Get("Content-Type") != want.Header().Get("Content-Type") || rec.Header().Get("Cache-Control") != want.Header().Get("Cache-Control") {
+		t.Errorf("daily refusal differs from the hourly one: %q %v / %q %v", rec.Body, rec.Header(), want.Body, want.Header())
+	}
+	// The oldest code is 610 minutes old: it leaves the 24 h window in 830 minutes.
+	if got := rec.Header().Get("Retry-After"); got != "49800" {
+		t.Errorf("Retry-After = %q, want 49800", got)
+	}
+	if e.mail.count() != 10 {
+		t.Errorf("mails = %d, want 10 (the refused request sends nothing)", e.mail.count())
+	}
+	if rec := e.requestCode("never-seen@example.com"); rec.Code != 202 {
+		t.Errorf("another address = %d, want 202", rec.Code)
+	}
+	e.clock.advance(14 * time.Hour) // 24 h after the first code
+	if rec := e.requestCode("a@example.com"); rec.Code != 202 {
+		t.Errorf("after the oldest code left the window = %d, want 202", rec.Code)
+	}
+}
+
+func setLoginMailCap(t *testing.T, e *env, n int) {
+	t.Helper()
+	if err := e.st.SetLoginMailDailyCap(context.Background(), n, t0); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// S9: over the global cap the answer is 429 login_mail_limit with Retry-After
+// the seconds to the next UTC midnight; nothing is reserved or sent.
+func TestCodeRequestOverTheGlobalCapIs429WithItsOwnCode(t *testing.T) {
+	e := newEnv(t)
+	setLoginMailCap(t, e, 2)
+	for _, a := range []string{"a@example.com", "b@example.com"} {
+		if rec := e.requestCode(a); rec.Code != 202 {
+			t.Fatalf("%s = %d", a, rec.Code)
+		}
+	}
+	_, codesBefore, _, _ := e.st.Counts()
+	rec := e.requestCode("c@example.com")
+	e.wantError(rec, 429, "login_mail_limit")
+	if got := rec.Header().Get("Retry-After"); got != "43200" { // t0 is 12:00 UTC
+		t.Errorf("Retry-After = %q, want 43200", got)
+	}
+	if e.mail.count() != 2 {
+		t.Errorf("mails = %d, want 2", e.mail.count())
+	}
+	if _, codesAfter, _, _ := e.st.Counts(); codesAfter != codesBefore {
+		t.Errorf("a refused request reserved a code: %d -> %d", codesBefore, codesAfter)
+	}
+	// An address that already has a code is refused too, and keeps its code.
+	e.wantError(e.requestCode("a@example.com"), 429, "login_mail_limit")
+	if rec := e.call("POST", "/v1/auth/token", map[string]string{"email": "a@example.com", "code": sixDigits.FindString(e.mail.sent[0].Text)}, nil); rec.Code != 200 {
+		t.Errorf("the code of a refused request's address no longer works: %d %s", rec.Code, rec.Body)
+	}
+	e.clock.advance(12*time.Hour - time.Second) // 23:59:59
+	rec = e.requestCode("c@example.com")
+	e.wantError(rec, 429, "login_mail_limit")
+	if got := rec.Header().Get("Retry-After"); got != "1" {
+		t.Errorf("Retry-After at 23:59:59 = %q, want 1", got)
+	}
+	e.clock.advance(time.Second) // UTC midnight: a new day
+	if rec := e.requestCode("c@example.com"); rec.Code != 202 {
+		t.Errorf("at UTC midnight = %d %s, want 202", rec.Code, rec.Body)
+	}
+}
+
+func TestTheGlobalCapComesAfterTheIPLimitAndTheValidation(t *testing.T) {
+	e := newEnv(t, httpapi.WithCodeRateLimits(5, 1, time.Hour))
+	setLoginMailCap(t, e, 1)
+	if rec := e.requestCode("a@example.com"); rec.Code != 202 {
+		t.Fatalf("first = %d", rec.Code)
+	}
+	// The IP budget (1) is spent and the global cap too: the per-IP answer wins.
+	e.wantError(e.requestCode("b@example.com"), 429, "rate_limited")
+
+	e = newEnv(t)
+	setLoginMailCap(t, e, 1)
+	e.requestCode("a@example.com")
+	e.wantError(e.requestCode("not an address"), 400, "invalid_request") // validation before the budget
+	e.wantError(e.call("POST", "/v1/auth/code", "{", nil), 400, "invalid_request")
+
+	// The per-address limit answers before the global cap: the same address
+	// gets the same 429 whether or not the global budget is spent.
+	e = newEnv(t, httpapi.WithCodeRateLimits(1, 1000, time.Hour))
+	setLoginMailCap(t, e, 1)
+	e.requestCode("a@example.com")
+	e.wantError(e.requestCode("a@example.com"), 429, "rate_limited")
+	e.wantError(e.requestCode("b@example.com"), 429, "login_mail_limit")
+}
+
+func TestAMissingMailerIs503EvenWhenTheGlobalCapIsSpent(t *testing.T) {
+	st := storetest.NewFake()
+	st.SetLoginMailDailyCap(context.Background(), 1, t0)
+	h := httpapi.NewHandler(httpapi.WithStore(st), httpapi.WithClock(func() time.Time { return t0 }))
+	for i := 0; i < 2; i++ {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/auth/code", strings.NewReader(`{"email":"a@example.com"}`)))
+		if rec.Code != 503 {
+			t.Fatalf("status = %d, want 503 mail_unavailable", rec.Code)
+		}
+	}
+}
+
+// The review account sends no mail: it neither uses the budget nor is refused by it.
+func TestTheReviewAccountDoesNotUseTheLoginMailBudget(t *testing.T) {
+	review, err := httpapi.ReviewAccount("review@example.com", "123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t, review)
+	setLoginMailCap(t, e, 1)
+	if rec := e.requestCode("review@example.com"); rec.Code != 202 {
+		t.Fatalf("review code = %d", rec.Code)
+	}
+	if rec := e.requestCode("a@example.com"); rec.Code != 202 {
+		t.Fatalf("the review code used the budget: %d", rec.Code)
+	}
+	if rec := e.requestCode("review@example.com"); rec.Code != 202 { // cap spent now
+		t.Errorf("the review account was refused by the global cap: %d %s", rec.Code, rec.Body)
+	}
+	if e.mail.count() != 1 {
+		t.Errorf("mails = %d, want 1", e.mail.count())
+	}
+}
+
+// A mail the provider refuses gives its slot back: an outage must not burn the
+// day's budget.
+func TestAFailedSendDoesNotSpendTheLoginMailBudget(t *testing.T) {
+	e := newEnv(t)
+	setLoginMailCap(t, e, 2)
+	e.mail.err = errors.New("provider down")
+	for i := 0; i < 5; i++ { // more failures than the cap
+		e.wantError(e.requestCode("a@example.com"), 503, "mail_failed")
+		e.clock.advance(time.Minute)
+	}
+	e.mail.err = nil
+	for _, a := range []string{"b@example.com", "c@example.com"} {
+		if rec := e.requestCode(a); rec.Code != 202 {
+			t.Fatalf("%s after the outage = %d %s", a, rec.Code, rec.Body)
+		}
+	}
+	e.wantError(e.requestCode("d@example.com"), 429, "login_mail_limit")
+}
+
+func TestLoginCodeCountersForTheDailyReport(t *testing.T) {
+	stats := errsummary.New(func() time.Time { return t0 })
+	review, _ := httpapi.ReviewAccount("review@example.com", "123456")
+	e := newEnv(t, httpapi.WithStats(stats), httpapi.WithCodeRateLimits(1, 1000, time.Hour), review)
+	setLoginMailCap(t, e, 2)
+	e.requestCode("a@example.com")      // sent
+	e.requestCode("a@example.com")      // refused by the address limit (hour)
+	e.requestCode("review@example.com") // no mail: not sent
+	e.requestCode("b@example.com")      // sent
+	e.requestCode("c@example.com")      // refused by the global cap
+	e.requestCode("c@example.com")      // refused by the global cap
+	e.requestCode("nope")               // invalid: counted nowhere
+	s := stats.SnapshotAndReset()
+	if s.LoginCodesSent != 2 || s.LoginCodesRefusedAddress != 1 || s.LoginCodesRefusedGlobal != 2 {
+		t.Errorf("sent %d, address %d, global %d; want 2, 1, 2", s.LoginCodesSent, s.LoginCodesRefusedAddress, s.LoginCodesRefusedGlobal)
+	}
+}
+
+type recordingAlerter struct {
+	mu            sync.Mutex
+	sent, refused []time.Time
+	figures       [][2]int // used, limit of each refusal
+}
+
+func (r *recordingAlerter) Sent(now time.Time) {
+	r.mu.Lock()
+	r.sent = append(r.sent, now)
+	r.mu.Unlock()
+}
+func (r *recordingAlerter) Refused(now time.Time, used, limit int) {
+	r.mu.Lock()
+	r.refused = append(r.refused, now)
+	r.figures = append(r.figures, [2]int{used, limit})
+	r.mu.Unlock()
+}
+
+// The alert is told about each accepted mail and each refusal by the global
+// cap, with the instant the request was evaluated at, and about nothing else.
+func TestTheLoginMailAlertIsToldAboutSendsAndGlobalRefusals(t *testing.T) {
+	al := &recordingAlerter{}
+	e := newEnv(t, httpapi.WithLoginMailAlert(al), httpapi.WithCodeRateLimits(1, 1000, time.Hour))
+	setLoginMailCap(t, e, 1)
+	e.requestCode("a@example.com") // sent
+	e.requestCode("a@example.com") // address limit: not told
+	e.clock.advance(time.Minute)
+	e.requestCode("b@example.com") // global cap: refused
+	e.mail.err = errors.New("down")
+	e.requestCode("x@example.com") // refused by the cap before any send
+	if len(al.sent) != 1 || !al.sent[0].Equal(t0) {
+		t.Errorf("sent = %v, want one at %v", al.sent, t0)
+	}
+	if len(al.figures) != 2 || al.figures[0] != [2]int{1, 1} {
+		t.Errorf("figures = %v, want the store's 1 of 1 twice", al.figures)
+	}
+	if len(al.refused) != 2 || !al.refused[0].Equal(t0.Add(time.Minute)) {
+		t.Errorf("refused = %v, want two, the first at %v", al.refused, t0.Add(time.Minute))
 	}
 }

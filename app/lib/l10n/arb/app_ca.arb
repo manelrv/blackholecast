@@ -359,6 +359,7 @@
   "accountErrorRateLimitedIn": "Massa sol·licituds. Torna-ho a provar d'aquí a {wait}.",
   "accountErrorMailUnavailable": "Aquest servidor no pot enviar correus d'accés ara mateix.",
   "accountErrorAccountsUnavailable": "Aquest servidor no ofereix comptes.",
+  "accountErrorLoginMailLimit": "Ara mateix no podem enviar codis d'accés. Torna-ho a provar demà.",
   "accountErrorMailFailed": "No hem pogut enviar el correu. Torna-ho a provar d'aquí a un moment.",
   "accountErrorNetwork": "No s'ha pogut connectar amb el servidor. Revisa la connexió i torna-ho a provar.",
   "accountErrorUnknown": "Alguna cosa ha anat malament. Torna-ho a provar.",

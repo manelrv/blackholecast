@@ -37,10 +37,13 @@ type Config struct {
 	InvalidateMinBuilds func()
 	// Shares enables the shares page, where a share link is taken down by its
 	// code (nil: no page and no link).
-	Shares  store.ShareStore
-	Now     func() time.Time // default time.Now
-	Logger  *slog.Logger     // receives the audit lines; default slog.Default()
-	Timeout time.Duration    // deadline of each request, so a stuck store call frees its connection; default 5 s
+	Shares store.ShareStore
+	// LoginMail enables the login mail page, where the global daily cap on
+	// login code emails is shown and set (nil: no page and no link).
+	LoginMail store.LoginMailStore
+	Now       func() time.Time // default time.Now
+	Logger    *slog.Logger     // receives the audit lines; default slog.Default()
+	Timeout   time.Duration    // deadline of each request, so a stuck store call frees its connection; default 5 s
 }
 
 const (
@@ -57,6 +60,8 @@ type server struct {
 	mb            store.MinBuildStore
 	invalidateMin func()
 	sh            store.ShareStore
+	lm            store.LoginMailStore
+	tpl           *template.Template
 	now           func() time.Time
 	log           *slog.Logger
 	zone          *time.Location
@@ -91,12 +96,18 @@ func New(c Config) (http.Handler, error) {
 	}
 	s.mb, s.invalidateMin = c.MinBuilds, c.InvalidateMinBuilds
 	s.sh = c.Shares
+	s.lm = c.LoginMail
 	if s.invalidateMin == nil {
 		s.invalidateMin = func() {}
 	}
 	if _, err := rand.Read(s.csrfKey); err != nil {
 		return nil, err
 	}
+	tpl, err := templates.Clone()
+	if err != nil {
+		return nil, err
+	}
+	s.tpl = tpl.Funcs(template.FuncMap{"nav": s.navFunc()})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.guard(s.list))
 	mux.HandleFunc("GET /admin.css", s.guard(s.css))
@@ -115,6 +126,10 @@ func New(c Config) (http.Handler, error) {
 		mux.HandleFunc("GET /shares/takedown", s.guard(s.confirmTakedown))
 		mux.HandleFunc("POST /shares/takedown", s.guard(s.takeDown))
 		mux.HandleFunc("POST /shares/cap", s.guard(s.setCap))
+	}
+	if s.lm != nil {
+		mux.HandleFunc("GET /login-mail", s.guard(s.loginMail))
+		mux.HandleFunc("POST /login-mail/cap", s.guard(s.setLoginMailCap))
 	}
 	// Authentication comes before routing: a request without a valid token
 	// gets the same 403 whatever the path or method.
@@ -230,8 +245,6 @@ type row struct {
 
 type listPage struct {
 	Email                     string
-	MinBuilds                 bool // link to the minimum build page
-	Shares                    bool // link to the shares page
 	Current, Scheduled, Ended []row
 }
 
@@ -256,7 +269,7 @@ type formPage struct {
 func (s *server) render(w http.ResponseWriter, status int, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if err := templates.ExecuteTemplate(w, name, data); err != nil {
+	if err := s.tpl.ExecuteTemplate(w, name, data); err != nil {
 		s.log.Error("admin page failed to render", "page", name)
 	}
 }
@@ -275,7 +288,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	p := listPage{Email: identity(r).Email, MinBuilds: s.mb != nil, Shares: s.sh != nil}
+	p := listPage{Email: identity(r).Email}
 	for _, a := range all {
 		x := row{ID: a.ID, Kind: a.Kind, Critical: a.Critical, Title: a.Texts.EN.Title,
 			Starts: a.StartsAt.In(s.zone).Format("2006-01-02 15:04"), Ends: a.EndsAt.In(s.zone).Format("2006-01-02 15:04")}
@@ -499,7 +512,38 @@ func (s *server) remove(w http.ResponseWriter, r *http.Request) {
 // emailOff and emailOn wrap the signed-in address in Cloudflare's
 // email_off markers; html/template drops comments written in the template
 // itself, so they are inserted as trusted HTML.
+//
+// nav is a placeholder here: every server clones the templates with the nav of
+// the pages it has (see navFunc), so a page that is off has no link.
 var templates = template.Must(template.New("admin").Funcs(template.FuncMap{
 	"emailOff": func() template.HTML { return "<!--email_off-->" },
 	"emailOn":  func() template.HTML { return "<!--/email_off-->" },
+	"nav":      func() template.HTML { return "" },
 }).Parse(pageTemplates))
+
+// navFunc is the navigation shown on every page (S12 of
+// odd/tasks/launch-fixes.md): a link per section this server has. The labels and
+// paths are constants, so the HTML is trusted.
+func (s *server) navFunc() func() template.HTML {
+	links := []struct{ href, label string }{{"/", "Announcements"}}
+	if s.sh != nil {
+		links = append(links, struct{ href, label string }{"/shares", "Shares"})
+	}
+	if s.mb != nil {
+		links = append(links, struct{ href, label string }{"/min-build", "Minimum app build"})
+	}
+	if s.lm != nil {
+		links = append(links, struct{ href, label string }{"/login-mail", "Login emails"})
+	}
+	var b strings.Builder
+	b.WriteString(`<nav aria-label="Backoffice">`)
+	for i, l := range links {
+		if i > 0 {
+			b.WriteString(" ")
+		}
+		b.WriteString(`<a href="` + l.href + `">` + l.label + `</a>`)
+	}
+	b.WriteString("</nav>")
+	html := template.HTML(b.String())
+	return func() template.HTML { return html }
+}

@@ -137,7 +137,11 @@ func (s *server) setCap(w http.ResponseWriter, r *http.Request) {
 }
 
 // parseCap reads a whole number of ASCII digits from 1 to MaxShareDailyCap.
-func parseCap(v string) (int, bool) {
+func parseCap(v string) (int, bool) { return parseCapMax(v, store.MaxShareDailyCap) }
+
+// parseCapMax reads a whole number of ASCII digits from 1 to max (at most six
+// digits, so the conversion cannot overflow).
+func parseCapMax(v string, max int) (int, bool) {
 	if v == "" || len(v) > 6 {
 		return 0, false
 	}
@@ -147,7 +151,7 @@ func parseCap(v string) (int, bool) {
 		}
 	}
 	n, err := strconv.Atoi(v)
-	return n, err == nil && n >= 1 && n <= store.MaxShareDailyCap
+	return n, err == nil && n >= 1 && n <= max
 }
 
 // withoutFeedURL is text with every copy of feedURL removed: the page never

@@ -61,6 +61,10 @@ enum AccountFailureKind {
   /// Too many requests; see [AccountException.retryAfter].
   rateLimited,
 
+  /// The server used up its daily budget of sign-in emails (`429`
+  /// `login_mail_limit`): no code can be sent until the next UTC day.
+  loginMailLimit,
+
   /// The server has no mail provider configured.
   mailUnavailable,
 

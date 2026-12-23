@@ -22,7 +22,7 @@ func TestVerifierT2HostVariantsAndInvalidConfig(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := map[string]string{"BLACKHOLECAST_ADMIN_HOST": "admin.example.com", "BLACKHOLECAST_ADMIN_TEAM_DOMAIN": tc.team, "BLACKHOLECAST_ADMIN_AUD": tc.aud}
-			h := withBackoffice(func(k string) string { return settings[k] }, api, storetest.NewFake(), &httpapi.AnnouncementsInvalidator{}, nil, &httpapi.MinBuildInvalidator{}, nil)
+			h := withBackoffice(func(k string) string { return settings[k] }, api, storetest.NewFake(), &httpapi.AnnouncementsInvalidator{}, nil, &httpapi.MinBuildInvalidator{}, nil, nil)
 			r := httptest.NewRequest("GET", tc.path, nil)
 			r.Host = tc.host
 			r.Header.Set("X-Forwarded-Host", tc.forwarded)

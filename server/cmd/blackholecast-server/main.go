@@ -64,6 +64,7 @@ func run(addr string) error {
 	var announcements store.AnnouncementStore
 	var minBuilds store.MinBuildStore
 	var shares store.ShareStore
+	var loginMail store.LoginMailStore
 	shareHost, shareOpts := shareSettings(os.Getenv)
 	shareExtra := append([]httpapi.Option{httpapi.WithStats(stats)}, shareOpts...)
 	// The report's mailer and address also carry the share cap alert (S5 of
@@ -75,6 +76,12 @@ func run(addr string) error {
 			shares = ss
 			shareOpts = append(shareOpts, httpapi.WithShares(withShareCapAlert(ss, rep)))
 			shareExtra = append(shareExtra, httpapi.WithShares(ss))
+		}
+		if lm, ok := st.(store.LoginMailStore); ok {
+			loginMail = lm
+			if alert := newLoginMailAlert(lm, rep); alert != nil {
+				extra = append(extra, httpapi.WithLoginMailAlert(alert))
+			}
 		}
 		if as, ok := st.(store.AnnouncementStore); ok {
 			announcements = as
@@ -115,7 +122,7 @@ func run(addr string) error {
 	api := withShareHost(shareHost, newHandler(os.Getenv, extra...), newShareHandler(os.Getenv, shareExtra...))
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           withBackoffice(os.Getenv, api, announcements, inv, minBuilds, minInv, shares),
+		Handler:           withBackoffice(os.Getenv, api, announcements, inv, minBuilds, minInv, shares, loginMail),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -463,6 +470,7 @@ func connectReport(rep *errsummary.Reporter, st store.Store, shareHost string) {
 		return
 	}
 	rep.ShareHost = shareHost
+	rep.LoginMail = true // accounts are on: the report counts login codes
 	rep.ActiveAccounts = st.ActiveUsersSince
 	if sz, ok := st.(store.DatabaseSizer); ok {
 		rep.DatabaseSize = sz.DatabaseSize

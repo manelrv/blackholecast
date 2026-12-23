@@ -40,6 +40,16 @@ type NewLoginCode struct {
 	Hash    []byte
 	Now     time.Time
 	Expires time.Time
+	// DayMax is the most codes one address may have created within the last
+	// LoginCodeRetention (24 hours, a sliding window) on top of the RateLimit
+	// passed to ReserveLoginCode (S10 of odd/tasks/launch-fixes.md); 0 means no
+	// daily limit. The window is the retention because the rows it counts are
+	// kept exactly that long.
+	DayMax int
+	// NoMail is set for a code that sends no email (the review account): it
+	// does not count against the global login email budget and is not refused
+	// by it.
+	NoMail bool
 }
 
 // RateLimit allows at most Max items per sliding Window.
@@ -91,7 +101,12 @@ type Store interface {
 	// ActivateLoginCode. In one transaction it voids every earlier code for the
 	// email (active or not) and counts toward lim, failing with
 	// *RateLimitedError when the email already has lim.Max codes created within
-	// lim.Window (voided, burned and never-activated codes count).
+	// lim.Window (voided, burned and never-activated codes count), or c.DayMax
+	// within the last 24 hours. Then, unless c.NoMail, the global login email
+	// budget (S9, LoginMailStore): when the codes that send a mail since the UTC
+	// midnight before c.Now already number the cap, ErrLoginMailLimit. The
+	// count and the insert are atomic across concurrent callers and servers, so
+	// the cap is never exceeded. A refusal reserves and voids nothing.
 	ReserveLoginCode(ctx context.Context, c NewLoginCode, lim RateLimit) (id int64, err error)
 	// ActivateLoginCode makes a reserved code usable, once the mail provider
 	// accepted it. It does nothing if the code was voided or superseded by a
@@ -99,7 +114,8 @@ type Store interface {
 	// uncertain send) stays unusable without any further write.
 	ActivateLoginCode(ctx context.Context, id int64) error
 	// VoidLoginCode makes a code unusable (best-effort cleanup after a failed
-	// send; safety does not depend on it).
+	// send; safety does not depend on it) and gives its slot in the global
+	// login email budget back: it is only called for a mail that was not sent.
 	VoidLoginCode(ctx context.Context, id int64) error
 	// PurgeLoginCodes deletes every code created before olderThan and returns
 	// how many it deleted.

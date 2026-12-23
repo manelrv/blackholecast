@@ -81,7 +81,8 @@ type config struct {
 	androidPkg    string
 	androidPrints []string // upper-case SHA-256 fingerprints; empty = no assetlinks.json
 
-	stats *errsummary.Counters
+	stats          *errsummary.Counters
+	loginMailAlert LoginMailAlerter
 }
 
 // Option customizes NewHandler.
