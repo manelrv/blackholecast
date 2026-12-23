@@ -39,6 +39,7 @@ void main() {
     )
     check, {
     bool networkError = true,
+    bool offline = true,
     Future<void> Function()? flush,
     List<session.PlaybackState>? published,
   }) {
@@ -59,7 +60,7 @@ void main() {
       final sub = published == null
           ? null
           : handler.playbackState.skip(1).listen(published.add);
-      network.changes.add(NetworkType.none);
+      if (offline) network.changes.add(NetworkType.none);
       audio.errorCtl.add(
         networkError
             ? PlayerException(
@@ -542,6 +543,94 @@ void main() {
       expect(loading.playing, isTrue);
       expect(loading.errorMessage, isNull);
     });
+  });
+
+  // I1: the stream dies while the device still reports a network (a socket
+  // the Wi-Fi power save dropped): no network change ever comes, so the
+  // player tries again on its own.
+  test('a network failure while online retries after a growing wait', () {
+    scenario((time, audio, player, network, handler) {
+      expect(audio.setUrlCalls, hasLength(1));
+      time.elapse(const Duration(milliseconds: 999));
+      expect(audio.setUrlCalls, hasLength(1));
+      time.elapse(const Duration(milliseconds: 1));
+      expect(audio.initialPositions, [null, stopped]);
+      expectWaiting(handler.playbackState.value);
+      audio.setUrlCompleters.last.completeError(flap);
+      time.flushMicrotasks();
+      expectWaiting(handler.playbackState.value);
+      expect(player.state.position, stopped);
+      time.elapse(const Duration(milliseconds: 1999));
+      expect(audio.setUrlCalls, hasLength(2));
+      time.elapse(const Duration(milliseconds: 1));
+      expect(audio.initialPositions, [null, stopped, stopped]);
+      audio.setUrlCompleters.last.completeError(flap);
+      time.flushMicrotasks();
+      time.elapse(const Duration(seconds: 4));
+      expect(audio.setUrlCalls, hasLength(4));
+      audio.setUrlCompleters.last.complete(duration);
+      time.flushMicrotasks();
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      time.flushMicrotasks();
+      expect(player.state.playing, isTrue);
+      expect(player.state.error, isNull);
+      expect(player.state.position, stopped);
+      expect(player.state.waitingForNetwork, isFalse);
+      time.elapse(const Duration(minutes: 11));
+      expect(audio.setUrlCalls, hasLength(4));
+    }, offline: false);
+  });
+
+  test('retries while online keep the last wait and end at ten minutes', () {
+    scenario((time, audio, player, network, handler) {
+      var answered = 1;
+      void failNew() {
+        while (answered < audio.setUrlCompleters.length) {
+          audio.setUrlCompleters[answered++].completeError(flap);
+        }
+        time.flushMicrotasks();
+      }
+
+      // 1 + 2 + 4 + 8 + 15 + 30 s, then every 30 s.
+      for (var i = 0; i < 63; i++) {
+        time.elapse(const Duration(seconds: 1));
+        failNew();
+      }
+      expect(audio.setUrlCalls, hasLength(7));
+      time.elapse(const Duration(seconds: 30));
+      failNew();
+      expect(audio.setUrlCalls, hasLength(8));
+      for (var i = 0; i < 600; i++) {
+        time.elapse(const Duration(seconds: 1));
+        failNew();
+      }
+      final calls = audio.setUrlCalls.length;
+      expectPaused(handler.playbackState.value);
+      expect(player.state.waitingForNetwork, isFalse);
+      time.elapse(const Duration(minutes: 5));
+      failNew();
+      expect(audio.setUrlCalls, hasLength(calls));
+      expect(audio.playCalls, 1);
+    }, offline: false);
+  });
+
+  test('offline waits for the network instead of retrying', () {
+    scenario((time, audio, player, network, handler) {
+      time.elapse(const Duration(minutes: 5));
+      expect(audio.setUrlCalls, hasLength(1));
+      expectWaiting(handler.playbackState.value);
+    });
+  });
+
+  test('pause while online stops the retries', () {
+    scenario((time, audio, player, network, handler) {
+      unawaited(handler.pause());
+      time.flushMicrotasks();
+      expectPaused(handler.playbackState.value);
+      time.elapse(const Duration(minutes: 11));
+      expect(audio.setUrlCalls, hasLength(1));
+      expect(audio.playCalls, 1);
+    }, offline: false);
   });
 
   test('a non-network source error stays generic and does not auto-resume', () {

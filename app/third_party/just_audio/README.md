@@ -1,4 +1,4 @@
-> **Vendored from just_audio 0.10.6 (MIT) with two patches.** First patch,
+> **Vendored from just_audio 0.10.6 (MIT) with patches.** First patch,
 > Android only: the
 > ExoPlayer audio sink is built with our own audio processor chain
 > (`android/src/main/java/com/ryanheise/just_audio/SilenceSkipping.java`) whose
@@ -17,6 +17,10 @@
 > the player event before the platform loads). Tested in
 > `test/data/player/just_audio_icy_reset_test.dart`; the native parts are
 > checked on devices.
+> Android wake mode: `AudioPlayer.java` builds ExoPlayer with
+> `setWakeMode(C.WAKE_MODE_NETWORK)`, so a stream keeps loading with the
+> screen off (CPU and Wi-Fi locks held only while playing). Checked on
+> devices.
 > Everything else is the upstream package unchanged. The LICENSE file is the
 > upstream one.
 

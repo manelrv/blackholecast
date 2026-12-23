@@ -806,6 +806,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             if (livePlaybackSpeedControl != null) {
                 builder.setLivePlaybackSpeedControl(livePlaybackSpeedControl);
             }
+            // BlackholeCast: hold a CPU wake lock and a Wi-Fi lock while
+            // playing (ExoPlayer takes and releases them with playback), so a
+            // stream keeps loading with the screen off (I1). Needs WAKE_LOCK.
+            builder.setWakeMode(C.WAKE_MODE_NETWORK);
             player = builder.build();
             player.setTrackSelectionParameters(
                 player.getTrackSelectionParameters()

@@ -213,7 +213,7 @@ void main() {
     const ahead = Duration(minutes: 15);
     expect(
       stream?.androidLoadControl?.minBufferDuration,
-      const Duration(minutes: 10),
+      const Duration(minutes: 14),
     );
     expect(stream?.androidLoadControl?.maxBufferDuration, ahead);
     expect(
