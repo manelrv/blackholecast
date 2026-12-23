@@ -2451,6 +2451,8 @@
   "@aboutLicenses": {
     "description": "Row in About that opens the open-source licenses page."
   },
+  "aboutPrivacyPolicy": "Privacy policy",
+  "@aboutPrivacyPolicy": {"description": "Row in About that opens the privacy policy web page in the user's language."},
   "aboutPrivacy": "No ads, no trackers, no analytics. Your data stays on this device unless you sign in to sync.",
   "@aboutPrivacy": {
     "description": "Privacy note line in About."

@@ -5,14 +5,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_info.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/providers.dart' show externalLinkOpenerProvider;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../welcome/welcome_flow.dart';
 import '../widgets/screen_header.dart';
 import '../widgets/readable_width.dart';
 
-/// Version, the open-source licenses page and the privacy line: the body of
-/// the About screen and of the About section of Settings.
+/// The privacy policy page in the app's language (T14: both stores want a
+/// link inside the app). English for any other language.
+String privacyPolicyUrl(Locale locale) => switch (locale.languageCode) {
+  'es' => 'https://blackholecast.com/es/privacidad/',
+  'ca' => 'https://blackholecast.com/ca/privadesa/',
+  _ => 'https://blackholecast.com/privacy/',
+};
+
+/// Version, the open-source licenses page, the privacy policy link and the
+/// privacy line: the body of the About screen and of the About section of
+/// Settings.
 class AboutRows extends ConsumerWidget {
   const AboutRows({super.key});
 
@@ -39,6 +49,18 @@ class AboutRows extends ConsumerWidget {
             context: context,
             applicationName: l10n.appTitle,
             applicationVersion: '$appVersion ($appBuild)',
+          ),
+        ),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: BhcSpacing.edge,
+          ),
+          title: Text(l10n.aboutPrivacyPolicy),
+          trailing: Icon(Icons.open_in_new, color: muted),
+          onTap: () => unawaited(
+            ref
+                .read(externalLinkOpenerProvider)
+                .open(privacyPolicyUrl(Localizations.localeOf(context))),
           ),
         ),
         ListTile(
