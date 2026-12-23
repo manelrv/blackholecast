@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -156,22 +157,55 @@ func TestLettermintLimitsTheResponseBody(t *testing.T) {
 }
 
 // Lettermint's error code (error.code, e.g. IDEMPOTENCY_CONFLICT) is kept for
-// the logs when it is a plain code; free text from the body never is.
+// the logs only when it is a documented one; anything else, including a code
+// that echoes the token or free text, becomes a name from the status alone.
 func TestLettermintErrorNameIsKept(t *testing.T) {
-	for body, want := range map[string]string{
-		`{"message":"x","error":{"code":"IDEMPOTENCY_CONFLICT","message":"ana@example.com"}}`: "idempotency_conflict",
-		`{"error":{"code":"Not A Code ana@example.com"}}`:                                     "",
-		`not json`: "",
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   string
+	}{
+		{409, `{"message":"x","error":{"code":"IDEMPOTENCY_CONFLICT","message":"ana@example.com"}}`, "idempotency_conflict"},
+		{422, `{"error":{"code":"INVALID_IDEMPOTENCY_KEY"}}`, "invalid_idempotency_key"},
+		{422, `{"error":{"code":"VALIDATION_ERROR"}}`, "validation_error"},
+		{429, `{"error":{"code":"RATE_LIMITED"}}`, "rate_limited"},
+		{422, `{"error":{"code":"Not A Code ana@example.com"}}`, "http_422"},
+		{422, `{"error":{"code":"` + testToken + `"}}`, "http_422"},
+		{422, `{"error":{"code":"lm_fake_test_token_plain"}}`, "http_422"},
+		{409, `{"error":{"code":"idempotency_conflict"}}`, "http_409"},
+		{500, `not json`, "http_500"},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(409)
-			w.Write([]byte(body))
+			w.WriteHeader(tc.status)
+			w.Write([]byte(tc.body))
 		}))
 		err := NewLettermint(testToken, testFrom, WithLettermintBaseURL(srv.URL)).Send(context.Background(), Message{To: "ana@example.com", Subject: "x"})
 		srv.Close()
 		var me *Error
-		if !errors.As(err, &me) || me.Name != want {
-			t.Errorf("body %s: err = %#v, want name %q", body, err, want)
+		if !errors.As(err, &me) || me.Name != tc.want || me.Status != tc.status {
+			t.Errorf("body %s: err = %#v, want name %q", tc.body, err, tc.want)
 		}
+		if strings.Contains(me.Name, strings.ToLower(testToken)) {
+			t.Errorf("name leaks the token: %q", me.Name)
+		}
+	}
+}
+
+// Lettermint documents 202 Accepted only: any other 2xx is a refusal.
+func TestLettermintAcceptsOnly202(t *testing.T) {
+	for _, status := range []int{200, 201, 204, 206} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
+		err := NewLettermint(testToken, testFrom, WithLettermintBaseURL(srv.URL)).Send(context.Background(), Message{To: "ana@example.com", Subject: "x"})
+		srv.Close()
+		var me *Error
+		if !errors.As(err, &me) || me.Kind != "status" || me.Status != status || me.Name != "http_"+strconv.Itoa(status) {
+			t.Errorf("status %d: err = %#v, want a status refusal", status, err)
+		}
+	}
+	// 202 without the documented JSON body is still the rule.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) }))
+	defer srv.Close()
+	if err := NewLettermint(testToken, testFrom, WithLettermintBaseURL(srv.URL)).Send(context.Background(), Message{To: "ana@example.com", Subject: "x"}); err != nil {
+		t.Errorf("202 = %v, want success", err)
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -16,9 +16,10 @@ import (
 const defaultLettermintBaseURL = "https://api.lettermint.co/v1"
 
 // Lettermint sends mail through the Lettermint HTTP API (POST /v1/send). The
-// error semantics are the Resend client's: any 2xx (Lettermint answers 202
-// "pending") is accepted; a redirect, any other status or a network failure
-// is a sanitized *Error, so callers treat it as a refusal.
+// only success is 202 Accepted, the one status the docs give for it (a 204 or
+// any other 2xx is not documented, so it is a refusal); a redirect, any other
+// status or a network failure is a sanitized *Error, so callers treat it as a
+// refusal. Nothing the provider sends is copied into the Error.
 type Lettermint struct {
 	token, from, baseURL string
 	client               *http.Client
@@ -82,24 +83,38 @@ func (l *Lettermint) Send(ctx context.Context, m Message) error {
 	switch {
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
 		return &Error{Kind: "redirect", Status: resp.StatusCode}
-	case resp.StatusCode < 200 || resp.StatusCode >= 300:
-		return &Error{Kind: "status", Status: resp.StatusCode, Name: lettermintErrorName(raw)}
+	case resp.StatusCode != http.StatusAccepted:
+		return &Error{Kind: "status", Status: resp.StatusCode, Name: lettermintErrorName(resp.StatusCode, raw)}
 	}
 	return nil
 }
 
-var lettermintCodePattern = regexp.MustCompile(`^[A-Za-z_]{1,64}$`)
+// lettermintCodes are the error.code values documented on
+// https://lettermint.co/docs/api-reference/sending/send (403, 409, 422, 429
+// and 500 responses) and https://lettermint.co/docs/platform/emails/idempotency.
+// Only these are ever kept, so a body can never smuggle text (a token, an
+// address) into the Error or the logs.
+var lettermintCodes = map[string]bool{
+	"FEATURE_NOT_AVAILABLE":   true,
+	"IDEMPOTENCY_CONFLICT":    true,
+	"INVALID_IDEMPOTENCY_KEY": true,
+	"INVALID_SCHEDULE":        true,
+	"VALIDATION_ERROR":        true,
+	"RATE_LIMITED":            true,
+	"INTERNAL_ERROR":          true,
+}
 
-// lettermintErrorName returns error.code of a Lettermint error body (e.g.
-// IDEMPOTENCY_CONFLICT), lower-cased, when it is a plain code, else "".
-func lettermintErrorName(body []byte) string {
+// lettermintErrorName returns error.code of a Lettermint error body, lower-
+// cased, when it is exactly a documented code; otherwise a name made from the
+// HTTP status alone (e.g. "http_422").
+func lettermintErrorName(status int, body []byte) string {
 	var e struct {
 		Error struct {
 			Code string `json:"code"`
 		} `json:"error"`
 	}
-	if json.Unmarshal(body, &e) != nil || !lettermintCodePattern.MatchString(e.Error.Code) {
-		return ""
+	if json.Unmarshal(body, &e) == nil && lettermintCodes[e.Error.Code] {
+		return strings.ToLower(e.Error.Code)
 	}
-	return strings.ToLower(e.Error.Code)
+	return "http_" + strconv.Itoa(status)
 }

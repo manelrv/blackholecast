@@ -31,9 +31,10 @@ type Mailer interface {
 type Error struct {
 	Kind   string
 	Status int
-	// Name is the provider's error code from the response body (e.g.
-	// Resend "validation_error", Lettermint "idempotency_conflict"), kept only when it is a plain lower-case code;
-	// empty otherwise. Free text from the body is never kept.
+	// Name is the provider's error code from the response body: Resend's
+	// "validation_error"-style name when it is a plain lower-case code (empty
+	// otherwise); for Lettermint only a documented code, lower-cased, else
+	// "http_<status>". Free text from the body is never kept.
 	Name string
 }
 
