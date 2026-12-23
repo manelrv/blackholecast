@@ -973,6 +973,33 @@ curl() {
     def wait(self, **env):
         return self.run_step(self.WAIT, **env)
 
+    def fail_second_mktemp(self, pattern):
+        self.write_stub("mktemp", """#!/bin/bash
+case "$1" in
+  */%s.*) echo "cannot allocate %s file" >&2; exit 1 ;;
+esac
+exec /usr/bin/mktemp "$@"
+""" % (pattern, pattern))
+
+    def leftover_temp_files(self):
+        return [n for n in os.listdir(self.tmp)
+                if n.startswith(("health.", "health-code.", "compare."))]
+
+    def test_change_step_cleans_up_if_second_mktemp_fails(self):
+        self.fail_second_mktemp("compare")
+        proc = self.run_step(self.DECIDE)
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(proc.stderr, "cannot allocate compare file\n")
+        self.assertEqual(self.outputs, {})
+        self.assertEqual(self.leftover_temp_files(), [])
+
+    def test_wait_step_cleans_up_if_second_mktemp_fails(self):
+        self.fail_second_mktemp("health-code")
+        proc = self.wait()
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(proc.stderr, "cannot allocate health-code file\n")
+        self.assertEqual(self.leftover_temp_files(), [])
+
     def health(self, commit):
         return '{"status":"ok","commit":"%s"}' % commit
 

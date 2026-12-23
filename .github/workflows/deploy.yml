@@ -136,9 +136,10 @@ jobs:
           print("skip %d" % len(files))
           ' "$@"
           }
+          compare=""
           health="$(mktemp "${RUNNER_TEMP:-/tmp}/health.XXXXXX")"
+          trap 'rm -f "$health" ${compare:+"$compare"}' EXIT
           compare="$(mktemp "${RUNNER_TEMP:-/tmp}/compare.XXXXXX")"
-          trap 'rm -f "$health" "$compare"' EXIT
           rc=0
           code="$(curl --silent --max-time 10 --max-redirs 0 --output "$health" --write-out '%{http_code}' https://api.blackholecast.com/health)" || rc=$?
           if [ "$rc" -ne 0 ] || [ "$code" != "200" ]; then
@@ -316,9 +317,10 @@ jobs:
           print("skip %d" % len(files))
           ' "$@"
           }
+          meta=""
           body="$(mktemp "${RUNNER_TEMP:-/tmp}/health.XXXXXX")"
+          trap 'rm -f "$body" ${meta:+"$meta"}' EXIT
           meta="$(mktemp "${RUNNER_TEMP:-/tmp}/health-code.XXXXXX")"
-          trap 'rm -f "$body" "$meta"' EXIT
           deadline=$((SECONDS + 300))
           nap() {
             left=$((deadline - SECONDS))
