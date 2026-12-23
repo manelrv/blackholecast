@@ -86,44 +86,50 @@ jobs:
           if [ "$rc" -ne 0 ] || [ "$code" != "200" ]; then
             deploy "production /health did not answer 200 (curl exit $rc, HTTP $code), so its commit is unknown"
           fi
-          # The Dockerfile passes the first 7 characters of the commit (or a
-          # full sha when VERSION is given); "dev" and anything else is unknown.
-          prod="$(jq -r 'if type == "object" and (.commit | type) == "string" then .commit else "" end' "$health" 2>/dev/null)" || prod=""
-          if ! [[ "$prod" =~ ^[0-9a-f]{7,40}$ ]]; then
-            deploy "production /health does not name a commit (a 7 to 40 character lower-case hex sha)"
+          # Exactly one JSON object whose commit is a whole 40 character
+          # lower-case hex sha (\A..\z: no newline or other text around it).
+          # A short sha, "dev", a missing field or anything else is unknown.
+          # Nothing from the document reaches the shell unless it passed.
+          prod="$(jq -rs 'if length == 1 and (.[0] | type) == "object" and (.[0].commit | type) == "string"
+              and (.[0].commit | test("\\A[0-9a-f]{40}\\z")) then .[0].commit else "" end' "$health" 2>/dev/null)" || prod=""
+          if [ "${#prod}" -ne 40 ] || ! [[ "$prod" =~ ^[0-9a-f]{40}$ ]]; then
+            deploy "production /health does not report a full 40 character commit (an image built before this check, a dev build, or an unreadable answer)"
           fi
-          # --paginate: the compare API lists 30 files a page by default and at
-          # most 300 files in all.
-          cmp="$(gh api --paginate "repos/$REPO/compare/$prod...$RUN_SHA?per_page=100")" || deploy "the GitHub compare API failed for $prod...$RUN_SHA"
-          # status, number of files (null when a page has no file list), and
-          # how many of them (or their previous names) are under server/ or
-          # are this workflow.
-          summary="$(printf '%s' "$cmp" | jq -rs '
-            if length == 0 or (.[0] | type) != "object" or any(.[]; (.files | type) != "array") then empty
-            else [.[0].status, ([.[].files[]] | length),
-              ([.[].files[] | .filename, .previous_filename | strings
-                | select(startswith("server/") or . == ".github/workflows/deploy.yml")] | length)]
-              | @tsv end' 2>/dev/null)" || summary=""
-          IFS=$'\t' read -r status files server <<< "$summary"
-          case "$status" in
-            ahead | identical) ;;
-            *) deploy "compare of $prod...$RUN_SHA gave status '${status:-unreadable}', not ahead or identical" ;;
+          # No pagination: the compare API puts the file list (at most 300
+          # files for the whole comparison) on its first page; per_page only
+          # limits the commits listed.
+          cmp="$(gh api "repos/$REPO/compare/$prod...$RUN_SHA?per_page=1")" || deploy "the GitHub compare API failed for $prod...$RUN_SHA"
+          # One JSON object. Skip only for `identical` with no files, or for
+          # `ahead` with a complete file list (an array of fewer than 300
+          # entries, each with a string filename, and a string
+          # previous_filename when renamed) where no filename, nor previous
+          # filename, is under server/ or is this workflow. Else: deploy.
+          verdict="$(printf '%s' "$cmp" | jq -rs '
+            def hit: type == "string" and (startswith("server/") or . == ".github/workflows/deploy.yml");
+            if length == 1 and (.[0] | type) == "object" then
+              .[0] as $c | $c.files as $f |
+              if $c.status == "identical" and ($f == null or $f == []) then "identical"
+              elif $c.status == "ahead" and ($f | type) == "array" and ($f | length) < 300
+                and all($f[]; type == "object" and (.filename | type) == "string"
+                  and (.previous_filename == null or (.previous_filename | type) == "string")
+                  and (.status != "renamed" or (.previous_filename | type) == "string"))
+                and all($f[]; (.filename | hit | not) and (.previous_filename | hit | not))
+              then "ahead \($f | length)"
+              else "deploy" end
+            else "deploy" end' 2>/dev/null)" || verdict=deploy
+          case "$verdict" in
+            identical)
+              echo "::notice::Skipped: production runs $prod and $RUN_SHA is that same commit: no server change, no deploy requested."
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              ;;
+            ahead\ [0-9]*)
+              echo "::notice::Skipped: production runs $prod and $RUN_SHA changes no file under server/ or in .github/workflows/deploy.yml (${verdict#ahead } files compared): no server change, no deploy requested."
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              deploy "the comparison $prod...$RUN_SHA is not a complete answer that shows no server change (a server or deploy workflow file changed, or the status or file list is not usable)"
+              ;;
           esac
-          if [ "$status" = identical ]; then
-            echo "::notice::Skipped: production runs $prod and $RUN_SHA is that same commit: no server change, no deploy requested."
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # The compare API lists at most 300 files: from 300 on the list may
-          # be cut, so a server file could be missing.
-          if [ "$files" -ge 300 ]; then
-            deploy "$files files changed since $prod, the compare API list may be truncated"
-          fi
-          if [ "$server" -gt 0 ]; then
-            deploy "$server changed path(s) under server/ or in the deploy workflow since $prod"
-          fi
-          echo "::notice::Skipped: production runs $prod and $RUN_SHA changes no file under server/ or in .github/workflows/deploy.yml ($files files compared): no server change, no deploy requested."
-          echo "deploy=false" >> "$GITHUB_OUTPUT"
       - name: Ask Coolify to deploy
         id: ask
         if: steps.head.outputs.deploy == 'true' && steps.changed.outputs.deploy == 'true'
@@ -196,31 +202,46 @@ jobs:
         run: |
           # The Deploy-only token cannot read deployments (that needs the read
           # permission), so the deployment status is not polled: wait for
-          # /health to answer 200 with this run's commit instead (the old
-          # container keeps answering 200 until the new one replaces it), within
-          # about 5 minutes (a deadline, first sleep included; Coolify builds
-          # took 40 to 60 s). /health reports the first 7 characters of the
-          # commit when the image was built from SOURCE_COMMIT, so the commit it
-          # names must be a 7 to 40 character lower-case hex prefix of RUN_SHA.
+          # /health to answer 200 with exactly this run's commit instead (the
+          # old container keeps answering 200 until the new one replaces it),
+          # within about 5 minutes (a deadline, first sleep included; Coolify
+          # builds took 40 to 60 s). Every curl and every sleep is capped by the
+          # time left, and an answer that arrives after the deadline does not
+          # count. /health must be exactly one JSON object whose commit is a
+          # whole 40 character lower-case hex sha; anything else is not a match.
           body="$(mktemp "${RUNNER_TEMP:-/tmp}/health.XXXXXX")"
-          trap 'rm -f "$body"' EXIT
+          meta="$(mktemp "${RUNNER_TEMP:-/tmp}/health-code.XXXXXX")"
+          trap 'rm -f "$body" "$meta"' EXIT
           deadline=$((SECONDS + 300))
-          sleep 30
+          nap() {
+            left=$((deadline - SECONDS))
+            if [ "$left" -le 0 ]; then return 0; fi
+            if [ "$1" -gt "$left" ]; then set -- "$left"; fi
+            sleep "$1"
+          }
+          nap 30
           attempt=0
-          seen=""
-          code=""
+          seen=none
+          code=none
           while [ "$SECONDS" -lt "$deadline" ]; do
             attempt=$((attempt + 1))
+            limit=$((deadline - SECONDS))
+            if [ "$limit" -gt 10 ]; then limit=10; fi
             rc=0
             : > "$body"
-            code="$(curl --silent --output "$body" --max-time 10 --write-out '%{http_code}' https://api.blackholecast.com/health)" || rc=$?
-            commit="$(jq -r 'if type == "object" and (.commit | type) == "string" then .commit else "" end' "$body" 2>/dev/null)" || commit=""
+            curl --silent --output "$body" --max-time "$limit" --write-out '%{http_code}' https://api.blackholecast.com/health > "$meta" || rc=$?
+            code="$(cat "$meta")"
+            commit="$(jq -rs 'if length == 1 and (.[0] | type) == "object" and (.[0].commit | type) == "string"
+                and (.[0].commit | test("\\A[0-9a-f]{40}\\z")) then .[0].commit else "" end' "$body" 2>/dev/null)" || commit=""
+            if [ "${#commit}" -ne 40 ] || ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then commit=""; fi
             seen="${commit:-none}"
             echo "attempt $attempt: curl exit $rc, /health answered $code, commit $seen"
-            if [ "$rc" -eq 0 ] && [ "$code" = "200" ] && [[ "$commit" =~ ^[0-9a-f]{7,40}$ ]] && [[ "$RUN_SHA" == "$commit"* ]]; then
+            # A late answer is no answer.
+            if [ "$SECONDS" -ge "$deadline" ]; then break; fi
+            if [ "$rc" -eq 0 ] && [ "$code" = "200" ] && [ "$commit" = "$RUN_SHA" ]; then
               exit 0
             fi
-            sleep 10
+            nap 10
           done
-          echo "::error::https://api.blackholecast.com/health did not report commit $RUN_SHA within 5 minutes (last answer: HTTP ${code:-none}, commit $seen)"
+          echo "::error::https://api.blackholecast.com/health did not report commit $RUN_SHA within 5 minutes (last answer: HTTP ${code:0:3}, commit $seen)"
           exit 1

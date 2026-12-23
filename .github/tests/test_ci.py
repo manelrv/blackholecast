@@ -838,7 +838,16 @@ case "$*" in
 esac
 """)
         with open(os.path.join(self.tmp, "bash_env"), "w") as f:
-            f.write('sleep() { SECONDS=$((SECONDS + ${1%%.*})); }\n')
+            f.write("""sleep() { echo "sleep $1 at $SECONDS" >> "$STUB_DIR/timing"; SECONDS=$((SECONDS + ${1%%.*})); }
+curl() {
+  case "$*" in
+    *health*)
+      echo "curl at $SECONDS $*" >> "$STUB_DIR/timing"
+      SECONDS=$((SECONDS + ${STUB_CURL_TAKES:-0})) ;;
+  esac
+  command curl "$@"
+}
+""")
 
     def write_stub(self, name, text):
         path = os.path.join(self.bin, name)
@@ -967,13 +976,30 @@ esac
     def health(self, commit):
         return '{"status":"ok","commit":"%s"}' % commit
 
+    # /health documents that must never be trusted: the change check deploys
+    # on each of them and the wait step never takes them for the new commit.
+    def bad_health_documents(self, commit):
+        return {
+            "no commit field": '{"status":"ok"}',
+            "dev build": self.health("dev"),
+            "not JSON": "<html>ok</html>",
+            "JSON array": "[]",
+            "commit not a string": '{"commit":1234567}',
+            "short commit": self.health(commit[:7]),
+            "6 characters": self.health(commit[:6]),
+            "41 characters": self.health(commit + "a"),
+            "upper case": self.health(commit.upper()),
+            "not hex": self.health("g" * 40),
+            "trailing newline in the commit": '{"commit":"%s\\n"}' % commit,
+            "embedded newline": '{"commit":"%s\\n%s"}' % (commit[:20], commit[20:]),
+            "leading space": self.health(" " + commit),
+            "two documents": self.health(commit) + "\n" + self.health(commit),
+            "trailing garbage": self.health(commit) + " x",
+            "empty": "",
+        }
+
     def test_health_reporting_the_run_commit_passes(self):
         proc = self.wait()
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-
-    def test_health_reporting_the_short_run_commit_passes(self):
-        # The Dockerfile passes the first 7 characters of SOURCE_COMMIT.
-        proc = self.wait(STUB_HEALTH_BODY=self.health(self.SHA1[:7]))
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
     def test_health_200_but_curl_timed_out_fails(self):
@@ -996,7 +1022,6 @@ esac
         attempts = proc.stdout.count("/health answered")
         self.assertGreaterEqual(attempts, 25)
         self.assertLessEqual(attempts, 28)
-        self.assertIn("::error::", proc.stdout)
         self.assertIn("did not report commit %s within 5 minutes" % self.SHA1, proc.stdout)
         self.assertIn("commit %s" % self.SHA2, proc.stdout.split("::error::")[1])
 
@@ -1007,18 +1032,51 @@ esac
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertEqual(proc.stdout.count("/health answered"), 4)
 
-    def test_other_health_answers_are_not_the_new_commit(self):
-        for name, body, code in (
-            ("no commit field", '{"status":"ok"}', "200"),
-            ("dev build", self.health("dev"), "200"),
-            ("not JSON", "<html>ok</html>", "200"),
-            ("right commit but 503", self.health(self.SHA1), "503"),
-            ("shorter than 7", self.health(self.SHA1[:6]), "200"),
-        ):
+    def test_wait_rejects_a_distinct_commit_sharing_the_7_character_prefix(self):
+        other = self.SHA1[:7] + "b" * 33
+        proc = self.wait(STUB_HEALTH_BODY=self.health(other))
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("did not report commit", proc.stdout)
+
+    def test_wait_rejects_the_7_character_prefix_of_the_run_commit(self):
+        proc = self.wait(STUB_HEALTH_BODY=self.health(self.SHA1[:7]))
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+
+    def test_wait_never_accepts_an_invalid_health_document(self):
+        for name, body in self.bad_health_documents(self.SHA1).items():
             with self.subTest(name):
-                proc = self.wait(STUB_HEALTH_BODY=body, STUB_HEALTH_CODE=code)
+                proc = self.wait(STUB_HEALTH_BODY=body)
                 self.assertEqual(proc.returncode, 1, proc.stdout)
                 self.assertIn("did not report commit", proc.stdout)
+
+    def test_wait_never_accepts_the_right_commit_without_a_200(self):
+        proc = self.wait(STUB_HEALTH_CODE="503")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+
+    def test_an_answer_after_the_deadline_does_not_count(self):
+        # The first poll starts at 30 s and "takes" 280 s: the right commit and
+        # a 200, but at 310 s.
+        proc = self.wait(STUB_CURL_TAKES="280")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertEqual(proc.stdout.count("/health answered"), 1)
+        self.assertIn("did not report commit", proc.stdout)
+
+    def test_curl_and_sleep_never_run_past_the_deadline(self):
+        # Polls that take 4 s leave an odd remainder near the end.
+        proc = self.wait(STUB_HEALTH_BODY=self.health(self.SHA2), STUB_CURL_TAKES="4")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        with open(os.path.join(self.tmp, "timing")) as f:
+            lines = [l.split() for l in f.read().splitlines()]
+        max_times = []
+        for l in lines:
+            if l[0] == "sleep":
+                self.assertLessEqual(int(l[3]) + int(l[1]), 300, l)
+            else:
+                at = int(l[2])
+                limit = int(l[l.index("--max-time") + 1])
+                max_times.append(limit)
+                self.assertLessEqual(at + limit, 300, l)
+        self.assertLess(min(max_times), 10)
 
     # --- the change check -------------------------------------------------
 
@@ -1040,6 +1098,7 @@ esac
     def assertDeploys(self, proc, why=""):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(self.outputs.get("deploy"), "true", why + proc.stdout)
+        self.assertNotIn("Skipped", proc.stdout)
 
     def assertSkips(self, proc):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -1055,6 +1114,7 @@ esac
             ["site/index.html"],
             ["app/a.dart", "site/b.html", "docs/c.md", ".github/workflows/ci.yml"],
             ["serverless/x.go", "tool/server/y.go"],
+            [],
         ):
             with self.subTest(names):
                 self.assertSkips(self.decide(self.page("ahead", names)))
@@ -1063,79 +1123,90 @@ esac
             self.assertNotIn("api/v1/deploy", f.read())
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "curl_stdin")))
 
-    def test_identical_commits_skip_the_deploy(self):
+    def test_identical_commits_with_no_files_skip_the_deploy(self):
         self.assertSkips(self.decide(self.page("identical", [])))
+        self.assertSkips(self.decide(json.dumps({"status": "identical"})))
 
     def test_a_server_change_deploys(self):
         for names in (
             ["server/internal/httpapi/health.go"],
             ["app/a.dart", "server/go.mod"],
             [".github/workflows/deploy.yml"],
-            [{"filename": "app/moved.go", "previous_filename": "server/old.go"}],
+            [{"filename": "app/moved.go", "status": "renamed", "previous_filename": "server/old.go"}],
+            [{"filename": "server/new.go", "status": "renamed", "previous_filename": "app/old.go"}],
         ):
             with self.subTest(names):
                 self.assertDeploys(self.decide(self.page("ahead", names)))
 
-    def test_compare_is_paged_and_a_server_file_on_a_later_page_deploys(self):
-        page1 = self.page("ahead", ["app/%d.dart" % i for i in range(100)])
-        page2 = self.page("ahead", ["server/x.go"])
-        self.assertDeploys(self.decide(page1, page2))
+    def test_only_the_first_page_is_read_and_pagination_is_not_used(self):
+        self.assertSkips(self.decide(self.page("ahead", ["app/a.dart"])))
         with open(os.path.join(self.tmp, "gh_calls")) as f:
-            call = [l for l in f if "compare/" in l][0]
-        self.assertIn("--paginate", call)
-        self.assertIn("compare/%s...%s" % (self.PROD, self.SHA1), call)
-        self.assertIn("per_page=100", call)
+            calls = [l for l in f if "compare/" in l]
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("--paginate", calls[0])
+        self.assertIn("compare/%s...%s" % (self.PROD, self.SHA1), calls[0])
 
-    def test_just_under_the_file_limit_without_a_server_file_skips(self):
+    def test_file_count_boundary_is_300(self):
         names = ["app/%d.dart" % i for i in range(299)]
-        self.assertSkips(self.decide(self.page("ahead", names[:100]),
-                                     self.page("ahead", names[100:200]),
-                                     self.page("ahead", names[200:])))
+        self.assertSkips(self.decide(self.page("ahead", names)))
+        self.assertDeploys(self.decide(self.page("ahead", names + ["app/last.dart"])))
+        self.assertDeploys(self.decide(self.page("ahead", names + ["app/a", "app/b"])))
 
-    def test_a_short_production_commit_is_used_as_is(self):
-        proc = self.decide(self.page("ahead", ["app/a.dart"]), prod=self.PROD[:7])
-        self.assertEqual(proc.returncode, 0, proc.stdout)
-        self.assertEqual(self.outputs.get("deploy"), "false", proc.stdout)
-        with open(os.path.join(self.tmp, "gh_calls")) as f:
-            self.assertIn("compare/%s...%s" % (self.PROD[:7], self.SHA1), f.read())
-
-    def test_fail_safe_cases_deploy(self):
-        ahead_app = self.page("ahead", ["app/a.dart"])
-        many = [self.page("ahead", ["app/%d.dart" % i for i in range(100)])] * 3
+    def test_incomplete_or_contradictory_compare_answers_deploy(self):
         cases = {
-            "health unreachable": dict(pages=[ahead_app], STUB_HEALTH_RC="28"),
-            "health 503": dict(pages=[ahead_app], STUB_HEALTH_CODE="503"),
-            "health not JSON": dict(pages=[ahead_app], STUB_HEALTH_BODY="<html></html>"),
-            "health JSON without commit": dict(pages=[ahead_app], STUB_HEALTH_BODY='{"status":"ok"}'),
-            "health JSON array": dict(pages=[ahead_app], STUB_HEALTH_BODY="[]"),
-            "dev commit": dict(pages=[ahead_app], STUB_HEALTH_BODY=self.health("dev")),
-            "commit not hex": dict(pages=[ahead_app], STUB_HEALTH_BODY=self.health("g" * 40)),
-            "commit upper case": dict(pages=[ahead_app], STUB_HEALTH_BODY=self.health("C" * 40)),
-            "commit too short": dict(pages=[ahead_app], STUB_HEALTH_BODY=self.health("c" * 6)),
-            "commit too long": dict(pages=[ahead_app], STUB_HEALTH_BODY=self.health("c" * 41)),
-            "commit not a string": dict(pages=[ahead_app], STUB_HEALTH_BODY='{"commit":1234567}'),
-            "commit with a path": dict(pages=[ahead_app], STUB_HEALTH_BODY=self.health("abcdef1/../x")),
-            "compare API error": dict(pages=[ahead_app], STUB_COMPARE_RC="1"),
-            "compare not JSON": dict(pages=["<html>"]),
-            "compare empty": dict(pages=[""]),
-            "diverged": dict(pages=[self.page("diverged", ["app/a.dart"])]),
-            "behind": dict(pages=[self.page("behind", ["app/a.dart"])]),
-            "no status": dict(pages=[json.dumps({"files": []})]),
-            "no files list": dict(pages=[json.dumps({"status": "ahead"})]),
-            "300 files": dict(pages=many[:2] + [self.page("ahead", ["app/x%d.dart" % i for i in range(100)])]),
-            "more than 300 files": dict(pages=many + [self.page("ahead", ["app/y.dart"])]),
+            "identical with files": self.page("identical", ["app/a.dart"]),
+            "identical with a null-less odd files": json.dumps({"status": "identical", "files": "x"}),
+            "ahead without files": json.dumps({"status": "ahead"}),
+            "ahead with null files": json.dumps({"status": "ahead", "files": None}),
+            "files not an array": json.dumps({"status": "ahead", "files": {"filename": "app/a"}}),
+            "entry without filename": self.page("ahead", [{"sha": "x"}]),
+            "entry with a non-string filename": self.page("ahead", [{"filename": 5}]),
+            "entry not an object": json.dumps({"status": "ahead", "files": ["app/a.dart"]}),
+            "rename without previous_filename": self.page("ahead", [{"filename": "app/a", "status": "renamed"}]),
+            "previous_filename not a string": self.page("ahead", [{"filename": "app/a", "previous_filename": 7}]),
+            "one good entry and one incomplete": self.page("ahead", ["app/a.dart", {"status": "added"}]),
+            "no status": json.dumps({"files": []}),
+            "diverged": self.page("diverged", ["app/a.dart"]),
+            "behind": self.page("behind", ["app/a.dart"]),
+            "status not a string": json.dumps({"status": ["ahead"], "files": []}),
+            "JSON array": "[]",
+            "JSON string": '"ahead"',
+            "two documents": self.page("ahead", ["app/a.dart"]) + "\n" + self.page("ahead", ["app/b.dart"]),
+            "trailing garbage": self.page("ahead", ["app/a.dart"]) + " x",
+            "not JSON": "<html>",
+            "empty": "",
         }
-        for name, case in cases.items():
+        for name, page in cases.items():
             with self.subTest(name):
-                pages = case.pop("pages")
-                proc = self.decide(*pages, **case)
-                self.assertDeploys(proc, name + ": ")
-                self.assertNotIn("Skipped", proc.stdout)
+                self.assertDeploys(self.decide(page), name + ": ")
+
+    def test_compare_api_error_deploys(self):
+        self.assertDeploys(self.decide(self.page("ahead", ["app/a.dart"]), STUB_COMPARE_RC="1"))
+
+    def test_an_unusable_health_answer_deploys(self):
+        ahead_app = self.page("ahead", ["app/a.dart"])
+        cases = {name: dict(STUB_HEALTH_BODY=body)
+                 for name, body in self.bad_health_documents(self.PROD).items()}
+        cases["health unreachable"] = dict(STUB_HEALTH_RC="28")
+        cases["health 503"] = dict(STUB_HEALTH_CODE="503")
+        cases["health 302"] = dict(STUB_HEALTH_CODE="302")
+        for name, env in cases.items():
+            with self.subTest(name):
+                self.assertDeploys(self.decide(ahead_app, **env), name + ": ")
+        # None of them reached the compare API.
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "gh_calls")))
+
+    def test_the_commit_text_of_a_bad_document_never_reaches_the_log(self):
+        proc = self.decide(self.page("ahead", ["app/a.dart"]),
+                           STUB_HEALTH_BODY='{"commit":"::error::x\\n::set-output"}')
+        self.assertDeploys(proc)
+        self.assertNotIn("set-output", proc.stdout)
 
     def test_no_temporary_file_is_left_behind(self):
         self.decide(self.page("ahead", ["app/a.dart"]))
-        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith("coolify") or n.startswith("health")
-                          and n != "health_seq"], [])
+        self.wait()
+        left = [n for n in os.listdir(self.tmp) if n.startswith("health") and n not in ("health_seq",)]
+        self.assertEqual(left, [])
 
 
 

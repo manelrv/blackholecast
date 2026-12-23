@@ -71,4 +71,4 @@ Other rules:
 - CI runs on every pull request and again on `main` after the merge. Once the
   maintainer turns off Coolify's auto-deploy webhook (the cutover in
   `docs/architecture.md`), production deploys only through a request that the Deploy workflow makes after
-  that run passes and only if `server/` or the workflow changed since the commit production runs (app-only and site-only merges do not redeploy; see the doc) (Coolify builds `main` as it is then; see the residual race there).
+  that run passes and only if `server/` or the workflow changed since the commit production runs, or the comparison is uncertain (app-only and site-only merges do not redeploy; see the doc) (Coolify builds `main` as it is then; see the residual race there).
