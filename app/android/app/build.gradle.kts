@@ -68,10 +68,11 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
-            // Native symbols (Flutter engine, whisper_engine, the plugins'
-            // libraries) ride in the AAB, so Play symbolicates native crashes
-            // in Android vitals. No obfuscation and no R8, so nothing else
-            // needs a mapping file.
+            // The native symbol tables that are available (Flutter engine,
+            // whisper_engine, the plugins' libraries) ride in the AAB, so Play
+            // symbolicates native crashes in Android vitals. R8 is on in
+            // release (Flutter Gradle plugin default); its mapping file rides
+            // in the AAB too. Dart code is not obfuscated.
             ndk {
                 debugSymbolLevel = "SYMBOL_TABLE"
             }
