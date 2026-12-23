@@ -12,7 +12,12 @@ part 'health.g.dart';
   disallowUnrecognizedKeys: true,
 )
 class Health {
-  const Health({required this.status});
+  const Health({
+    required this.status,
+
+    /// The build the server runs: the commit the Docker image was built from (as the Dockerfile passes it: SOURCE_COMMIT, the first 7 characters, or the full `VERSION` build argument), or `dev` when the image was built with neither. Left out by a server that was not given a version.
+    this.commit,
+  });
 
   factory Health.fromJson(Map<String, Object?> json) => _$HealthFromJson(json);
 
@@ -23,6 +28,10 @@ class Health {
     toJson: Health._write_status,
   )
   final HealthStatus status;
+
+  /// The build the server runs: the commit the Docker image was built from (as the Dockerfile passes it: SOURCE_COMMIT, the first 7 characters, or the full `VERSION` build argument), or `dev` when the image was built with neither. Left out by a server that was not given a version.
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final String? commit;
 
   static HealthStatus _read_status(Object? value) =>
       HealthStatus.fromJson(value);

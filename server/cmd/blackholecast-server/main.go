@@ -63,7 +63,7 @@ func run(addr string) error {
 	stats := errsummary.New(time.Now)
 	inv := &httpapi.AnnouncementsInvalidator{}
 	minInv := &httpapi.MinBuildInvalidator{}
-	extra := []httpapi.Option{httpapi.WithStats(stats), httpapi.WithAnnouncementsInvalidator(inv), httpapi.WithMinBuildInvalidator(minInv)}
+	extra := []httpapi.Option{httpapi.WithVersion(version), httpapi.WithStats(stats), httpapi.WithAnnouncementsInvalidator(inv), httpapi.WithMinBuildInvalidator(minInv)}
 	st, closeStore, err := openStore(ctx, os.Getenv)
 	if err != nil {
 		return err

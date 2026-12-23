@@ -34,7 +34,9 @@ paths:
         and start at most once every 5 seconds (the answer is reused in
         between), so a flood of this open route costs the database at most one
         ping per 5 seconds. Without a database (search-only server) it is a plain
-        liveness check.
+        liveness check. The 200 body also names the running build in `commit`
+        (what the deploy workflow compares with the commit it wants live); the
+        503 body is the error envelope and does not.
       tags: [system]
       responses:
         "200":
@@ -45,6 +47,7 @@ paths:
                 $ref: "#/components/schemas/Health"
               example:
                 status: ok
+                commit: 0d4b08c
         "503":
           description: The database does not answer within 2 seconds (code `database_unavailable`).
           content:
@@ -2735,6 +2738,14 @@ components:
         status:
           type: string
           enum: [ok]
+        commit:
+          type: string
+          description: >
+            The build the server runs: the commit the Docker image was built
+            from (as the Dockerfile passes it: SOURCE_COMMIT, the first 7
+            characters, or the full `VERSION` build argument), or `dev` when
+            the image was built with neither. Left out by a server that was
+            not given a version.
     # Open objects (additionalProperties: true): the server may add fields later
     # and older apps must keep decoding.
     SearchResponse:

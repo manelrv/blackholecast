@@ -57,6 +57,7 @@ type config struct {
 	rateWindow    time.Duration
 	appTokens     []string
 	trustCFIP     bool
+	version       string // the running build, shown by /health
 
 	store            store.Store
 	blobs            store.BlobStore
@@ -100,6 +101,10 @@ func WithLogger(l *slog.Logger) Option { return func(c *config) { c.logger = l }
 // mail, store and app-token failures, in c (see package errsummary). Only
 // fixed categories are counted. Without it nothing is counted.
 func WithStats(c *errsummary.Counters) Option { return func(cfg *config) { cfg.stats = c } }
+
+// WithVersion sets the running build (the commit) that GET /health reports as
+// `commit`. Without it the field is left out.
+func WithVersion(v string) Option { return func(c *config) { c.version = v } }
 
 // WithClock injects the time source for cache expiry and rate limiting (tests).
 func WithClock(now func() time.Time) Option { return func(c *config) { c.now = now } }
