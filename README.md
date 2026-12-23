@@ -77,7 +77,7 @@ Use the Mac's LAN address, not `localhost`, on a physical phone. If the server i
 cd server
 go test ./...
 go run ./cmd/blackholecast-server            # listens on :8080
-curl http://localhost:8080/health            # {"status":"ok","commit":"dev"}
+curl http://localhost:8080/health            # {"status":"ok"} (plus "commit" in a Docker build with SOURCE_COMMIT)
 ```
 
 Listen address: `-addr` flag or `BLACKHOLECAST_ADDR` environment variable (default `:8080`).
