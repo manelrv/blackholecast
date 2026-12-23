@@ -170,18 +170,16 @@ func TestLoginMailAlertWarnsAt80PercentAndAtTheCapOncePerUTCDay(t *testing.T) {
 	}
 }
 
-func TestLoginMailAlertOnARefusalSendsTheCapAlertWithoutReadingTheCount(t *testing.T) {
+func TestLoginMailAlertOnARefusalSendsBothAlertsEvenIfTheCountCannotBeRead(t *testing.T) {
 	m := &blockingMailer{sent: make(chan mailer.Message, 10)}
 	f := newLoginAlert(m, 80)
-	f.alert.Count = func(context.Context, time.Time) (int, error) { t.Error("count read on a refusal"); return 0, nil }
+	f.alert.Count = func(context.Context, time.Time) (int, error) { return 0, errors.New("count unavailable") }
 	f.alert.Refused(t0)
-	if msg := waitMail(t, m); !strings.Contains(msg.Subject, "login email cap reached") {
-		t.Errorf("subject = %q", msg.Subject)
-	}
+	bothAlerts(t, m)
 	f.alert.Refused(t0.Add(time.Minute))
 	noMail(t, m)
-	if f.claimCount("cap") != 1 {
-		t.Errorf("cap claims = %d, want 1", f.claimCount("cap"))
+	if f.claimCount("cap") != 1 || f.claimCount("warn") != 1 {
+		t.Errorf("claims = cap %d, warn %d; want 1 each", f.claimCount("cap"), f.claimCount("warn"))
 	}
 }
 
@@ -284,5 +282,55 @@ func TestLoginMailAlertWithoutAMailerDoesNothing(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if called.Load() {
 		t.Error("claimed the day with no mailer to send it")
+	}
+}
+
+func bothAlerts(t *testing.T, m *blockingMailer) {
+	t.Helper()
+	first := waitMail(t, m)
+	select {
+	case second := <-m.sent:
+		joined := first.Subject + second.Subject
+		if !strings.Contains(joined, "80 %") || !strings.Contains(joined, "cap reached") {
+			t.Fatalf("alerts: %q, %q", first.Subject, second.Subject)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("got %q only; want both the warning and the cap alert", first.Subject)
+	}
+}
+
+func TestARefusalAfterTheCapIsLoweredSendsBothAlerts(t *testing.T) {
+	m := &blockingMailer{sent: make(chan mailer.Message, 2)}
+	f := newLoginAlert(m, 10)
+	f.used.Store(4)
+	f.alert.Sent(t0)
+	noMail(t, m)
+	f.cap_.Store(4)
+	f.alert.Refused(t0.Add(time.Minute))
+	bothAlerts(t, m)
+}
+
+func TestARefusalRetriesAWarningClaimThatFailed(t *testing.T) {
+	m := &blockingMailer{sent: make(chan mailer.Message, 2)}
+	f := newLoginAlert(m, 5)
+	f.used.Store(5)
+	original := f.alert.ClaimWarn
+	failed := make(chan struct{})
+	f.alert.ClaimWarn = func(ctx context.Context, day time.Time) (bool, error) {
+		select {
+		case <-failed:
+			return original(ctx, day)
+		default:
+			close(failed)
+			return false, errors.New("claim unavailable")
+		}
+	}
+	f.alert.Sent(t0)
+	if first := waitMail(t, m); !strings.Contains(first.Subject, "cap reached") {
+		t.Fatalf("first alert: %q, want the cap alert", first.Subject)
+	}
+	f.alert.Refused(t0.Add(time.Minute))
+	if got := waitMail(t, m); !strings.Contains(got.Subject, "80 %") {
+		t.Fatalf("retry alert: %q, want the 80 %% warning", got.Subject)
 	}
 }

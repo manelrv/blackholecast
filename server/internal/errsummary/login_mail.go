@@ -23,7 +23,9 @@ import (
 // in the database before the send, so a restart or a second server cannot send
 // it again. A claimed day whose send fails is not retried (the daily report
 // still has the counts); a read or a claim that fails is retried by the next
-// call.
+// send or refusal. Every send and every refusal looks at the count, so at 80 %
+// or more the warning is tried whenever it was not claimed that day, and at the
+// cap both alerts go (each once a day).
 type LoginMailAlert struct {
 	Mailer mailer.Mailer // nil: nothing is sent
 	To     string
@@ -32,8 +34,8 @@ type LoginMailAlert struct {
 	// report whether this caller won it (store.LoginMailStore.ClaimLoginMailAlert
 	// for the kinds LoginMailAlertWarn and LoginMailAlertCap).
 	ClaimWarn, ClaimCap func(ctx context.Context, day time.Time) (bool, error)
-	// Cap reads the current cap and Count the codes that count against it since
-	// the given time (the UTC midnight).
+	// Cap reads the current cap and Count the emails counted against it on the
+	// UTC day of the given time (a midnight).
 	Cap     func(ctx context.Context) (int, error)
 	Count   func(ctx context.Context, since time.Time) (int, error)
 	Timeout time.Duration // default 10 s
@@ -65,23 +67,23 @@ func (a *LoginMailAlert) Sent(now time.Time) {
 	if done {
 		return
 	}
-	go a.check(day)
+	go a.check(day, false)
 }
 
 // Refused says that the global cap refused a request at now: the cap is hit,
-// whatever the count says.
+// whatever the count says, and the warning is owed too if it was not claimed.
 func (a *LoginMailAlert) Refused(now time.Time) {
 	if !a.ready() {
 		return
 	}
 	day := utcDay(now)
 	a.mu.Lock()
-	done := a.capDay.Equal(day)
+	done := a.warnDay.Equal(day) && a.capDay.Equal(day)
 	a.mu.Unlock()
 	if done {
 		return
 	}
-	go a.capReached(day)
+	go a.check(day, true)
 }
 
 func (a *LoginMailAlert) context() (context.Context, context.CancelFunc, *slog.Logger) {
@@ -97,7 +99,10 @@ func (a *LoginMailAlert) context() (context.Context, context.CancelFunc, *slog.L
 	return ctx, cancel, logger
 }
 
-func (a *LoginMailAlert) check(day time.Time) {
+// check sends the alerts the count calls for. refused says the store just
+// refused a request for being at the cap, so the count is at least the cap even
+// if a read says less or fails.
+func (a *LoginMailAlert) check(day time.Time, refused bool) {
 	ctx, cancel, logger := a.context()
 	defer cancel()
 	limit, err := a.Cap(ctx)
@@ -107,8 +112,14 @@ func (a *LoginMailAlert) check(day time.Time) {
 	}
 	used, err := a.Count(ctx, day)
 	if err != nil {
-		logger.Warn("login mail alert not checked: the count could not be read")
-		return
+		if !refused {
+			logger.Warn("login mail alert not checked: the count could not be read")
+			return
+		}
+		used = limit
+	}
+	if refused && used < limit {
+		used = limit
 	}
 	if used*5 >= limit*4 { // 80 % or more
 		a.alert(ctx, logger, day, &a.warnDay, a.ClaimWarn, "warn",
@@ -120,18 +131,6 @@ func (a *LoginMailAlert) check(day time.Time) {
 		a.alert(ctx, logger, day, &a.capDay, a.ClaimCap, "cap",
 			"BlackholeCast%s: login email cap reached %s", capText(day, limit))
 	}
-}
-
-func (a *LoginMailAlert) capReached(day time.Time) {
-	ctx, cancel, logger := a.context()
-	defer cancel()
-	limit, err := a.Cap(ctx)
-	if err != nil {
-		logger.Warn("login mail alert not sent: the cap could not be read")
-		return
-	}
-	a.alert(ctx, logger, day, &a.capDay, a.ClaimCap, "cap",
-		"BlackholeCast%s: login email cap reached %s", capText(day, limit))
 }
 
 func capText(day time.Time, limit int) string {
