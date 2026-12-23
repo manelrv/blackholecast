@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:just_audio/just_audio.dart';
 
@@ -136,7 +137,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   final StreamResolver _streamResolver;
 
   /// The waits between the automatic reconnects of a live stream; its length
-  /// is the number of attempts.
+  /// is the number of attempts. A lost episode stream uses the same waits
+  /// while online, then keeps the last one (see [_scheduleRetry]).
   final List<Duration> liveDelays;
 
   /// Told which podcast plays, before its source loads, so the engine's
@@ -172,6 +174,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   var _stallStart = Duration.zero;
   var _stallEnd = Duration.zero;
   StreamSubscription<NetworkType>? _reconnect;
+
+  /// The next automatic retry of a lost episode stream while the device is
+  /// online, and how many have run since the connection was lost.
+  Timer? _retry;
+  var _retryAttempt = 0;
 
   /// True while the latest load is a streamed one whose audio has not really
   /// started: the start timeout applies to it.
@@ -624,24 +631,49 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     );
     unawaited(_engine.stop().catchError((Object _) {}));
 
-    if (network == null || reconnecting) return;
-    _resumeDeadline = Timer(const Duration(minutes: 10), _cancelReconnect);
-    _reconnect = network.watch().listen((type) {
-      // The first result can already be online if the device switched
-      // networks before the failed source reported its error.
-      if (_resumeDeadline == null || _wantPlaying || type == NetworkType.none) {
-        return;
-      }
-      final state = _state;
-      unawaited(
-        _load(
-          state.podcast!,
-          state.episode!,
-          resumeAt: state.position,
-          reconnecting: true,
-        ),
-      );
-    }, onError: (Object _) {});
+    if (network == null) return;
+    if (!reconnecting) {
+      _retryAttempt = 0;
+      _resumeDeadline = Timer(const Duration(minutes: 10), _cancelReconnect);
+      _reconnect = network.watch().listen((type) {
+        // The first result can already be online if the device switched
+        // networks before the failed source reported its error.
+        if (type == NetworkType.none) return;
+        _reconnectNow();
+      }, onError: (Object _) {});
+    }
+    _scheduleRetry();
+  }
+
+  /// A stream can die while the device stays online (a socket the Wi-Fi
+  /// power save dropped, I1): no network change comes, so the player also
+  /// tries again after each wait of [liveDelays], then every last wait,
+  /// until the reconnect window ends. Offline, it waits for the network.
+  void _scheduleRetry() {
+    if (_resumeDeadline == null) return;
+    _retry?.cancel();
+    final wait = liveDelays[min(_retryAttempt, liveDelays.length - 1)];
+    _retry = Timer(wait, () {
+      _retry = null;
+      // A wait counts only when it starts a reload: the network watch can
+      // reload first (it answers at once while online).
+      if (!_offline && _reconnectNow()) _retryAttempt++;
+    });
+  }
+
+  /// Reloads the lost episode; false when there is nothing to reload.
+  bool _reconnectNow() {
+    if (_disposed || _resumeDeadline == null || _wantPlaying) return false;
+    final state = _state;
+    unawaited(
+      _load(
+        state.podcast!,
+        state.episode!,
+        resumeAt: state.position,
+        reconnecting: true,
+      ),
+    );
+    return true;
   }
 
   void _cancelReconnect() {
@@ -658,6 +690,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   void _clearReconnectWatch() {
+    _retry?.cancel();
+    _retry = null;
     _resumeDeadline?.cancel();
     _resumeDeadline = null;
     final reconnect = _reconnect;
@@ -748,12 +782,27 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       return;
     }
     if (_state.waitingForNetwork && _wantPlaying) {
-      _connectionLost(_lastResumeAt!);
-      return;
+      // Only a lost connection keeps the reconnect going; any other reload
+      // error (an unsupported format, a bad status) ends it with the normal
+      // error. An episode's pre-engine steps read no network.
+      if (error is PlayerException && error.networkFailurePosition != null) {
+        _connectionLost(_lastResumeAt!);
+        return;
+      }
+      // The reload that failed must not go on to the engine (a caught
+      // speed write lets it pass its generation check otherwise).
+      _generation++;
+      _wantPlaying = false;
+      _sourceLoading = false;
+      _clearReconnectWatch();
     }
     _update(
-      (s) =>
-          s.copyWith(error: errorFrom(error), playing: false, loading: false),
+      (s) => s.copyWith(
+        error: errorFrom(error),
+        playing: false,
+        loading: false,
+        waitingForNetwork: false,
+      ),
     );
   }
 
