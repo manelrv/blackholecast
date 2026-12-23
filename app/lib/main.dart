@@ -25,9 +25,13 @@ Future<void> main() async {
   final recentErrors = FileRecentErrorStore();
   installErrorHooks(store: recentErrors);
   // Deletes the copy an earlier build kept in the backed-up support folder
-  // (best effort) and purges old entries, at startup rather than at the first
-  // error.
-  unawaited(recentErrors.recent());
+  // (best effort) and purges old entries, once the first frame is on screen
+  // (the read decodes JSON on this isolate) rather than at the first error.
+  unawaited(
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then(
+      (_) => recentErrors.recent(),
+    ),
+  );
   registerFontLicenses();
   final List<Override> overrides;
   try {
