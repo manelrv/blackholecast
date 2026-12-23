@@ -46,6 +46,7 @@ import '../data/player/just_audio_episode_player.dart';
 import '../data/player/linux_audio.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../data/player/native_effects_engine.dart';
+import '../data/player/session_activation.dart';
 import '../data/player/streaming_load_configuration.dart';
 import '../data/widget/widget_commands.dart';
 import '../data/widget/widget_locale.dart';
@@ -135,20 +136,25 @@ EpisodePlayer _createPlayer(
   final androidEffects = services.androidEffects
       ? JustAudioAndroidEffects()
       : null;
+  // iOS and macOS: the audio session is activated before every play.
+  final activation = sessionActivation(defaultTargetPlatform, _activateSession);
+  final audio =
+      androidEffects?.player ??
+      AudioPlayer(
+        handleInterruptions: false,
+        streamingLoadConfiguration:
+            defaultTargetPlatform == TargetPlatform.iOS ||
+                defaultTargetPlatform == TargetPlatform.android
+            ? streamingLoadConfiguration
+            : null,
+        useProxyForRequestHeaders: useAudioProxyForHeaders(),
+      );
   final core = JustAudioEpisodePlayer(
-    audio:
-        androidEffects?.player ??
-        AudioPlayer(
-          handleInterruptions: false,
-          streamingLoadConfiguration:
-              defaultTargetPlatform == TargetPlatform.iOS ||
-                  defaultTargetPlatform == TargetPlatform.android
-              ? streamingLoadConfiguration
-              : null,
-          useProxyForRequestHeaders: useAudioProxyForHeaders(),
-        ),
+    audio: audio,
     engine: androidEffects == null
-        ? null
+        ? (activation == null
+              ? null
+              : JustAudioEngine(audio: audio, activateSession: activation))
         : JustAudioEngine(
             audio: androidEffects.player,
             android: androidEffects,
@@ -167,6 +173,7 @@ EpisodePlayer _createPlayer(
     effects: NativeEffectsEngine(
       channel: PigeonAudioEngineChannel(),
       effects: effects,
+      activateSession: activation,
     ),
     effectsSource: effects,
     localFiles: localFiles,
@@ -192,8 +199,25 @@ Future<void> _setUpSession(EpisodePlayer player) async {
     player,
     interruptions: session.interruptionEventStream,
     becomingNoisy: session.becomingNoisyEventStream,
+    mediaServicesWereReset: sessionResets(
+      defaultTargetPlatform,
+      () => AVAudioSession().mediaServicesWereResetStream,
+    ),
+    // The reset destroyed the session's state: configure it again, activate.
+    reconfigure: () async {
+      await session.configure(const AudioSessionConfiguration.speech());
+      await session.setActive(true);
+    },
+    reloadPaused: player is ReloadsPaused
+        ? (player as ReloadsPaused).reloadPaused
+        : null,
   );
 }
+
+/// Activates the audio session (the engines call it before every play on iOS
+/// and macOS).
+Future<bool> _activateSession() async =>
+    (await AudioSession.instance).setActive(true);
 
 /// How long [bootstrapAudio] waits for `AudioService.init`, and again for the
 /// audio session setup, before starting with foreground-only playback.

@@ -309,6 +309,14 @@ class PlaybackState {
   );
 }
 
+/// A player that can rebuild what it has loaded without playing it. Kept apart
+/// from [EpisodePlayer]: only the audio session recovery needs it.
+abstract interface class ReloadsPaused {
+  /// Loads the current episode again at its current position and leaves it
+  /// paused. Does nothing for a station or when nothing playable is loaded.
+  Future<void> reloadPaused();
+}
+
 abstract interface class EpisodePlayer {
   /// The latest state.
   PlaybackState get state;

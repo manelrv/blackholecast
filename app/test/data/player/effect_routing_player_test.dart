@@ -484,6 +484,24 @@ void main() {
       return r;
     }
 
+    test(
+      'reloadPaused rebuilds the source on the same engine, paused',
+      () async {
+        final r = await playing();
+        final plays = standard.playCalls;
+        await r.reloadPaused();
+        await settle();
+        expect(standard.loads.last, (
+          'file',
+          file,
+          const Duration(seconds: 120),
+        ));
+        expect(standard.playCalls, plays);
+        expect(effects.loads, isEmpty);
+        expect(r.state.playing, isFalse);
+      },
+    );
+
     test('continues on the effects engine at the source position', () async {
       final r = await playing();
       source.set(trim);

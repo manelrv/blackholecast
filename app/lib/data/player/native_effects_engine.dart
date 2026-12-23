@@ -34,11 +34,19 @@ class NativeEffectsEngine implements LiveEffectsEngine {
   @override
   bool get appliesEffects => true;
 
-  NativeEffectsEngine({required this._channel, required this._effects}) {
+  NativeEffectsEngine({
+    required this._channel,
+    required this._effects,
+    this.activateSession,
+  }) {
     _sub = _channel.events.listen(_onEvent);
   }
 
   final AudioEngineChannel _channel;
+
+  /// Activates the audio session before every play (the native engine never
+  /// touches it); false when it cannot be, and nothing plays then.
+  final Future<bool> Function()? activateSession;
   final PlaybackEffectsSource _effects;
   late final StreamSubscription<AudioEngineEvent> _sub;
 
@@ -148,6 +156,13 @@ class NativeEffectsEngine implements LiveEffectsEngine {
 
   @override
   Future<void> play() async {
+    final activate = activateSession;
+    if (activate != null && !await activate()) {
+      if (!_statuses.isClosed) {
+        _statuses.add(const EngineStatus(playing: false));
+      }
+      return;
+    }
     _wantsPlay = true;
     // A repeated play shares the pending completer: all of them finish when
     // playback stops.

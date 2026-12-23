@@ -16,12 +16,18 @@ import 'playback_engine.dart';
 /// episode that is playing with a flush of the audio pipeline (a seek to the
 /// same position, no reload; bounded by [flushTimeout]). The time ExoPlayer removes is reported as
 /// [trimmed].
+///
+/// With [activateSession] (iOS, macOS) every [play] activates the audio
+/// session first: just_audio skips its own activation when it already
+/// believes it plays, which leaves Play silent after iOS deactivated the
+/// session.
 class JustAudioEngine implements LiveStreamEngine {
   JustAudioEngine({
     AudioPlayer? audio,
     AndroidEffects? android,
     PlaybackEffectsSource? effects,
     this.flushTimeout = const Duration(seconds: 2),
+    this.activateSession,
   }) : assert(
          (android == null) == (effects == null),
          'android and effects go together',
@@ -41,6 +47,10 @@ class JustAudioEngine implements LiveStreamEngine {
   /// (a seek that only completes once the player is ready again). Past it the
   /// flush is left to finish on its own and the next setting goes ahead.
   final Duration flushTimeout;
+
+  /// Activates the audio session; false when it cannot be. Null where
+  /// just_audio's own focus request is enough (Android, Windows, Linux).
+  final Future<bool> Function()? activateSession;
 
   final AudioPlayer _audio;
   final AndroidEffects? _android;
@@ -174,14 +184,41 @@ class JustAudioEngine implements LiveStreamEngine {
   /// Without Android effects this is a plain map. With them, silence removed
   /// up to a stop is reported before the status that stops.
   @override
-  Stream<EngineStatus> get statuses => _android == null
-      ? _audio.playerStateStream.map(_status)
-      : _audio.playerStateStream.asyncMap((s) async {
-          if (!s.playing || s.processingState == ProcessingState.completed) {
-            await _pollTrimmed();
-          }
-          return _status(s);
-        });
+  Stream<EngineStatus> get statuses => _mergeRefusals(
+    _android == null
+        ? _audio.playerStateStream.map(_status)
+        : _audio.playerStateStream.asyncMap((s) async {
+            if (!s.playing || s.processingState == ProcessingState.completed) {
+              await _pollTrimmed();
+            }
+            return _status(s);
+          }),
+  );
+
+  // A play the session refused: the status goes back to not playing, as
+  // just_audio does when its own activation fails.
+  final _refused = StreamController<EngineStatus>.broadcast(sync: true);
+
+  Stream<EngineStatus> _mergeRefusals(Stream<EngineStatus> statuses) {
+    if (activateSession == null) return statuses;
+    late StreamController<EngineStatus> out;
+    final subs = <StreamSubscription<EngineStatus>>[];
+    out = StreamController<EngineStatus>(
+      sync: true,
+      onListen: () {
+        subs
+          ..add(statuses.listen(out.add, onError: out.addError))
+          ..add(_refused.stream.listen(out.add));
+      },
+      onCancel: () async {
+        for (final sub in subs) {
+          await sub.cancel();
+        }
+        subs.clear();
+      },
+    );
+    return out.stream;
+  }
 
   /// With trimming on, the removed time is read before each position goes
   /// out, so it is reported no later than the position that includes it.
@@ -291,7 +328,16 @@ class JustAudioEngine implements LiveStreamEngine {
   }
 
   @override
-  Future<void> play() => _audio.play();
+  Future<void> play() async {
+    final activate = activateSession;
+    if (activate != null && !await activate()) {
+      // Whatever just_audio believed, nothing plays: say so.
+      await _audio.pause();
+      if (!_refused.isClosed) _refused.add(const EngineStatus(playing: false));
+      return;
+    }
+    await _audio.play();
+  }
 
   @override
   Future<void> pause() => _audio.pause();
@@ -313,6 +359,7 @@ class JustAudioEngine implements LiveStreamEngine {
     _disposed = true;
     await _effectsSub?.cancel();
     await _trimmed.close();
+    await _refused.close();
     await _audio.dispose();
   }
 }

@@ -34,7 +34,7 @@ import 'playback_engine.dart';
 /// retry on a replay) until another episode is chosen.
 ///
 /// This class owns [core] and [effects]: [dispose] closes both.
-class EffectRoutingEpisodePlayer implements EpisodePlayer {
+class EffectRoutingEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   EffectRoutingEpisodePlayer({
     required JustAudioEpisodePlayer core,
     required this._effects,
@@ -269,6 +269,11 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
 
   @override
   Future<void> resume() => _core.resume();
+
+  /// The same engine rebuilds the source, paused: a reset of the media
+  /// services loses what the engines hold, not the choice between them.
+  @override
+  Future<void> reloadPaused() => _core.reloadPaused();
 
   @override
   Future<void> seek(Duration position) => _core.seek(position);

@@ -53,7 +53,7 @@ import 'stream_resolver.dart';
 /// [_startLive]): no start position, duration, seek, intro or outro, no
 /// chapters, no pin and no completion. A stream that ends or fails is
 /// reconnected after each wait of [liveDelays], then the error shows.
-class JustAudioEpisodePlayer implements EpisodePlayer {
+class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// [engine] is the audio seam; without it [audio] (or a new just_audio
   /// player) is wrapped in a [JustAudioEngine].
   JustAudioEpisodePlayer({
@@ -884,8 +884,41 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       return Future.value();
     }
     selectEngine(next);
+    return _reload(podcast, episode);
+  }
+
+  /// Loads the current episode again on the same engine, at its current
+  /// source position and **paused** (no audio starts until Play): the state
+  /// carries over like in [handOver]. It rebuilds the source after the system
+  /// reset the media services (iOS), when the old one is gone. Does nothing
+  /// for a station, nothing loaded, a completed or failed episode (Play
+  /// loads those afresh).
+  @override
+  Future<void> reloadPaused() {
+    final podcast = _state.podcast;
+    final episode = _state.episode;
+    if (_disposed ||
+        podcast == null ||
+        episode == null ||
+        _station != null ||
+        _state.completed ||
+        _state.error != null) {
+      return Future.value();
+    }
+    _cancelReconnect();
+    _wantPlaying = false;
+    _startTimer?.cancel();
+    if (_state.playing || _state.loading) {
+      _update((s) => s.copyWith(playing: false));
+    }
+    return _reload(podcast, episode);
+  }
+
+  /// Loads [episode] again at the last trusted position, keeping the state
+  /// and the playing intent (a hand-over load).
+  Future<void> _reload(Podcast podcast, Episode episode) {
     // A load that has not reached its source yet starts again as it was
-    // asked (the saved position is read again), on the new engine.
+    // asked (the saved position is read again).
     final pending = !_sourceLoadedOnce;
     return _load(
       podcast,

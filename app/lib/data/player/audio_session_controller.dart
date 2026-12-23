@@ -17,6 +17,11 @@ import '../../domain/episode_player.dart';
 /// - Duck interruptions are ignored: the player has no volume control.
 /// - Headphones unplugged ([becomingNoisy]) pauses and cancels any pending
 ///   resume.
+/// - Media services reset (iOS, macOS; [mediaServicesWereReset]): the system
+///   destroyed its audio objects. [reconfigure] sets the session up again
+///   (configuration and activation), then an episode is reloaded at its
+///   position **paused** ([reloadPaused]; no audio starts without Play) and a
+///   station is paused (Play reconnects it). Nothing loaded: only the session.
 ///
 /// The streams are those of `AudioSession`; tests pass their own.
 class AudioSessionController {
@@ -24,8 +29,12 @@ class AudioSessionController {
     this._player, {
     required Stream<AudioInterruptionEvent> interruptions,
     required Stream<void> becomingNoisy,
+    Stream<void>? mediaServicesWereReset,
+    this._reconfigure,
+    this._reloadPaused,
   }) {
     _subs = [
+      ?mediaServicesWereReset?.listen((_) => unawaited(_onReset())),
       interruptions.listen(_onInterruption),
       becomingNoisy.listen((_) => _onNoisy()),
       _player.states.listen(_onState),
@@ -33,6 +42,8 @@ class AudioSessionController {
   }
 
   final EpisodePlayer _player;
+  final Future<void> Function()? _reconfigure;
+  final Future<void> Function()? _reloadPaused;
   late final List<StreamSubscription<Object?>> _subs;
 
   /// The load that an interruption paused and that should resume after it.
@@ -64,6 +75,22 @@ class AudioSessionController {
         s.error == null;
     _resumeLoad = null;
     if (resume) unawaited(_player.resume());
+  }
+
+  Future<void> _onReset() async {
+    _resumeLoad = null;
+    try {
+      await _reconfigure?.call();
+      final s = _player.state;
+      if (s.station != null) {
+        await _player.pause();
+      } else if (s.episode != null) {
+        await _reloadPaused?.call();
+      }
+    } catch (_) {
+      // The session or the player failed (the player reports its own errors
+      // in its state); the next reset tries again.
+    }
   }
 
   void _onNoisy() {
