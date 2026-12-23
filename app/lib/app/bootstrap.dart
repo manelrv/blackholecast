@@ -52,6 +52,7 @@ import '../data/widget/widget_commands.dart';
 import '../data/widget/widget_locale.dart';
 import '../data/widget/widget_publisher.dart';
 import '../domain/background_refresh.dart';
+import '../domain/recent_errors.dart';
 import '../domain/clip_player.dart';
 import '../domain/continue_listening.dart';
 import '../domain/chapter.dart' show EpisodeChapters;
@@ -118,6 +119,7 @@ EpisodePlayer _createPlayer(
   PodcastPlaybackSettingsRepository podcastSettings,
   EpisodeChapters chapters,
   PlaybackEffectsStore globalEffects,
+  RecentErrorStore? recentErrors,
 ) {
   // The effects of the playing episode: its podcast's own, else the global
   // ones (the playback code tells it which podcast plays).
@@ -166,6 +168,7 @@ EpisodePlayer _createPlayer(
     chapters: chapters,
     effectsFollower: effects,
     network: ConnectivityNetworkStatus(),
+    recentErrors: recentErrors,
   );
   if (!services.nativeAudioEngine) return core;
   return EffectRoutingEpisodePlayer(
@@ -291,6 +294,7 @@ Future<List<Override>> bootstrapAudio({
   Duration? initTimeout,
   http.Client Function()? createClient,
   MethodChannel? carPlayChannel,
+  RecentErrorStore? recentErrors,
 }) async {
   final db = database ?? openDeviceDatabase();
   // Shared with the widgets (T9): a 426 on the car's radio path blocks too.
@@ -328,7 +332,14 @@ Future<List<Override>> bootstrapAudio({
   final playable = LocalFilesEpisodeFiles(localFiles, downloads);
   final player = createPlayer != null
       ? createPlayer(states, playable, podcastSettings)
-      : _createPlayer(states, playable, podcastSettings, chapters, effects);
+      : _createPlayer(
+          states,
+          playable,
+          podcastSettings,
+          chapters,
+          effects,
+          recentErrors,
+        );
   // Highlight clips are previews: the three observers ignore the player while
   // one plays.
   final clips = ClipController(player, states: () => states);
@@ -535,6 +546,8 @@ Future<List<Override>> bootstrapAudio({
     episodeChaptersProvider.overrideWithValue(chapters),
     episodeStateRepositoryProvider.overrideWithValue(states),
     episodePlayerProvider.overrideWithValue(player),
+    if (recentErrors != null)
+      recentErrorStoreProvider.overrideWithValue(recentErrors),
     clipControllerProvider.overrideWithValue(clips),
     listeningProgressProvider.overrideWithValue(tracker),
     historyRepositoryProvider.overrideWithValue(history),

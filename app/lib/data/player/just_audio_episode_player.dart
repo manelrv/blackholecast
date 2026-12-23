@@ -14,7 +14,9 @@ import '../../domain/podcast_effects.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/radio_station.dart';
+import '../../domain/recent_errors.dart';
 import '../../domain/sponsor_chapters.dart';
+import '../errors/error_kind.dart';
 import 'just_audio_engine.dart';
 import 'playback_engine.dart';
 import 'playback_mapping.dart';
@@ -65,6 +67,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     this._chapters,
     this._effectsFollower,
     this._network,
+    this._recentErrors,
     StreamResolver? streamResolver,
     this.liveDelays = liveReconnectDelays,
   }) : _engine = engine ?? JustAudioEngine(audio: audio),
@@ -134,6 +137,34 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   final PodcastPlaybackSettingsRepository? _podcastSettings;
   final EpisodeChapters? _chapters;
   final NetworkStatus? _network;
+
+  /// Where each error the player publishes is recorded, as a type name and
+  /// code only (S15).
+  final RecentErrorStore? _recentErrors;
+
+  /// What [_recordError] last recorded, until the error clears: the same error
+  /// shown again (a repeated reconnect failure) is one event.
+  String? _recordedError;
+
+  /// Records [error], the cause of an error the player is about to publish,
+  /// once per distinct error event (see [_recordedError]).
+  void _recordError(Object error) {
+    final store = _recentErrors;
+    if (store == null) return;
+    // Recording is best effort: whatever it does, the error is published.
+    try {
+      final (:kind, :code) = errorKindAndCode(error);
+      final key = '$kind $code';
+      if (key == _recordedError) return;
+      _recordedError = key;
+      unawaited(
+        store
+            .record(source: ErrorSource.player, kind: kind, code: code)
+            .catchError((Object _) {}),
+      );
+    } catch (_) {}
+  }
+
   final StreamResolver _streamResolver;
 
   /// The waits between the automatic reconnects of a live stream; its length
@@ -328,6 +359,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       next = next.copyWith(waitingForNetwork: false);
     }
     next = _trackStall(next);
+    if (next.error == null) _recordedError = null;
     _state = next;
     _changes.add(next);
   }
@@ -627,6 +659,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     _watchStart = false;
     final reconnecting = _state.waitingForNetwork;
     final network = _network;
+    _recordError(const AudioConnectionLost());
     _update(
       (s) => s.copyWith(
         error: const AudioConnectionLost(),
@@ -746,6 +779,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       // Stopping (not pausing) abandons the load the platform may still be
       // waiting on: a pause can be a no-op while the source is loading.
       unawaited(_engine.stop().catchError((Object _) {}));
+      _recordError(const AudioStartTimeout());
       _update(
         (s) => s.copyWith(
           error: const AudioStartTimeout(),
@@ -805,6 +839,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       _sourceLoading = false;
       _clearReconnectWatch();
     }
+    _recordError(error);
     _update(
       (s) => s.copyWith(
         error: errorFrom(error),
@@ -1054,6 +1089,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       // error state is the normal "cannot play"; Resume or a new play pins
       // again and loads.
       _wantPlaying = false;
+      _recordError(const LocalFileUnavailable());
       _update(
         (s) => s.copyWith(
           error: const LocalFileUnavailable(),
@@ -1344,13 +1380,18 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     final attempt = _liveAttempt++;
     if (attempt >= liveDelays.length) {
       _wantPlaying = false;
+      final connection =
+          error is AudioStartTimeout ||
+          error is AudioConnectionLost ||
+          (error is PlayerException && error.networkFailurePosition != null);
+      _recordError(
+        connection && error is PlayerException
+            ? const AudioConnectionLost()
+            : error,
+      );
       _update(
         (s) => s.copyWith(
-          error:
-              error is AudioStartTimeout ||
-                  error is AudioConnectionLost ||
-                  (error is PlayerException &&
-                      error.networkFailurePosition != null)
+          error: connection
               ? (error is PlayerException ? const AudioConnectionLost() : error)
               : errorFrom(error),
           playing: false,

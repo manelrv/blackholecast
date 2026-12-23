@@ -36,3 +36,12 @@ Must match the privacy policy (`site/privacy/`), `app/ios/Runner/PrivacyInfo.xcp
   - Identifiers > **Device ID** (a random per-device identifier used to merge synced changes).
 - Data collected, **not linked to the user**, not used for tracking, purpose **App Functionality** only: Search History > **Search History** (podcast and radio searches: the server keeps them only in memory for a few minutes, never on disk and not tied to an account or device, but they are collected, so declared).
 - Not collected: audio, location, contacts, diagnostics, crash data, purchases.
+
+## Crash reports and symbols (T17 of the launch fixes)
+
+The app has no crash reporting service (S21); crashes reach us through the stores' own reports, so each upload must carry its symbols (details: `docs/architecture.md`, Crash visibility and symbols).
+
+- **Google Play (Android vitals)**: R8 minification is on in release builds by default (Flutter Gradle plugin; the project does not override it), and Play deobfuscates Java and Kotlin frames with the mapping file inside the AAB. The release build type also has `debugSymbolLevel = "SYMBOL_TABLE"`, so the AAB carries the native symbol tables that are available (a prebuilt dependency library stripped before we got it may have none); no extra file to upload (`flutter build appbundle --release`). Check each upload: Play Console > the release > App bundle explorer > Downloads (native debug symbols and deobfuscation file). Crashes and ANRs: Quality > Android vitals > Crashes and ANRs.
+- **App Store Connect (Xcode Organizer)**: archive with `flutter build ipa` and distribute from Xcode Organizer with "Upload your app's symbols" on, so the dSYMs go with the build. Crashes: Xcode > Window > Organizer > Crashes (and TestFlight feedback). Check the dSYMs of an archive: Organizer > Archives > the archive > Show in Finder > `dSYMs`; `dwarfdump --uuid` of `Runner.app.dSYM` must equal that of `Products/Applications/Runner.app/Runner`. Keep the `.xcarchive` of every uploaded build until the next release is live.
+- Dart code is not obfuscated and has no split debug info, so Dart stack traces are readable as they are (this is separate from R8 for Java and Kotlin above).
+- The privacy answers above do not change: the stores collect these reports themselves; the app only keeps a short local list of recent error kinds for "Report a problem", in the cache folder (not backed up, the OS may clear it).

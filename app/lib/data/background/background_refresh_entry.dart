@@ -4,6 +4,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../../app/app_info.dart';
 import '../../app/background_refresh.dart';
+import '../../app/error_hooks.dart';
 import '../../domain/episode_state_repository.dart' show EpisodeRef;
 import '../../domain/feed_refresh.dart' show NewEpisode;
 import '../credentials/secure_credential_store.dart';
@@ -23,6 +24,9 @@ import 'local_notifications_notifier.dart';
 /// here starts a download; smart lists are only read, for the notification.
 @pragma('vm:entry-point')
 void backgroundRefreshDispatcher() {
+  // Uncaught errors reach the device log only: this isolate never writes the
+  // recent errors file (the main isolate owns it).
+  installErrorHooks();
   Workmanager().executeTask((task, inputData) => executeBackgroundRefresh());
 }
 

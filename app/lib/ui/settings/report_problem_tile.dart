@@ -14,7 +14,8 @@ import '../theme/bhc_tokens.dart';
 
 /// "Report a problem" (S2 of `odd/tasks/error-visibility.md`): opens the
 /// user's mail app with a draft to us and a diagnostic block they can read and
-/// edit first. Without a mail app, a dialog shows the block with a Copy
+/// edit first (with the type and code of the recent errors, S15, never their
+/// messages). Without a mail app, a dialog shows the block with a Copy
 /// button.
 class ReportProblemTile extends ConsumerWidget {
   const ReportProblemTile({super.key});
@@ -23,6 +24,8 @@ class ReportProblemTile extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final language = Localizations.localeOf(context).languageCode;
     final host = Uri.tryParse(searchApiUrl.trim())?.host;
+    final recentErrors = await ref.read(recentErrorStoreProvider).recent();
+    if (!context.mounted) return;
     final diagnostics = buildDiagnostics(
       appVersion: appVersion,
       appBuild: appBuild,
@@ -34,6 +37,7 @@ class ReportProblemTile extends ConsumerWidget {
           ref.read(syncStatusProvider).value ??
           ref.read(syncControllerProvider).status,
       now: ref.read(accountClockProvider)().toUtc(),
+      recentErrors: recentErrors,
     );
     final link = problemReportMailto(
       address: reportAddress,

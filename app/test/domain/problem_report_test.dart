@@ -1,5 +1,6 @@
 import 'package:blackholecast/domain/block_status.dart';
 import 'package:blackholecast/domain/problem_report.dart';
+import 'package:blackholecast/domain/recent_errors.dart';
 import 'package:blackholecast/domain/sync.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,6 +12,7 @@ void main() {
     SyncStatus sync = const SyncStatus(),
     bool signedIn = true,
     String? serverHost = 'api.blackholecast.com',
+    List<RecentError> recentErrors = const [],
   }) => buildDiagnostics(
     appVersion: '0.1.0',
     appBuild: 4,
@@ -20,6 +22,7 @@ void main() {
     signedIn: signedIn,
     sync: sync,
     now: now,
+    recentErrors: recentErrors,
   );
 
   String block(
@@ -37,6 +40,7 @@ void main() {
     'Last sync: $lastSync',
     'Block notice: $blockNotice',
     'Time: 2026-12-06T10:30:15.000Z',
+    'Recent errors (last 7 days, UTC): none',
   ].join('\n');
 
   final table = <String, (String, String)>{
@@ -113,6 +117,45 @@ void main() {
       expect(entry.value.$1, entry.value.$2);
     });
   }
+
+  group('recent errors', () {
+    test('are listed as given, one line each, in UTC (the S15 preview)', () {
+      final text = build(
+        recentErrors: [
+          RecentError(
+            time: DateTime.utc(2026, 12, 23, 10, 44, 59),
+            source: ErrorSource.player,
+            kind: 'PlayerException',
+            code: '0',
+          ),
+          RecentError(
+            time: DateTime.parse('2026-12-23T12:41:00+02:00'),
+            source: ErrorSource.player,
+            kind: 'AudioConnectionLost',
+          ),
+          RecentError(
+            time: DateTime.utc(2026, 12, 2, 5, 3),
+            source: ErrorSource.app,
+            kind: 'FormatException',
+          ),
+        ],
+      );
+      expect(
+        text.split('\n').skip(9).join('\n'),
+        'Recent errors (last 7 days, UTC):\n'
+        '2026-12-23 10:44 player PlayerException 0\n'
+        '2026-12-23 10:41 player AudioConnectionLost\n'
+        '2026-12-02 05:03 app FormatException',
+      );
+    });
+
+    test('say none when there are no errors', () {
+      expect(
+        build().split('\n').last,
+        'Recent errors (last 7 days, UTC): none',
+      );
+    });
+  });
 
   test('a non-UTC time is written in UTC', () {
     final text = build(
