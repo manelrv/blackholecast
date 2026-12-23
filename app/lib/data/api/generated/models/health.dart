@@ -15,7 +15,7 @@ class Health {
   const Health({
     required this.status,
 
-    /// The build the server runs: the commit the Docker image was built from (as the Dockerfile passes it: SOURCE_COMMIT, the first 7 characters, or the full `VERSION` build argument), or `dev` when the image was built with neither. Left out by a server that was not given a version.
+    /// The full commit (40 lower-case hex characters) the Docker image was built from: the `SOURCE_COMMIT` build argument, which Coolify passes. Left out when the image was built without it (a local build).
     this.commit,
   });
 
@@ -29,7 +29,7 @@ class Health {
   )
   final HealthStatus status;
 
-  /// The build the server runs: the commit the Docker image was built from (as the Dockerfile passes it: SOURCE_COMMIT, the first 7 characters, or the full `VERSION` build argument), or `dev` when the image was built with neither. Left out by a server that was not given a version.
+  /// The full commit (40 lower-case hex characters) the Docker image was built from: the `SOURCE_COMMIT` build argument, which Coolify passes. Left out when the image was built without it (a local build).
   @JsonKey(disallowNullValue: true, includeIfNull: false)
   final String? commit;
 

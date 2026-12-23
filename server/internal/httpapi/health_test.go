@@ -40,7 +40,7 @@ func TestHealthReturnsOK(t *testing.T) {
 func TestHealthNamesTheRunningCommit(t *testing.T) {
 	const commit = "0123456789abcdef0123456789abcdef01234567"
 	st := &pingStore{Fake: storetest.NewFake()}
-	h := httpapi.NewHandler(httpapi.WithStore(st), httpapi.WithVersion(commit))
+	h := httpapi.NewHandler(httpapi.WithStore(st), httpapi.WithCommit(commit))
 
 	rec := do(h, "/health", "")
 	want := "{\"status\":\"ok\",\"commit\":\"" + commit + "\"}\n"
@@ -52,8 +52,8 @@ func TestHealthNamesTheRunningCommit(t *testing.T) {
 	}
 
 	// Without a database the route is liveness only and names the commit too.
-	rec = do(httpapi.NewHandler(httpapi.WithVersion("dev")), "/health", "")
-	if rec.Code != 200 || rec.Body.String() != "{\"status\":\"ok\",\"commit\":\"dev\"}\n" {
+	rec = do(httpapi.NewHandler(httpapi.WithCommit(commit)), "/health", "")
+	if rec.Code != 200 || rec.Body.String() != "{\"status\":\"ok\",\"commit\":\""+commit+"\"}\n" {
 		t.Fatalf("no database: %d %q", rec.Code, rec.Body.String())
 	}
 }
@@ -62,7 +62,7 @@ func TestHealthNamesTheRunningCommit(t *testing.T) {
 // unchanged and does not name the commit.
 func TestHealthDownKeepsItsAnswerWithAVersion(t *testing.T) {
 	st := &pingStore{Fake: storetest.NewFake(), err: errors.New("down")}
-	h := httpapi.NewHandler(httpapi.WithStore(st), httpapi.WithVersion("abc1234"))
+	h := httpapi.NewHandler(httpapi.WithStore(st), httpapi.WithCommit("0123456789abcdef0123456789abcdef01234567"))
 
 	rec := do(h, "/health", "")
 	want := "{\"error\":{\"code\":\"database_unavailable\",\"message\":\"the database is not answering\"}}\n"

@@ -109,7 +109,7 @@ CI runs both and fails if the generated files differ from what is committed.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. `.github/workflows/deploy.yml` requests a production deploy after the CI run of a push to `main` passed, only when `server/` (or the deploy workflow) changed since the commit that production's `/health` reports; app-only and site-only merges do not redeploy it. Until the maintainer turns off Coolify's own auto-deploy webhook, that webhook can also deploy a merge without waiting for CI; see the cutover in `docs/architecture.md`, Server deployment (production).
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. `.github/workflows/deploy.yml` requests a production deploy after the CI run of a push to `main` passed, when `server/` or the deploy workflow changed since the commit that production's `/health` reports, and whenever that comparison is uncertain; app-only and site-only merges do not redeploy it. The first run after the change deploys (today's image reports no commit). Until the maintainer turns off Coolify's own auto-deploy webhook, that webhook can also deploy a merge without waiting for CI; see the cutover in `docs/architecture.md`, Server deployment (production).
 
 A small `changes` job decides what runs:
 

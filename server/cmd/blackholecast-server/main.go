@@ -42,6 +42,13 @@ const (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
+// commit is the full commit sha the image was built from, set at build time
+// with -ldflags "-X main.commit=..." (the Dockerfile passes SOURCE_COMMIT).
+// /health reports it so the deploy workflow can tell which commit runs; empty
+// when unknown. Unlike version (shortened, shown in User-Agents and the daily
+// report) it is never shortened.
+var commit = ""
+
 func main() {
 	addr := flag.String("addr", envOr("BLACKHOLECAST_ADDR", ":8080"), "listen address")
 	healthcheck := flag.Bool("healthcheck", false, "probe GET /health on the local listen port and exit 0 (healthy) or 1")
@@ -56,6 +63,12 @@ func main() {
 	}
 }
 
+// baseOptions are the options run() gives the API on top of newHandler's:
+// the counters, the cache invalidators and the commit /health reports.
+func baseOptions(stats *errsummary.Counters, inv *httpapi.AnnouncementsInvalidator, minInv *httpapi.MinBuildInvalidator) []httpapi.Option {
+	return []httpapi.Option{httpapi.WithCommit(commit), httpapi.WithStats(stats), httpapi.WithAnnouncementsInvalidator(inv), httpapi.WithMinBuildInvalidator(minInv)}
+}
+
 func run(addr string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -63,7 +76,7 @@ func run(addr string) error {
 	stats := errsummary.New(time.Now)
 	inv := &httpapi.AnnouncementsInvalidator{}
 	minInv := &httpapi.MinBuildInvalidator{}
-	extra := []httpapi.Option{httpapi.WithVersion(version), httpapi.WithStats(stats), httpapi.WithAnnouncementsInvalidator(inv), httpapi.WithMinBuildInvalidator(minInv)}
+	extra := baseOptions(stats, inv, minInv)
 	st, closeStore, err := openStore(ctx, os.Getenv)
 	if err != nil {
 		return err

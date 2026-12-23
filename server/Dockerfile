@@ -16,12 +16,14 @@ RUN go mod download
 COPY . .
 # The version shown in the daily report: VERSION when set, else the short
 # commit Coolify passes as SOURCE_COMMIT ("Include Source Commit in Build" on
-# the application), else "dev".
+# the application), else "dev". /health reports the full SOURCE_COMMIT as
+# `commit` (main.commit, empty when unset; the deploy workflow compares it with
+# the commit it deployed).
 ARG VERSION=dev
 ARG SOURCE_COMMIT=
 RUN v="${VERSION}"; \
     if [ "$v" = dev ] && [ -n "${SOURCE_COMMIT}" ]; then v="$(printf %.7s "${SOURCE_COMMIT}")"; fi; \
-    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${v}" \
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${v} -X main.commit=${SOURCE_COMMIT}" \
     -o /out/blackholecast-server ./cmd/blackholecast-server
 
 # distroless/static ships CA certificates and a nonroot user (uid 65532) but no
