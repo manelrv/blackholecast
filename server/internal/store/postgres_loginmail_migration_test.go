@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"strings"
 	"testing"
@@ -10,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Migration 0029 (login email budget) only adds a table and a column with a
-// default: rows that exist before it come out the same apart from the new
+// Migration 0029 (login email budget) only adds two tables and a column with a
+// default, and fills the per-day counter from the existing codes: rows that exist before it come out the same apart from the new
 // column, which is true for them (each was a reservation that sent a mail), and
 // the INSERT of the previous binary, which does not name the column, still
 // works and counts too.
@@ -83,6 +84,19 @@ func TestMigration0029KeepsLoginCodesAndUsers(t *testing.T) {
 	var counted, total int
 	if err := p.pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE mail_counted), count(*) FROM login_codes`).Scan(&counted, &total); err != nil || counted != 3 || total != 3 {
 		t.Errorf("existing codes counted = %d of %d, %v; want 3 of 3", counted, total, err)
+	}
+	// The counter starts from the existing codes, per UTC day (the three rows
+	// may straddle midnight, so the expectation is computed from them).
+	const perDay = `SELECT COALESCE(string_agg(day::text || '=' || sent, ',' ORDER BY day), '') FROM %s`
+	var counter, fromCodes string
+	if err := p.pool.QueryRow(ctx, fmt.Sprintf(perDay, "login_mail_days")).Scan(&counter); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.pool.QueryRow(ctx, fmt.Sprintf(perDay, `(SELECT (created_at AT TIME ZONE 'UTC')::date AS day, count(*) AS sent FROM login_codes WHERE mail_counted GROUP BY 1) d`)).Scan(&fromCodes); err != nil {
+		t.Fatal(err)
+	}
+	if counter == "" || counter != fromCodes {
+		t.Errorf("login_mail_days = %q; want the codes counted per UTC day, %q", counter, fromCodes)
 	}
 	if _, err := p.pool.Exec(ctx, `INSERT INTO login_codes (email, salt, code_hash, created_at, expires_at, active) VALUES ('prev@example.com', '\x07', '\x08', now(), now() + interval '10 minutes', false)`); err != nil {
 		t.Errorf("the previous binary's insert: %v", err)

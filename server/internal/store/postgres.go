@@ -152,21 +152,27 @@ func (p *Postgres) ReserveLoginCode(ctx context.Context, c NewLoginCode, lim Rat
 			}
 		}
 		if !c.NoMail {
-			// The global budget: one lock for every reservation that sends a
-			// mail, held to the commit, so the count below sees every
+			// The global budget: one lock for every change of the per-day
+			// counter, held to the commit, so the check below sees every
 			// reservation that committed before this one and none can slip in
-			// between the count and the insert. Lock order: address, then this.
+			// between the check and the increment. The day is the one of this
+			// request's own timestamp. Lock order: address, then this.
 			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", loginMailLockKey); err != nil {
 				return false, fail("reserve login code", err)
 			}
+			day := ShareDay(c.Now)
 			var used, limit int
 			if err := tx.QueryRow(ctx,
-				"SELECT (SELECT count(*) FROM login_codes WHERE mail_counted AND created_at >= $1), COALESCE((SELECT daily_cap FROM login_mail_settings), $2)",
-				ShareDay(c.Now), DefaultLoginMailDailyCap).Scan(&used, &limit); err != nil {
+				"SELECT COALESCE((SELECT sent FROM login_mail_days WHERE day = $1), 0), COALESCE((SELECT daily_cap FROM login_mail_settings), $2)",
+				day, DefaultLoginMailDailyCap).Scan(&used, &limit); err != nil {
 				return false, fail("reserve login code", err)
 			}
 			if used >= limit {
 				return false, ErrLoginMailLimit
+			}
+			if _, err := tx.Exec(ctx,
+				"INSERT INTO login_mail_days (day, sent) VALUES ($1, 1) ON CONFLICT (day) DO UPDATE SET sent = login_mail_days.sent + 1", day); err != nil {
+				return false, fail("reserve login code", err)
 			}
 		}
 		if _, err := tx.Exec(ctx, "UPDATE login_codes SET void = true WHERE email = $1 AND NOT void", c.Email); err != nil {
@@ -198,11 +204,33 @@ func (p *Postgres) PurgeLoginCodes(ctx context.Context, olderThan time.Time) (in
 	return tag.RowsAffected(), nil
 }
 
+// VoidLoginCode makes the code unusable and, when its mail was counted, takes
+// that mail off the counter of the UTC day it was counted on (the day of its
+// created_at). The global lock comes first, as in ReserveLoginCode, and
+// mail_counted is read under it, so a second void takes nothing off again.
 func (p *Postgres) VoidLoginCode(ctx context.Context, id int64) error {
-	if _, err := p.pool.Exec(ctx, "UPDATE login_codes SET void = true, mail_counted = false WHERE id = $1", id); err != nil {
-		return fail("void login code", err)
-	}
-	return nil
+	return p.inTx(ctx, "void login code", func(tx pgx.Tx) (bool, error) {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", loginMailLockKey); err != nil {
+			return false, fail("void login code", err)
+		}
+		var counted bool
+		var day time.Time
+		err := tx.QueryRow(ctx,
+			"UPDATE login_codes o SET void = true, mail_counted = false FROM login_codes s WHERE o.id = $1 AND s.id = o.id RETURNING s.mail_counted, (s.created_at AT TIME ZONE 'UTC')::date",
+			id).Scan(&counted, &day)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fail("void login code", err)
+		}
+		if counted {
+			if _, err := tx.Exec(ctx, "UPDATE login_mail_days SET sent = greatest(sent - 1, 0) WHERE day = $1", day); err != nil {
+				return false, fail("void login code", err)
+			}
+		}
+		return true, nil
+	})
 }
 
 func (p *Postgres) SignIn(ctx context.Context, in SignInParams) (User, error) {

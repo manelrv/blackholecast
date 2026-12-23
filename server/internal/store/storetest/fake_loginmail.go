@@ -16,18 +16,6 @@ func (f *Fake) loginMailCap() int {
 	return f.mailCap
 }
 
-// countMail counts the codes that send a mail and were created at or after
-// since; f.mu is held.
-func (f *Fake) countMail(since time.Time) int {
-	n := 0
-	for _, c := range f.codes {
-		if !c.noMail && !c.released && !c.created.Before(since) {
-			n++
-		}
-	}
-	return n
-}
-
 func (f *Fake) LoginMailDailyCap(context.Context) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -56,7 +44,7 @@ func (f *Fake) CountLoginMailSince(_ context.Context, since time.Time) (int, err
 	if err := f.failure(); err != nil {
 		return 0, err
 	}
-	return f.countMail(since), nil
+	return f.mailDays[store.ShareDay(since)], nil
 }
 
 func (f *Fake) ClaimLoginMailAlert(_ context.Context, kind string, day time.Time) (bool, error) {

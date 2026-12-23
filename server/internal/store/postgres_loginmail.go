@@ -9,8 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// loginMailLockKey is the advisory lock that serialises the reservations that
-// send a mail: the count against the cap and the insert must not interleave.
+// loginMailLockKey is the advisory lock that serialises every change of the
+// login_mail_days counter: the check against the cap and the increment (a
+// reservation that sends a mail), and the decrement of a void.
 const loginMailLockKey = 5304_2203
 
 // LoginMailDailyCap reads the stored cap; no row means the default.
@@ -37,11 +38,12 @@ func (p *Postgres) SetLoginMailDailyCap(ctx context.Context, dailyCap int, now t
 	return nil
 }
 
-// CountLoginMailSince counts with the created_at index.
+// CountLoginMailSince reads the counter of the UTC day that contains since.
 func (p *Postgres) CountLoginMailSince(ctx context.Context, since time.Time) (int, error) {
-	var n int
-	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM login_codes WHERE mail_counted AND created_at >= $1`, since).Scan(&n); err != nil {
-		return 0, fail("count login mail since", err)
+	n := 0
+	err := p.pool.QueryRow(ctx, `SELECT sent FROM login_mail_days WHERE day = $1`, ShareDay(since)).Scan(&n)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, fail("count login mail", err)
 	}
 	return n, nil
 }

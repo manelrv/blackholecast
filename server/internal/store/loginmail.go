@@ -40,10 +40,11 @@ type LoginMailStore interface {
 	// updated_at = now; *ValidationError, storing nothing, outside the range.
 	// It applies to the next ReserveLoginCode, in every process.
 	SetLoginMailDailyCap(ctx context.Context, dailyCap int, now time.Time) error
-	// CountLoginMailSince returns how many login code emails count against the
-	// budget: codes created at or after since that send a mail and were not
-	// voided after a failed send. Rows are kept 24 hours, so this is exact for
-	// a since no earlier than that.
+	// CountLoginMailSince returns the login code emails counted against the
+	// budget on the UTC day that contains since: one for each reservation of
+	// that day (the day of the request's own timestamp) that sends a mail,
+	// less the ones voided after a failed send. It is a counter of its own:
+	// deleting an account and purging old codes do not change it.
 	CountLoginMailSince(ctx context.Context, since time.Time) (int, error)
 	// ClaimLoginMailAlert records that the alert of kind (LoginMailAlertWarn or
 	// LoginMailAlertCap) for the UTC day (a midnight) is being sent, and

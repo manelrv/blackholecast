@@ -55,6 +55,7 @@ type Fake struct {
 	takenDown     map[string]time.Time            // codes taken down, never reissued
 	shareCap      int                             // the daily share cap; 0 = the default
 	shareAlertDay time.Time                       // the UTC day whose cap alert was claimed
+	mailDays      map[time.Time]int               // the login emails counted per UTC day, apart from the codes
 	mailCap       int                             // the daily login email cap; 0 = the default
 	mailAlerts    map[string]time.Time            // the UTC day each login mail alert was claimed, by kind
 	buildLimits   map[string]store.BuildLimit     // by platform
@@ -131,8 +132,14 @@ func (f *Fake) ReserveLoginCode(_ context.Context, c store.NewLoginCode, lim sto
 			return 0, &store.RateLimitedError{RetryAfter: oldest.Add(store.LoginCodeRetention).Sub(c.Now)}
 		}
 	}
-	if !c.NoMail && f.countMail(store.ShareDay(c.Now)) >= f.loginMailCap() {
-		return 0, store.ErrLoginMailLimit
+	if !c.NoMail {
+		if f.mailDays[store.ShareDay(c.Now)] >= f.loginMailCap() {
+			return 0, store.ErrLoginMailLimit
+		}
+		if f.mailDays == nil {
+			f.mailDays = map[time.Time]int{}
+		}
+		f.mailDays[store.ShareDay(c.Now)]++
 	}
 	for _, x := range f.codes {
 		if x.email == c.Email {
@@ -185,6 +192,9 @@ func (f *Fake) VoidLoginCode(_ context.Context, id int64) error {
 	}
 	for _, x := range f.codes {
 		if x.id == id {
+			if !x.noMail && !x.released {
+				f.mailDays[store.ShareDay(x.created)]--
+			}
 			x.void, x.released = true, true
 		}
 	}
