@@ -653,15 +653,17 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     if (_resumeDeadline == null) return;
     _retry?.cancel();
     final wait = liveDelays[min(_retryAttempt, liveDelays.length - 1)];
-    _retryAttempt++;
     _retry = Timer(wait, () {
       _retry = null;
-      if (!_offline) _reconnectNow();
+      // A wait counts only when it starts a reload: the network watch can
+      // reload first (it answers at once while online).
+      if (!_offline && _reconnectNow()) _retryAttempt++;
     });
   }
 
-  void _reconnectNow() {
-    if (_disposed || _resumeDeadline == null || _wantPlaying) return;
+  /// Reloads the lost episode; false when there is nothing to reload.
+  bool _reconnectNow() {
+    if (_disposed || _resumeDeadline == null || _wantPlaying) return false;
     final state = _state;
     unawaited(
       _load(
@@ -671,6 +673,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         reconnecting: true,
       ),
     );
+    return true;
   }
 
   void _cancelReconnect() {
@@ -779,12 +782,22 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       return;
     }
     if (_state.waitingForNetwork && _wantPlaying) {
-      _connectionLost(_lastResumeAt!);
-      return;
+      // Only a lost connection keeps the reconnect going; any other reload
+      // error (an unsupported format, a bad status) ends it with the normal
+      // error. An episode's pre-engine steps read no network.
+      if (error is PlayerException && error.networkFailurePosition != null) {
+        _connectionLost(_lastResumeAt!);
+        return;
+      }
+      _clearReconnectWatch();
     }
     _update(
-      (s) =>
-          s.copyWith(error: errorFrom(error), playing: false, loading: false),
+      (s) => s.copyWith(
+        error: errorFrom(error),
+        playing: false,
+        loading: false,
+        waitingForNetwork: false,
+      ),
     );
   }
 

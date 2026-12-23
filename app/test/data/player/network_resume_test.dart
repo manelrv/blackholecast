@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' as session;
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
+import 'package:blackholecast/data/network/connectivity_network_status.dart';
 import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/l10n/generated/app_localizations_en.dart';
 import 'package:blackholecast/ui/player/playback_error_text.dart';
@@ -40,13 +42,17 @@ void main() {
     check, {
     bool networkError = true,
     bool offline = true,
+    NetworkStatus? networkStatus,
     Future<void> Function()? flush,
     List<session.PlaybackState>? published,
   }) {
     fakeAsync((time) {
       final audio = ControlledAudio()..dataOnLoad = true;
       final network = _Network();
-      final player = JustAudioEpisodePlayer(audio: audio, network: network);
+      final player = JustAudioEpisodePlayer(
+        audio: audio,
+        network: networkStatus ?? network,
+      );
       final handler = EpisodeAudioHandler(player, flush: flush ?? () async {});
       unawaited(player.play(podcast, first));
       time.flushMicrotasks();
@@ -72,7 +78,8 @@ void main() {
             : PlayerException(0, 'Unsupported format', 0),
       );
       time.flushMicrotasks();
-      if (networkError) {
+      // A status that answers at once already started the reload.
+      if (networkError && networkStatus == null) {
         expect(player.state.playing, isFalse);
         expect(player.state.loading, isFalse);
         expect(player.state.position, stopped);
@@ -551,23 +558,33 @@ void main() {
   test('a network failure while online retries after a growing wait', () {
     scenario((time, audio, player, network, handler) {
       expect(audio.setUrlCalls, hasLength(1));
-      time.elapse(const Duration(milliseconds: 999));
-      expect(audio.setUrlCalls, hasLength(1));
-      time.elapse(const Duration(milliseconds: 1));
-      expect(audio.initialPositions, [null, stopped]);
-      expectWaiting(handler.playbackState.value);
+      // 1, 2, 4, 8, 15, 30 s, then every 30 s; each wait counts from the
+      // failure of the previous reload (immediate here).
+      for (final seconds in [1, 2, 4, 8, 15, 30, 30]) {
+        final count = audio.setUrlCalls.length;
+        time.elapse(
+          Duration(seconds: seconds) - const Duration(milliseconds: 1),
+        );
+        expect(audio.setUrlCalls, hasLength(count));
+        time.elapse(const Duration(milliseconds: 1));
+        expect(audio.setUrlCalls, hasLength(count + 1));
+        expect(audio.initialPositions.last, stopped);
+        expectWaiting(handler.playbackState.value);
+        audio.setUrlCompleters.last.completeError(flap);
+        time.flushMicrotasks();
+        expectWaiting(handler.playbackState.value);
+        expect(player.state.position, stopped);
+      }
+    }, offline: false);
+  });
+
+  test('a recovered reload stops the retries', () {
+    scenario((time, audio, player, network, handler) {
+      time.elapse(const Duration(seconds: 1));
       audio.setUrlCompleters.last.completeError(flap);
       time.flushMicrotasks();
-      expectWaiting(handler.playbackState.value);
-      expect(player.state.position, stopped);
-      time.elapse(const Duration(milliseconds: 1999));
-      expect(audio.setUrlCalls, hasLength(2));
-      time.elapse(const Duration(milliseconds: 1));
-      expect(audio.initialPositions, [null, stopped, stopped]);
-      audio.setUrlCompleters.last.completeError(flap);
-      time.flushMicrotasks();
-      time.elapse(const Duration(seconds: 4));
-      expect(audio.setUrlCalls, hasLength(4));
+      time.elapse(const Duration(seconds: 2));
+      expect(audio.setUrlCalls, hasLength(3));
       audio.setUrlCompleters.last.complete(duration);
       time.flushMicrotasks();
       audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
@@ -577,8 +594,76 @@ void main() {
       expect(player.state.position, stopped);
       expect(player.state.waitingForNetwork, isFalse);
       time.elapse(const Duration(minutes: 11));
-      expect(audio.setUrlCalls, hasLength(4));
+      expect(audio.setUrlCalls, hasLength(3));
     }, offline: false);
+  });
+
+  test('online retries hit each boundary but never the deadline', () {
+    scenario((time, audio, player, network, handler) {
+      final attempts = [1, 3, 7, 15, 30, for (var s = 60; s < 600; s += 30) s];
+      var previous = 0;
+      for (final second in attempts) {
+        final count = audio.setUrlCalls.length;
+        time.elapse(Duration(milliseconds: (second - previous) * 1000 - 1));
+        expect(audio.setUrlCalls, hasLength(count));
+        time.elapse(const Duration(milliseconds: 1));
+        expect(audio.setUrlCalls, hasLength(count + 1));
+        expect(audio.initialPositions.last, stopped);
+        audio.setUrlCompleters.last.completeError(flap);
+        time.flushMicrotasks();
+        previous = second;
+      }
+      time.elapse(const Duration(milliseconds: 29999));
+      expectWaiting(handler.playbackState.value);
+      time.elapse(const Duration(milliseconds: 1));
+      expectPaused(handler.playbackState.value);
+      expect(audio.setUrlCalls, hasLength(1 + attempts.length));
+      time.elapse(const Duration(minutes: 5));
+      expect(audio.setUrlCalls, hasLength(1 + attempts.length));
+    }, offline: false);
+  });
+
+  // The production status emits the current state on subscribe: online, the
+  // first reload is immediate and the 1 s wait starts after it fails.
+  test('the immediate reload does not use up the first wait', () {
+    final status = ConnectivityNetworkStatus.withSource(
+      check: () async => [ConnectivityResult.wifi],
+      changes: const Stream<List<ConnectivityResult>>.empty(),
+    );
+    scenario(
+      (time, audio, player, network, handler) {
+        expect(audio.setUrlCalls, hasLength(2));
+        expect(audio.initialPositions, [null, stopped]);
+        audio.setUrlCompleters.last.completeError(flap);
+        time.flushMicrotasks();
+        time.elapse(const Duration(milliseconds: 999));
+        expect(audio.setUrlCalls, hasLength(2));
+        time.elapse(const Duration(milliseconds: 1));
+        expect(audio.setUrlCalls, hasLength(3));
+      },
+      offline: false,
+      networkStatus: status,
+    );
+  });
+
+  test('a permanent reload failure ends automatic reconnect', () {
+    scenario((time, audio, player, network, handler) {
+      network.changes.add(NetworkType.wifi);
+      time.flushMicrotasks();
+      expect(audio.setUrlCalls, hasLength(2));
+      audio.setUrlCompleters.last.completeError(
+        PlayerException(0, 'Unsupported format', 0),
+      );
+      time.flushMicrotasks();
+      expect(player.state.error, 'Unsupported format');
+      expect(player.state.waitingForNetwork, isFalse);
+      expect(player.state.playing, isFalse);
+      time.elapse(const Duration(minutes: 10));
+      network.changes.add(NetworkType.mobile);
+      time.flushMicrotasks();
+      expect(audio.setUrlCalls, hasLength(2));
+      expect(player.state.error, 'Unsupported format');
+    });
   });
 
   test('retries while online keep the last wait and end at ten minutes', () {

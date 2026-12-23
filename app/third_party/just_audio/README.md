@@ -18,9 +18,9 @@
 > `test/data/player/just_audio_icy_reset_test.dart`; the native parts are
 > checked on devices.
 > Android wake mode: `AudioPlayer.java` builds ExoPlayer with
-> `setWakeMode(C.WAKE_MODE_NETWORK)`, so a stream keeps loading with the
-> screen off (CPU and Wi-Fi locks held only while playing). Checked on
-> devices.
+> `setWakeMode(C.WAKE_MODE_NETWORK)`: ExoPlayer holds a CPU wake lock and a
+> Wi-Fi lock while playback is wanted (playing, or buffering with play
+> requested) to help screen-off streaming, and releases them on pause.
 > Everything else is the upstream package unchanged. The LICENSE file is the
 > upstream one.
 
