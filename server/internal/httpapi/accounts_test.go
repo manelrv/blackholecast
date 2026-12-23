@@ -1032,6 +1032,7 @@ func TestLoginCodeCountersForTheDailyReport(t *testing.T) {
 type recordingAlerter struct {
 	mu            sync.Mutex
 	sent, refused []time.Time
+	figures       [][2]int // used, limit of each refusal
 }
 
 func (r *recordingAlerter) Sent(now time.Time) {
@@ -1039,9 +1040,10 @@ func (r *recordingAlerter) Sent(now time.Time) {
 	r.sent = append(r.sent, now)
 	r.mu.Unlock()
 }
-func (r *recordingAlerter) Refused(now time.Time) {
+func (r *recordingAlerter) Refused(now time.Time, used, limit int) {
 	r.mu.Lock()
 	r.refused = append(r.refused, now)
+	r.figures = append(r.figures, [2]int{used, limit})
 	r.mu.Unlock()
 }
 
@@ -1059,6 +1061,9 @@ func TestTheLoginMailAlertIsToldAboutSendsAndGlobalRefusals(t *testing.T) {
 	e.requestCode("x@example.com") // refused by the cap before any send
 	if len(al.sent) != 1 || !al.sent[0].Equal(t0) {
 		t.Errorf("sent = %v, want one at %v", al.sent, t0)
+	}
+	if len(al.figures) != 2 || al.figures[0] != [2]int{1, 1} {
+		t.Errorf("figures = %v, want the store's 1 of 1 twice", al.figures)
 	}
 	if len(al.refused) != 2 || !al.refused[0].Equal(t0.Add(time.Minute)) {
 		t.Errorf("refused = %v, want two, the first at %v", al.refused, t0.Add(time.Minute))

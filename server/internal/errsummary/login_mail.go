@@ -67,12 +67,14 @@ func (a *LoginMailAlert) Sent(now time.Time) {
 	if done {
 		return
 	}
-	go a.check(day, false)
+	go a.check(day)
 }
 
-// Refused says that the global cap refused a request at now: the cap is hit,
-// whatever the count says, and the warning is owed too if it was not claimed.
-func (a *LoginMailAlert) Refused(now time.Time) {
+// Refused says that the global cap refused a request at now, when the store
+// counted used emails against a cap of limit (the figures it refused with, not
+// a later read: the cap may have been raised since). The cap is hit, and the
+// warning is owed too if it was not claimed.
+func (a *LoginMailAlert) Refused(now time.Time, used, limit int) {
 	if !a.ready() {
 		return
 	}
@@ -83,7 +85,11 @@ func (a *LoginMailAlert) Refused(now time.Time) {
 	if done {
 		return
 	}
-	go a.check(day, true)
+	go func() {
+		ctx, cancel, logger := a.context()
+		defer cancel()
+		a.evaluate(ctx, logger, day, used, limit)
+	}()
 }
 
 func (a *LoginMailAlert) context() (context.Context, context.CancelFunc, *slog.Logger) {
@@ -99,10 +105,8 @@ func (a *LoginMailAlert) context() (context.Context, context.CancelFunc, *slog.L
 	return ctx, cancel, logger
 }
 
-// check sends the alerts the count calls for. refused says the store just
-// refused a request for being at the cap, so the count is at least the cap even
-// if a read says less or fails.
-func (a *LoginMailAlert) check(day time.Time, refused bool) {
+// check reads the cap and the count and sends the alerts they call for.
+func (a *LoginMailAlert) check(day time.Time) {
 	ctx, cancel, logger := a.context()
 	defer cancel()
 	limit, err := a.Cap(ctx)
@@ -112,15 +116,14 @@ func (a *LoginMailAlert) check(day time.Time, refused bool) {
 	}
 	used, err := a.Count(ctx, day)
 	if err != nil {
-		if !refused {
-			logger.Warn("login mail alert not checked: the count could not be read")
-			return
-		}
-		used = limit
+		logger.Warn("login mail alert not checked: the count could not be read")
+		return
 	}
-	if refused && used < limit {
-		used = limit
-	}
+	a.evaluate(ctx, logger, day, used, limit)
+}
+
+// evaluate sends the alerts that used emails against a cap of limit call for.
+func (a *LoginMailAlert) evaluate(ctx context.Context, logger *slog.Logger, day time.Time, used, limit int) {
 	if used*5 >= limit*4 { // 80 % or more
 		a.alert(ctx, logger, day, &a.warnDay, a.ClaimWarn, "warn",
 			"BlackholeCast%s: login emails at 80 %% of the daily cap %s",

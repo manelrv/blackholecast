@@ -159,7 +159,7 @@ func TestLoginMailAlertWarnsAt80PercentAndAtTheCapOncePerUTCDay(t *testing.T) {
 	if msg.Subject != "BlackholeCast prod: login email cap reached 2026-12-23" || msg.Text != wantText || msg.IdempotencyKey != "login-mail-cap-2026-12-23" {
 		t.Errorf("cap alert = %+v", msg)
 	}
-	f.alert.Refused(day.Add(3 * time.Hour)) // refusals after it: nothing more
+	f.alert.Refused(day.Add(3*time.Hour), 80, 80) // refusals after it: nothing more
 	f.alert.Sent(day.Add(3 * time.Hour))
 	noMail(t, m)
 
@@ -174,9 +174,9 @@ func TestLoginMailAlertOnARefusalSendsBothAlertsEvenIfTheCountCannotBeRead(t *te
 	m := &blockingMailer{sent: make(chan mailer.Message, 10)}
 	f := newLoginAlert(m, 80)
 	f.alert.Count = func(context.Context, time.Time) (int, error) { return 0, errors.New("count unavailable") }
-	f.alert.Refused(t0)
+	f.alert.Refused(t0, 80, 80)
 	bothAlerts(t, m)
-	f.alert.Refused(t0.Add(time.Minute))
+	f.alert.Refused(t0.Add(time.Minute), 80, 80)
 	noMail(t, m)
 	if f.claimCount("cap") != 1 || f.claimCount("warn") != 1 {
 		t.Errorf("claims = cap %d, warn %d; want 1 each", f.claimCount("cap"), f.claimCount("warn"))
@@ -201,7 +201,7 @@ func TestLoginMailAlertLosesTheClaimToAnotherProcess(t *testing.T) {
 	f.alert.ClaimWarn, f.alert.ClaimCap = lost, lost
 	f.used.Store(80)
 	f.alert.Sent(t0)
-	f.alert.Refused(t0)
+	f.alert.Refused(t0, 80, 80)
 	noMail(t, m)
 }
 
@@ -258,7 +258,7 @@ func TestLoginMailAlertDoesNotBlockTheCaller(t *testing.T) {
 	f.alert.Timeout = 200 * time.Millisecond
 	f.used.Store(80)
 	done := make(chan struct{})
-	go func() { f.alert.Sent(t0); f.alert.Refused(t0); close(done) }()
+	go func() { f.alert.Sent(t0); f.alert.Refused(t0, 80, 80); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(time.Second):
@@ -270,7 +270,7 @@ func TestLoginMailAlertDoesNotBlockTheCaller(t *testing.T) {
 func TestLoginMailAlertWithoutAMailerDoesNothing(t *testing.T) {
 	var none *errsummary.LoginMailAlert
 	none.Sent(t0) // nil alert: no-op
-	none.Refused(t0)
+	none.Refused(t0, 80, 80)
 	f := newLoginAlert(&blockingMailer{}, 80)
 	f.alert.Mailer = nil // a typed nil pointer would not be a nil interface
 	var called atomic.Bool
@@ -278,7 +278,7 @@ func TestLoginMailAlertWithoutAMailerDoesNothing(t *testing.T) {
 	f.alert.ClaimCap = f.alert.ClaimWarn
 	f.used.Store(80)
 	f.alert.Sent(t0)
-	f.alert.Refused(t0)
+	f.alert.Refused(t0, 80, 80)
 	time.Sleep(100 * time.Millisecond)
 	if called.Load() {
 		t.Error("claimed the day with no mailer to send it")
@@ -306,7 +306,7 @@ func TestARefusalAfterTheCapIsLoweredSendsBothAlerts(t *testing.T) {
 	f.alert.Sent(t0)
 	noMail(t, m)
 	f.cap_.Store(4)
-	f.alert.Refused(t0.Add(time.Minute))
+	f.alert.Refused(t0.Add(time.Minute), 4, 4)
 	bothAlerts(t, m)
 }
 
@@ -329,8 +329,28 @@ func TestARefusalRetriesAWarningClaimThatFailed(t *testing.T) {
 	if first := waitMail(t, m); !strings.Contains(first.Subject, "cap reached") {
 		t.Fatalf("first alert: %q, want the cap alert", first.Subject)
 	}
-	f.alert.Refused(t0.Add(time.Minute))
+	f.alert.Refused(t0.Add(time.Minute), 5, 5)
 	if got := waitMail(t, m); !strings.Contains(got.Subject, "80 %") {
 		t.Fatalf("retry alert: %q, want the 80 %% warning", got.Subject)
+	}
+}
+
+// The alerts report the count and the cap the store refused with, not a later
+// read: a refusal at 4 of 4 followed by a raise of the cap to 10 must not
+// email "10 of 10".
+func TestLoginMailRefusalDoesNotInventUsageAfterCapRaise(t *testing.T) {
+	m := &blockingMailer{sent: make(chan mailer.Message, 2)}
+	f := newLoginAlert(m, 10) // the cap was raised after the refusal
+	f.used.Store(4)
+	f.alert.Refused(t0, 4, 4)
+	warn, capped := waitMail(t, m), waitMail(t, m)
+	if warn.Subject > capped.Subject {
+		warn, capped = capped, warn
+	}
+	if !strings.Contains(capped.Text, "4 of 4") && !strings.Contains(warn.Text, "4 of 4") {
+		t.Fatalf("figures of the refusal lost: %q / %q", warn.Text, capped.Text)
+	}
+	if strings.Contains(warn.Text+capped.Text, "10") {
+		t.Fatalf("refusal at 4/4 followed by a raise to 10 emailed false figures: %q / %q", warn.Text, capped.Text)
 	}
 }

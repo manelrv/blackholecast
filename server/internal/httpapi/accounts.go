@@ -78,8 +78,9 @@ func ReviewAccount(email, code string) (Option, error) {
 type LoginMailAlerter interface {
 	// Sent: the provider accepted the mail of a code.
 	Sent(now time.Time)
-	// Refused: the global daily cap refused a code request.
-	Refused(now time.Time)
+	// Refused: the global daily cap refused a code request when it counted
+	// used emails against a cap of limit (the figures the store refused with).
+	Refused(now time.Time, used, limit int)
 }
 
 // WithLoginMailAlert sets who is told about login code emails (default: nobody).
@@ -334,8 +335,9 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, store.ErrLoginMailLimit):
 		a.cfg.stats.LoginCodeRefusedByCap()
-		if a.cfg.loginMailAlert != nil {
-			a.cfg.loginMailAlert.Refused(now)
+		var capped *store.LoginMailLimitError
+		if a.cfg.loginMailAlert != nil && errors.As(err, &capped) {
+			a.cfg.loginMailAlert.Refused(now, capped.Used, capped.Cap)
 		}
 		writeLoginMailLimit(w, now)
 		return

@@ -12,6 +12,15 @@ import (
 // per-address limits are checked first and answer *RateLimitedError.
 var ErrLoginMailLimit = errors.New("store: daily login email cap reached")
 
+// LoginMailLimitError is the error ReserveLoginCode returns for it: it carries
+// the count and the cap the store refused with (read under the lock), so an
+// alert reports them and not a later read. errors.Is(err, ErrLoginMailLimit)
+// is true.
+type LoginMailLimitError struct{ Used, Cap int }
+
+func (e *LoginMailLimitError) Error() string        { return ErrLoginMailLimit.Error() }
+func (e *LoginMailLimitError) Is(target error) bool { return target == ErrLoginMailLimit }
+
 const (
 	// DefaultLoginMailDailyCap is the cap while the backoffice has not set one:
 	// 80, so the daily report and the alerts fit in the free Resend plan's

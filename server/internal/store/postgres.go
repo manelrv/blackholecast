@@ -168,7 +168,7 @@ func (p *Postgres) ReserveLoginCode(ctx context.Context, c NewLoginCode, lim Rat
 				return false, fail("reserve login code", err)
 			}
 			if used >= limit {
-				return false, ErrLoginMailLimit
+				return false, &LoginMailLimitError{Used: used, Cap: limit}
 			}
 			if _, err := tx.Exec(ctx,
 				"INSERT INTO login_mail_days (day, sent) VALUES ($1, 1) ON CONFLICT (day) DO UPDATE SET sent = login_mail_days.sent + 1", day); err != nil {

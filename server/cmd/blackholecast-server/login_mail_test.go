@@ -67,7 +67,7 @@ func TestLoginMailAlertWiringWarnsAt80PercentThenAtTheCapAndSurvivesARestart(t *
 	// A restarted server (new alert, same database) repeats neither.
 	again := newLoginMailAlert(fake, rep)
 	again.Sent(now)
-	again.Refused(now)
+	again.Refused(now, 5, 5)
 	noLoginMail(t, m)
 }
 

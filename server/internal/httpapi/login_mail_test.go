@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -70,7 +71,7 @@ func TestLoginMailBudgetIsPerDayOfTheRequest(t *testing.T) {
 		if err := reserve("old-day@example.org", now.Add(-time.Millisecond)); err != nil {
 			t.Fatalf("a request of the previous day, committed after the next day's: %v", err)
 		}
-		if err := reserve("old-day-2@example.org", now.Add(-time.Second)); err != store.ErrLoginMailLimit {
+		if err := reserve("old-day-2@example.org", now.Add(-time.Second)); !errors.Is(err, store.ErrLoginMailLimit) {
 			t.Fatalf("the previous day is full: got %v, want ErrLoginMailLimit", err)
 		}
 	})

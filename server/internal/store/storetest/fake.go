@@ -133,8 +133,8 @@ func (f *Fake) ReserveLoginCode(_ context.Context, c store.NewLoginCode, lim sto
 		}
 	}
 	if !c.NoMail {
-		if f.mailDays[store.ShareDay(c.Now)] >= f.loginMailCap() {
-			return 0, store.ErrLoginMailLimit
+		if used, limit := f.mailDays[store.ShareDay(c.Now)], f.loginMailCap(); used >= limit {
+			return 0, &store.LoginMailLimitError{Used: used, Cap: limit}
 		}
 		if f.mailDays == nil {
 			f.mailDays = map[time.Time]int{}

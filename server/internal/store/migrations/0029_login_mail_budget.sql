@@ -1,7 +1,7 @@
 -- Login email budget (S9-S11 of odd/tasks/launch-fixes.md): the most login code
 -- emails the whole server sends per UTC day, set from the backoffice and read by
 -- every code reservation, so a change applies without a redeploy. Additive only:
--- one new table and one column with a constant default, nothing existing is
+-- two new tables and one column with a constant default, nothing existing is
 -- rewritten or dropped, so the previous server binary keeps working against this
 -- database (its inserts take the default) and a rollback needs no down migration.
 --
