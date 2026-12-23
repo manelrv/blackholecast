@@ -34,8 +34,8 @@ paths:
         and start at most once every 5 seconds (the answer is reused in
         between), so a flood of this open route costs the database at most one
         ping per 5 seconds. Without a database (search-only server) it is a plain
-        liveness check. The 200 body also names the commit the server was built
-        from in `commit` (what the deploy workflow compares with the commit it
+        liveness check. The 200 body may also include the commit the server was built
+        from in `commit` (left out by a build without one; what the deploy workflow compares with the commit it
         wants live); the
         503 body is the error envelope and does not.
       tags: [system]

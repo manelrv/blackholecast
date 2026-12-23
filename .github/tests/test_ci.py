@@ -838,7 +838,7 @@ case "$*" in
 esac
 """)
         with open(os.path.join(self.tmp, "bash_env"), "w") as f:
-            f.write("""sleep() { echo "sleep $1 at $SECONDS" >> "$STUB_DIR/timing"; SECONDS=$((SECONDS + ${1%%.*})); }
+            f.write("""sleep() { echo "sleep $1 at $SECONDS" >> "$STUB_DIR/timing"; SECONDS=$((SECONDS + ${1%%.*} + ${STUB_SLEEP_EXTRA:-0})); }
 curl() {
   case "$*" in
     *health*)
@@ -996,6 +996,8 @@ curl() {
             "two documents": self.health(commit) + "\n" + self.health(commit),
             "trailing garbage": self.health(commit) + " x",
             "empty": "",
+            "NaN": '{"commit":"%s","x":NaN}' % commit,
+            "Infinity": '{"commit":"%s","x":Infinity}' % commit,
         }
 
     def test_health_reporting_the_run_commit_passes(self):
@@ -1053,6 +1055,16 @@ curl() {
         proc = self.wait(STUB_HEALTH_CODE="503")
         self.assertEqual(proc.returncode, 1, proc.stdout)
 
+    def test_an_expired_budget_never_starts_curl_or_sleep(self):
+        # The first sleep burns the whole budget: nothing is started after it
+        # (curl would get --max-time 0 or a negative one).
+        proc = self.wait(STUB_SLEEP_EXTRA="400")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("did not report commit", proc.stdout)
+        self.assertEqual(proc.stdout.count("/health answered"), 0)
+        with open(os.path.join(self.tmp, "timing")) as f:
+            self.assertEqual([l for l in f if l.startswith("curl")], [])
+
     def test_an_answer_after_the_deadline_does_not_count(self):
         # The first poll starts at 30 s and "takes" 280 s: the right commit and
         # a 200, but at 310 s.
@@ -1081,12 +1093,13 @@ curl() {
     # --- the change check -------------------------------------------------
 
     def write_compare(self, *pages):
-        with open(os.path.join(self.tmp, "compare"), "w") as f:
-            f.write("\n".join(pages))
+        data = [p.encode("utf-8") if isinstance(p, str) else p for p in pages]
+        with open(os.path.join(self.tmp, "compare"), "wb") as f:
+            f.write(b"\n".join(data))
 
     @staticmethod
     def page(status, names, **extra):
-        files = [n if isinstance(n, dict) else {"filename": n} for n in names]
+        files = [n if isinstance(n, dict) else {"filename": n, "status": "modified"} for n in names]
         return json.dumps({"status": status, "files": files, **extra})
 
     def decide(self, *pages, prod=None, **env):
@@ -1100,11 +1113,11 @@ curl() {
         self.assertEqual(self.outputs.get("deploy"), "true", why + proc.stdout)
         self.assertNotIn("Skipped", proc.stdout)
 
-    def assertSkips(self, proc):
+    def assertSkips(self, proc, prod=None):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(self.outputs.get("deploy"), "false", proc.stdout)
         self.assertIn("::notice::", proc.stdout)
-        self.assertIn(self.PROD, proc.stdout)
+        self.assertIn(prod or self.PROD, proc.stdout)
         self.assertIn(self.SHA1, proc.stdout)
         self.assertIn("no server change", proc.stdout)
 
@@ -1124,8 +1137,13 @@ curl() {
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "curl_stdin")))
 
     def test_identical_commits_with_no_files_skip_the_deploy(self):
-        self.assertSkips(self.decide(self.page("identical", [])))
-        self.assertSkips(self.decide(json.dumps({"status": "identical"})))
+        self.assertSkips(self.decide(self.page("identical", []), prod=self.SHA1), self.SHA1)
+        self.assertSkips(self.decide(json.dumps({"status": "identical"}), prod=self.SHA1), self.SHA1)
+
+    def test_identical_is_trusted_only_when_production_runs_the_run_commit(self):
+        # The status alone is not enough: the shas must be the same.
+        self.assertDeploys(self.decide(self.page("identical", []), prod=self.PROD))
+        self.assertDeploys(self.decide(json.dumps({"status": "identical"}), prod=self.PROD))
 
     def test_a_server_change_deploys(self):
         for names in (
@@ -1156,14 +1174,24 @@ curl() {
         cases = {
             "identical with files": self.page("identical", ["app/a.dart"]),
             "identical with a null-less odd files": json.dumps({"status": "identical", "files": "x"}),
+            "identical with different shas": self.page("identical", []),
             "ahead without files": json.dumps({"status": "ahead"}),
             "ahead with null files": json.dumps({"status": "ahead", "files": None}),
             "files not an array": json.dumps({"status": "ahead", "files": {"filename": "app/a"}}),
-            "entry without filename": self.page("ahead", [{"sha": "x"}]),
-            "entry with a non-string filename": self.page("ahead", [{"filename": 5}]),
+            "entry without filename": self.page("ahead", [{"sha": "x", "status": "added"}]),
+            "entry with an empty filename": self.page("ahead", [{"filename": "", "status": "modified"}]),
+            "entry without a status": self.page("ahead", [{"filename": "app/a.dart"}]),
+            "entry with a non-string status": self.page("ahead", [{"filename": "app/a.dart", "status": 1}]),
+            "rename with an empty previous_filename": self.page("ahead", [{"filename": "app/a", "status": "renamed", "previous_filename": ""}]),
+            "NaN": '{"status":"ahead","files":[],"x":NaN}',
+            "Infinity": '{"status":"ahead","files":[],"x":-Infinity}',
+            "NUL byte after the document": self.page("ahead", ["app/a.dart"]) + "\0",
+            "NUL byte inside a name": self.page("ahead", ["app/a\\u0000.dart"]).replace("\\u0000", "\0"),
+            "a BOM": "\ufeff" + self.page("ahead", ["app/a.dart"]),
+            "entry with a non-string filename": self.page("ahead", [{"filename": 5, "status": "added"}]),
             "entry not an object": json.dumps({"status": "ahead", "files": ["app/a.dart"]}),
             "rename without previous_filename": self.page("ahead", [{"filename": "app/a", "status": "renamed"}]),
-            "previous_filename not a string": self.page("ahead", [{"filename": "app/a", "previous_filename": 7}]),
+            "previous_filename not a string": self.page("ahead", [{"filename": "app/a", "status": "modified", "previous_filename": 7}]),
             "one good entry and one incomplete": self.page("ahead", ["app/a.dart", {"status": "added"}]),
             "no status": json.dumps({"files": []}),
             "diverged": self.page("diverged", ["app/a.dart"]),
@@ -1179,6 +1207,22 @@ curl() {
         for name, page in cases.items():
             with self.subTest(name):
                 self.assertDeploys(self.decide(page), name + ": ")
+
+    def test_invalid_utf8_in_the_compare_answer_deploys(self):
+        raw = b'{"status":"ahead","files":[{"filename":"app/\xff.dart","status":"added"}]}'
+        self.write_compare(raw)
+        self.assertDeploys(self.run_step(self.DECIDE, STUB_HEALTH_BODY=self.health(self.PROD)))
+
+    def test_the_parser_is_the_same_text_in_both_steps_and_jq_is_not_used(self):
+        def parser(name):
+            code = extract_deploy_run(name)
+            start = code.index("parse() {")
+            return code[start:code.index("\n}\n", start)]
+        self.assertEqual(parser(self.DECIDE), parser(self.WAIT))
+        for name in (self.DECIDE, self.WAIT):
+            code = extract_deploy_run(name)
+            self.assertNotRegex(code, r"(?m)^[^#\n]*\bjq\b", name)
+            self.assertIn("parse_constant=reject", code)
 
     def test_compare_api_error_deploys(self):
         self.assertDeploys(self.decide(self.page("ahead", ["app/a.dart"]), STUB_COMPARE_RC="1"))

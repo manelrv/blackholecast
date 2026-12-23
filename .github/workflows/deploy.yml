@@ -79,55 +79,104 @@ jobs:
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
           }
+          # The one strict parser of this workflow (the same text is in the
+          # change step and in the wait step; a test keeps them identical). It
+          # reads the raw bytes of a file (never a shell variable) and prints
+          # only a decision made of fixed words and numbers, so nothing of the
+          # document reaches the shell, the log or a workflow command:
+          #   health <file>                  -> the 40 hex commit, or "invalid"
+          #   compare <file> <prod> <run>    -> "skip identical", "skip <n>" or "deploy <why>"
+          # A document is valid only as bytes without NUL, valid UTF-8, JSON with
+          # no NaN or Infinity, exactly one top-level object (no text around it).
+          parse() {
+            python3 -I -c '
+          import json, re, sys
+          def reject(c):
+              raise ValueError(c)
+          mode, path = sys.argv[1], sys.argv[2]
+          try:
+              data = open(path, "rb").read()
+              if b"\0" in data:
+                  raise ValueError("NUL")
+              doc = json.loads(data.decode("utf-8"), parse_constant=reject)
+              if not isinstance(doc, dict):
+                  raise ValueError("not an object")
+          except Exception:
+              print("invalid" if mode == "health" else "deploy unreadable answer")
+              sys.exit(0)
+          if mode == "health":
+              c = doc.get("commit")
+              print(c if isinstance(c, str) and re.fullmatch("[0-9a-f]{40}", c) else "invalid")
+              sys.exit(0)
+          prod, run = sys.argv[3], sys.argv[4]
+          def deploy(why):
+              print("deploy " + why)
+              sys.exit(0)
+          def text(v):
+              return isinstance(v, str) and v != ""
+          status, files = doc.get("status"), doc.get("files")
+          if status == "identical":
+              if prod == run and (files is None or files == []):
+                  print("skip identical")
+                  sys.exit(0)
+              deploy("the commits differ or files are listed for an identical comparison")
+          if status != "ahead":
+              deploy("the status is not ahead or identical")
+          if not isinstance(files, list) or len(files) >= 300:
+              deploy("the file list is missing or may be truncated")
+          for f in files:
+              if not isinstance(f, dict) or not text(f.get("filename")) or not isinstance(f.get("status"), str):
+                  deploy("a file entry is incomplete")
+              prev = f.get("previous_filename")
+              if (f["status"] == "renamed" and not text(prev)) or (prev is not None and not isinstance(prev, str)):
+                  deploy("a file entry is incomplete")
+              for n in (f["filename"], prev):
+                  if n is not None and (n.startswith("server/") or n == ".github/workflows/deploy.yml"):
+                      deploy("a server or deploy workflow file changed")
+          print("skip %d" % len(files))
+          ' "$@"
+          }
           health="$(mktemp "${RUNNER_TEMP:-/tmp}/health.XXXXXX")"
-          trap 'rm -f "$health"' EXIT
+          compare="$(mktemp "${RUNNER_TEMP:-/tmp}/compare.XXXXXX")"
+          trap 'rm -f "$health" "$compare"' EXIT
           rc=0
           code="$(curl --silent --max-time 10 --max-redirs 0 --output "$health" --write-out '%{http_code}' https://api.blackholecast.com/health)" || rc=$?
           if [ "$rc" -ne 0 ] || [ "$code" != "200" ]; then
-            deploy "production /health did not answer 200 (curl exit $rc, HTTP $code), so its commit is unknown"
+            deploy "production /health did not answer 200 (curl exit $rc, HTTP ${code:0:3}), so its commit is unknown"
           fi
-          # Exactly one JSON object whose commit is a whole 40 character
-          # lower-case hex sha (\A..\z: no newline or other text around it).
-          # A short sha, "dev", a missing field or anything else is unknown.
-          # Nothing from the document reaches the shell unless it passed.
-          prod="$(jq -rs 'if length == 1 and (.[0] | type) == "object" and (.[0].commit | type) == "string"
-              and (.[0].commit | test("\\A[0-9a-f]{40}\\z")) then .[0].commit else "" end' "$health" 2>/dev/null)" || prod=""
+          # Only a whole 40 character lower-case hex commit in exactly one valid
+          # JSON object counts (a short sha, "dev", a missing field or any other
+          # document is unknown); the bash test repeats the check on what the
+          # parser printed.
+          prod="$(parse health "$health")" || prod=invalid
           if [ "${#prod}" -ne 40 ] || ! [[ "$prod" =~ ^[0-9a-f]{40}$ ]]; then
             deploy "production /health does not report a full 40 character commit (an image built before this check, a dev build, or an unreadable answer)"
           fi
           # No pagination: the compare API puts the file list (at most 300
           # files for the whole comparison) on its first page; per_page only
-          # limits the commits listed.
-          cmp="$(gh api "repos/$REPO/compare/$prod...$RUN_SHA?per_page=1")" || deploy "the GitHub compare API failed for $prod...$RUN_SHA"
-          # One JSON object. Skip only for `identical` with no files, or for
-          # `ahead` with a complete file list (an array of fewer than 300
-          # entries, each with a string filename, and a string
-          # previous_filename when renamed) where no filename, nor previous
-          # filename, is under server/ or is this workflow. Else: deploy.
-          verdict="$(printf '%s' "$cmp" | jq -rs '
-            def hit: type == "string" and (startswith("server/") or . == ".github/workflows/deploy.yml");
-            if length == 1 and (.[0] | type) == "object" then
-              .[0] as $c | $c.files as $f |
-              if $c.status == "identical" and ($f == null or $f == []) then "identical"
-              elif $c.status == "ahead" and ($f | type) == "array" and ($f | length) < 300
-                and all($f[]; type == "object" and (.filename | type) == "string"
-                  and (.previous_filename == null or (.previous_filename | type) == "string")
-                  and (.status != "renamed" or (.previous_filename | type) == "string"))
-                and all($f[]; (.filename | hit | not) and (.previous_filename | hit | not))
-              then "ahead \($f | length)"
-              else "deploy" end
-            else "deploy" end' 2>/dev/null)" || verdict=deploy
+          # limits the commits listed. The answer goes to a file, never a variable.
+          gh api "repos/$REPO/compare/$prod...$RUN_SHA?per_page=1" > "$compare" || deploy "the GitHub compare API failed for $prod...$RUN_SHA"
+          # Skip only for `identical` when production runs exactly this commit
+          # and no file is listed, or for `ahead` with a complete file list
+          # (fewer than 300 entries, each with a non-empty filename and a
+          # status, a non-empty previous_filename when renamed) where no
+          # filename, nor previous filename, is under server/ or is this
+          # workflow. Anything else: deploy.
+          verdict="$(parse compare "$compare" "$prod" "$RUN_SHA")" || verdict="deploy the comparison could not be read"
           case "$verdict" in
-            identical)
+            "skip identical")
               echo "::notice::Skipped: production runs $prod and $RUN_SHA is that same commit: no server change, no deploy requested."
               echo "deploy=false" >> "$GITHUB_OUTPUT"
               ;;
-            ahead\ [0-9]*)
-              echo "::notice::Skipped: production runs $prod and $RUN_SHA changes no file under server/ or in .github/workflows/deploy.yml (${verdict#ahead } files compared): no server change, no deploy requested."
+            "skip "[0-9]*)
+              echo "::notice::Skipped: production runs $prod and $RUN_SHA changes no file under server/ or in .github/workflows/deploy.yml (${verdict#skip } files compared): no server change, no deploy requested."
               echo "deploy=false" >> "$GITHUB_OUTPUT"
               ;;
+            "deploy "*)
+              deploy "the comparison $prod...$RUN_SHA does not show that the server is unchanged (${verdict#deploy })"
+              ;;
             *)
-              deploy "the comparison $prod...$RUN_SHA is not a complete answer that shows no server change (a server or deploy workflow file changed, or the status or file list is not usable)"
+              deploy "the comparison $prod...$RUN_SHA does not show that the server is unchanged"
               ;;
           esac
       - name: Ask Coolify to deploy
@@ -205,10 +254,68 @@ jobs:
           # /health to answer 200 with exactly this run's commit instead (the
           # old container keeps answering 200 until the new one replaces it),
           # within about 5 minutes (a deadline, first sleep included; Coolify
-          # builds took 40 to 60 s). Every curl and every sleep is capped by the
-          # time left, and an answer that arrives after the deadline does not
-          # count. /health must be exactly one JSON object whose commit is a
-          # whole 40 character lower-case hex sha; anything else is not a match.
+          # builds took 40 to 60 s). The time left is computed before every
+          # sleep and every curl, nothing starts with none left, each is capped
+          # by it, and an answer that arrives after the deadline does not count.
+          # /health must be exactly one valid JSON object whose commit is a
+          # whole 40 character lower-case hex sha; anything else is no match.
+          # The one strict parser of this workflow (the same text is in the
+          # change step and in the wait step; a test keeps them identical). It
+          # reads the raw bytes of a file (never a shell variable) and prints
+          # only a decision made of fixed words and numbers, so nothing of the
+          # document reaches the shell, the log or a workflow command:
+          #   health <file>                  -> the 40 hex commit, or "invalid"
+          #   compare <file> <prod> <run>    -> "skip identical", "skip <n>" or "deploy <why>"
+          # A document is valid only as bytes without NUL, valid UTF-8, JSON with
+          # no NaN or Infinity, exactly one top-level object (no text around it).
+          parse() {
+            python3 -I -c '
+          import json, re, sys
+          def reject(c):
+              raise ValueError(c)
+          mode, path = sys.argv[1], sys.argv[2]
+          try:
+              data = open(path, "rb").read()
+              if b"\0" in data:
+                  raise ValueError("NUL")
+              doc = json.loads(data.decode("utf-8"), parse_constant=reject)
+              if not isinstance(doc, dict):
+                  raise ValueError("not an object")
+          except Exception:
+              print("invalid" if mode == "health" else "deploy unreadable answer")
+              sys.exit(0)
+          if mode == "health":
+              c = doc.get("commit")
+              print(c if isinstance(c, str) and re.fullmatch("[0-9a-f]{40}", c) else "invalid")
+              sys.exit(0)
+          prod, run = sys.argv[3], sys.argv[4]
+          def deploy(why):
+              print("deploy " + why)
+              sys.exit(0)
+          def text(v):
+              return isinstance(v, str) and v != ""
+          status, files = doc.get("status"), doc.get("files")
+          if status == "identical":
+              if prod == run and (files is None or files == []):
+                  print("skip identical")
+                  sys.exit(0)
+              deploy("the commits differ or files are listed for an identical comparison")
+          if status != "ahead":
+              deploy("the status is not ahead or identical")
+          if not isinstance(files, list) or len(files) >= 300:
+              deploy("the file list is missing or may be truncated")
+          for f in files:
+              if not isinstance(f, dict) or not text(f.get("filename")) or not isinstance(f.get("status"), str):
+                  deploy("a file entry is incomplete")
+              prev = f.get("previous_filename")
+              if (f["status"] == "renamed" and not text(prev)) or (prev is not None and not isinstance(prev, str)):
+                  deploy("a file entry is incomplete")
+              for n in (f["filename"], prev):
+                  if n is not None and (n.startswith("server/") or n == ".github/workflows/deploy.yml"):
+                      deploy("a server or deploy workflow file changed")
+          print("skip %d" % len(files))
+          ' "$@"
+          }
           body="$(mktemp "${RUNNER_TEMP:-/tmp}/health.XXXXXX")"
           meta="$(mktemp "${RUNNER_TEMP:-/tmp}/health-code.XXXXXX")"
           trap 'rm -f "$body" "$meta"' EXIT
@@ -223,19 +330,20 @@ jobs:
           attempt=0
           seen=none
           code=none
-          while [ "$SECONDS" -lt "$deadline" ]; do
+          while :; do
+            left=$((deadline - SECONDS))
+            if [ "$left" -le 0 ]; then break; fi
+            limit=10
+            if [ "$left" -lt "$limit" ]; then limit=$left; fi
             attempt=$((attempt + 1))
-            limit=$((deadline - SECONDS))
-            if [ "$limit" -gt 10 ]; then limit=10; fi
             rc=0
             : > "$body"
             curl --silent --output "$body" --max-time "$limit" --write-out '%{http_code}' https://api.blackholecast.com/health > "$meta" || rc=$?
             code="$(cat "$meta")"
-            commit="$(jq -rs 'if length == 1 and (.[0] | type) == "object" and (.[0].commit | type) == "string"
-                and (.[0].commit | test("\\A[0-9a-f]{40}\\z")) then .[0].commit else "" end' "$body" 2>/dev/null)" || commit=""
+            commit="$(parse health "$body")" || commit=invalid
             if [ "${#commit}" -ne 40 ] || ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then commit=""; fi
             seen="${commit:-none}"
-            echo "attempt $attempt: curl exit $rc, /health answered $code, commit $seen"
+            echo "attempt $attempt: curl exit $rc, /health answered ${code:0:3}, commit $seen"
             # A late answer is no answer.
             if [ "$SECONDS" -ge "$deadline" ]; then break; fi
             if [ "$rc" -eq 0 ] && [ "$code" = "200" ] && [ "$commit" = "$RUN_SHA" ]; then
