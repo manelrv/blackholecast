@@ -4,6 +4,7 @@ library;
 import 'package:just_audio/just_audio.dart';
 
 import '../../domain/episode_player.dart';
+import '../../domain/recent_errors.dart';
 
 /// [state] updated from the player's `playing` flag and processing state.
 PlaybackState applyProcessing(
@@ -28,3 +29,11 @@ Duration? resolveDuration(Duration? fromFeed, Duration? reported) =>
 /// A readable cause for a load or playback failure.
 Object errorFrom(Object error) =>
     error is PlayerException ? (error.message ?? error.toString()) : '$error';
+
+/// The type name and short code recorded for [error] in the recent errors
+/// (S15): `PlayerException` with its numeric code, any other error by type
+/// name. Never the message, which can hold a URL or a path.
+({String kind, String? code}) errorKindAndCode(Object error) =>
+    error is PlayerException
+    ? (kind: 'PlayerException', code: '${error.code}')
+    : (kind: errorKind(error), code: null);

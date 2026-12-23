@@ -2,10 +2,12 @@
 /// block of the email the user can send us.
 ///
 /// Pure Dart. The block never holds the account email, tokens, device id, feed
-/// URLs, titles, GUIDs or file paths (S4): only the values passed in below,
-/// and the user reads and can edit it before sending.
+/// URLs, titles, GUIDs, file paths or error messages (S4, S15): only the
+/// values passed in below (the recent errors are a type name and a short code
+/// each), and the user reads and can edit it before sending.
 library;
 
+import 'recent_errors.dart';
 import 'sync.dart';
 
 /// First line of the diagnostic block.
@@ -22,6 +24,7 @@ String buildDiagnostics({
   required bool signedIn,
   required SyncStatus sync,
   required DateTime now,
+  required List<RecentError> recentErrors,
 }) {
   String iso(DateTime time) => time.toUtc().toIso8601String();
   final failure = sync.failure;
@@ -53,7 +56,27 @@ String buildDiagnostics({
     'Last sync: $lastSync',
     'Block notice: $blockNotice',
     'Time: ${iso(now)}',
+    ..._recentErrorLines(recentErrors),
   ].join('\n');
+}
+
+/// The "Recent errors" lines (S15), newest first, times in UTC; [errors] are
+/// listed as given, so they are expected newest first.
+List<String> _recentErrorLines(List<RecentError> errors) {
+  const header = 'Recent errors (last 7 days, UTC):';
+  if (errors.isEmpty) return ['$header none'];
+  String two(int n) => n.toString().padLeft(2, '0');
+  return [
+    header,
+    for (final e in errors)
+      () {
+        final t = e.time.toUtc();
+        final code = e.code;
+        return '${t.year.toString().padLeft(4, '0')}-${two(t.month)}-'
+            '${two(t.day)} ${two(t.hour)}:${two(t.minute)} '
+            '${e.source.name} ${e.kind}${code == null ? '' : ' $code'}';
+      }(),
+  ];
 }
 
 /// The `mailto:` link: [prompt], blank space for the user's text, then

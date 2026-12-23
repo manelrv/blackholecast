@@ -2,6 +2,7 @@ import 'package:blackholecast/ui/settings/settings_screen.dart'
     show SettingsSection;
 import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/domain/account_repository.dart';
+import 'package:blackholecast/domain/recent_errors.dart';
 import 'package:blackholecast/domain/sync.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -12,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../support/fake_account_repository.dart';
 import '../support/fake_mail_link_opener.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_recent_error_store.dart';
 import '../support/fake_sync_controller.dart';
 import '../support/pump_app.dart';
 
@@ -26,6 +28,7 @@ void main() {
     String locale = 'en',
     FakeSyncController? sync,
     AccountState? account,
+    FakeRecentErrorStore? errors,
   }) async {
     await pumpApp(
       tester,
@@ -34,6 +37,9 @@ void main() {
       sync: sync,
       overrides: [
         mailLinkOpenerProvider.overrideWithValue(mail),
+        recentErrorStoreProvider.overrideWithValue(
+          errors ?? FakeRecentErrorStore(),
+        ),
         accountClockProvider.overrideWithValue(() => now),
         platformDescriptionProvider.overrideWithValue('TestOS 1.2'),
         if (account != null) ...[
@@ -86,12 +92,41 @@ void main() {
           'Signed in: no\n'
           'Last sync: never\n'
           'Block notice: none\n'
-          'Time: 2026-12-06T10:30:15.000Z',
+          'Time: 2026-12-06T10:30:15.000Z\n'
+          'Recent errors (last 7 days, UTC): none',
         ),
       );
       expect(find.byType(AlertDialog), findsNothing);
     });
   }
+
+  testWidgets('the recent errors are read when the report is built and listed '
+      'by type and code only', (tester) async {
+    final mail = FakeMailLinkOpener();
+    final errors = FakeRecentErrorStore(
+      now: () => DateTime.utc(2026, 12, 5, 8, 7),
+    );
+    await errors.record(source: ErrorSource.app, kind: 'FormatException');
+    await errors.record(
+      source: ErrorSource.player,
+      kind: 'PlayerException',
+      code: '-1',
+    );
+    await openSettings(tester, mail, errors: errors);
+    await tester.ensureVisible(entry('en'));
+    await tester.tap(entry('en'));
+    await tester.pumpAndSettle();
+    final body = Uri.parse(mail.opened.single).queryParameters['body']!;
+    expect(
+      body,
+      endsWith(
+        'Time: 2026-12-06T10:30:15.000Z\n'
+        'Recent errors (last 7 days, UTC):\n'
+        '2026-12-05 08:07 player PlayerException -1\n'
+        '2026-12-05 08:07 app FormatException',
+      ),
+    );
+  });
 
   testWidgets('without a mail app a dialog shows the diagnostics, the '
       'address and a Copy button', (tester) async {

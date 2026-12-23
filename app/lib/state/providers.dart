@@ -82,6 +82,8 @@ import '../data/transcription/transcription_speed_store.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
+import '../data/errors/file_recent_error_store.dart';
+import '../domain/recent_errors.dart';
 import '../domain/account_repository.dart';
 import '../domain/account_token_store.dart';
 import '../domain/auto_downloader.dart';
@@ -965,6 +967,7 @@ final Provider<EpisodePlayer> episodePlayerProvider = Provider<EpisodePlayer>((
     ),
     podcastSettings: ref.watch(podcastPlaybackSettingsRepositoryProvider),
     chapters: ref.watch(episodeChaptersProvider),
+    recentErrors: ref.watch(recentErrorStoreProvider),
   );
   ref.onDispose(player.dispose);
   return player;
@@ -1352,6 +1355,14 @@ final episodeEffectsProvider = Provider<PlaybackEffects>((ref) {
 /// system browser through `url_launcher`.
 final externalLinkOpenerProvider = Provider<ExternalLinkOpener>(
   (ref) => const UrlLauncherOpener(),
+);
+
+/// The local record of recent errors (S15, S16). One instance writes the
+/// file: production overrides this with the one `main` also gives the global
+/// error hooks and the player; this default serves tests and callers without
+/// bootstrap.
+final recentErrorStoreProvider = Provider<RecentErrorStore>(
+  (ref) => FileRecentErrorStore(),
 );
 
 /// Opens the "Report a problem" email draft in the user's mail app. Tests
