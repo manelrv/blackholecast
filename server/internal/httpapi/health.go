@@ -21,13 +21,18 @@ const (
 
 type healthResponse struct {
 	Status string `json:"status"`
+	// Commit is the full commit the running image was built from (main.commit);
+	// omitted when none was linked in (a local build, tests).
+	Commit string `json:"commit,omitempty"`
 }
 
-// healthHandler answers /health: 200 when the process is up and, if a
-// database is configured, it answers; 503 database_unavailable otherwise.
+// healthHandler answers /health: 200 {"status":"ok","commit":...} when the
+// process is up and, if a database is configured, it answers; 503
+// database_unavailable (the error envelope) otherwise.
 type healthHandler struct {
-	db  store.Pinger // nil: no database (search-only server), liveness only
-	now func() time.Time
+	db     store.Pinger // nil: no database (search-only server), liveness only
+	now    func() time.Time
+	commit string
 
 	mu      sync.Mutex // held during the ping, so pings never overlap
 	checked time.Time  // when db was last pinged; zero = never
@@ -35,7 +40,7 @@ type healthHandler struct {
 }
 
 func newHealthHandler(cfg config) *healthHandler {
-	h := &healthHandler{now: cfg.now}
+	h := &healthHandler{now: cfg.now, commit: cfg.commit}
 	if p, ok := cfg.store.(store.Pinger); ok {
 		h.db = p
 	}
@@ -47,7 +52,7 @@ func (h *healthHandler) serve(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "database_unavailable", "the database is not answering")
 		return
 	}
-	writeJSON(w, http.StatusOK, healthResponse{Status: "ok"})
+	writeJSON(w, http.StatusOK, healthResponse{Status: "ok", Commit: h.commit})
 }
 
 func (h *healthHandler) databaseUp(ctx context.Context) bool {

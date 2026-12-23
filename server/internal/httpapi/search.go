@@ -57,6 +57,7 @@ type config struct {
 	rateWindow    time.Duration
 	appTokens     []string
 	trustCFIP     bool
+	commit        string // the full commit of the running build, shown by /health
 
 	store            store.Store
 	blobs            store.BlobStore
@@ -100,6 +101,11 @@ func WithLogger(l *slog.Logger) Option { return func(c *config) { c.logger = l }
 // mail, store and app-token failures, in c (see package errsummary). Only
 // fixed categories are counted. Without it nothing is counted.
 func WithStats(c *errsummary.Counters) Option { return func(cfg *config) { cfg.stats = c } }
+
+// WithCommit sets the commit of the running build that GET /health reports as
+// `commit` (the full sha the image was built from). Empty or without it the
+// field is left out.
+func WithCommit(v string) Option { return func(c *config) { c.commit = v } }
 
 // WithClock injects the time source for cache expiry and rate limiting (tests).
 func WithClock(now func() time.Time) Option { return func(c *config) { c.now = now } }

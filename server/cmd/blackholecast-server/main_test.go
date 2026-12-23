@@ -35,6 +35,30 @@ func TestSearchDisabledWithoutBothCredentials(t *testing.T) {
 	}
 }
 
+// run() builds its options with baseOptions: /health names the full commit the
+// binary was linked with (main.commit, set by the Dockerfile from
+// SOURCE_COMMIT), which the deploy workflow reads; main.version (the short
+// display version) is not what it reports.
+func TestHealthNamesTheLinkedCommit(t *testing.T) {
+	oldCommit, oldVersion := commit, version
+	t.Cleanup(func() { commit, version = oldCommit, oldVersion })
+	h := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		api := newHandler(func(string) string { return "" }, baseOptions(nil, nil, nil)...)
+		api.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+		return rec
+	}
+	commit, version = "0123456789abcdef0123456789abcdef01234567", "0123456"
+	want := "{\"status\":\"ok\",\"commit\":\"" + commit + "\"}\n"
+	if rec := h(); rec.Code != http.StatusOK || rec.Body.String() != want {
+		t.Errorf("health = %d %q, want 200 %q", rec.Code, rec.Body.String(), want)
+	}
+	commit = ""
+	if rec := h(); rec.Code != http.StatusOK || rec.Body.String() != "{\"status\":\"ok\"}\n" {
+		t.Errorf("no commit linked: health = %d %q, want the body without commit", rec.Code, rec.Body.String())
+	}
+}
+
 func TestSearchEnabledWithBothCredentials(t *testing.T) {
 	env := map[string]string{"PODCASTINDEX_API_KEY": "fake-key", "PODCASTINDEX_API_SECRET": "fake-secret"}
 	h := newHandler(func(k string) string { return env[k] })

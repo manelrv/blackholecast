@@ -34,7 +34,10 @@ paths:
         and start at most once every 5 seconds (the answer is reused in
         between), so a flood of this open route costs the database at most one
         ping per 5 seconds. Without a database (search-only server) it is a plain
-        liveness check.
+        liveness check. The 200 body may also include the commit the server was built
+        from in `commit` (left out by a build without one; what the deploy workflow compares with the commit it
+        wants live); the
+        503 body is the error envelope and does not.
       tags: [system]
       responses:
         "200":
@@ -45,6 +48,7 @@ paths:
                 $ref: "#/components/schemas/Health"
               example:
                 status: ok
+                commit: 0d4b08c0f3a1e2d4b5c6a7980716253443526170
         "503":
           description: The database does not answer within 2 seconds (code `database_unavailable`).
           content:
@@ -2735,6 +2739,13 @@ components:
         status:
           type: string
           enum: [ok]
+        commit:
+          type: string
+          description: >
+            The full commit (40 lower-case hex characters) the Docker image
+            was built from: the `SOURCE_COMMIT` build argument, which Coolify
+            passes. Left out when the image was built without it (a local
+            build).
     # Open objects (additionalProperties: true): the server may add fields later
     # and older apps must keep decoding.
     SearchResponse:

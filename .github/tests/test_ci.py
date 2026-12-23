@@ -6,6 +6,7 @@ run in throwaway git repositories. Standard library only.
 
 Run: python3 -I .github/tests/test_ci.py
 """
+import json
 import os
 import re
 import shutil
@@ -740,7 +741,22 @@ class DeployWorkflowTests(Base):
         code = self.code()
         self.assertLess(code.index("repos/$REPO/commits/main"),
                         code.index("/api/v1/deploy"))
-        self.assertEqual(code.count("steps.head.outputs.deploy == 'true'"), 2)
+        # The change check, the request and the wait all need it.
+        self.assertEqual(code.count("steps.head.outputs.deploy == 'true'"), 3)
+
+    def test_server_change_check_sits_between_the_head_check_and_the_request(self):
+        code = self.code()
+        self.assertLess(code.index("name: Skip a superseded commit"),
+                        code.index("name: Skip when the server did not change"))
+        self.assertLess(code.index("name: Skip when the server did not change"),
+                        code.index("name: Ask Coolify to deploy"))
+        # The request and the wait run only when the change check says deploy.
+        self.assertEqual(code.count("steps.changed.outputs.deploy == 'true'"), 2)
+        # The Coolify token is still used by the request step only.
+        step = code[code.index("name: Skip when the server did not change"):
+                    code.index("name: Ask Coolify to deploy")]
+        self.assertNotIn("secrets.", step)
+        self.assertNotIn("COOLIFY", step)
 
 
 def extract_deploy_run(step_name):
@@ -772,6 +788,8 @@ class DeployStepTests(Base):
     TOKEN = "12|abcDEF123"
     SHA1 = "a" * 40
     SHA2 = "b" * 40
+    PROD = "c" * 40
+    DECIDE = "Skip when the server did not change"
 
     def setUp(self):
         super().setUp()
@@ -793,16 +811,43 @@ case "$*" in
     cp "$STUB_DIR/body" "$out"
     printf '%s' "${STUB_DEPLOY_STATUS:-200}"
     exit "${STUB_DEPLOY_RC:-0}" ;;
-  *)
+  *health*)
+    out=""
+    while [ $# -gt 0 ]; do
+      if [ "$1" = --output ]; then out="$2"; fi
+      shift
+    done
+    body="$STUB_HEALTH_BODY"
+    if [ -s "$STUB_DIR/health_seq" ]; then
+      body="$(head -n 1 "$STUB_DIR/health_seq")"
+      tail -n +2 "$STUB_DIR/health_seq" > "$STUB_DIR/health_seq.new"
+      mv "$STUB_DIR/health_seq.new" "$STUB_DIR/health_seq"
+    fi
+    if [ -n "$out" ] && [ "$out" != /dev/null ]; then printf '%s' "$body" > "$out"; fi
     printf '%s' "$STUB_HEALTH_CODE"
     exit "${STUB_HEALTH_RC:-0}" ;;
 esac
 """)
         self.write_stub("gh", """#!/bin/bash
-echo "$STUB_MAIN_NOW"
+echo "$*" >> "$STUB_DIR/gh_calls"
+case "$*" in
+  *compare/*)
+    cat "$STUB_DIR/compare"
+    exit "${STUB_COMPARE_RC:-0}" ;;
+  *) echo "$STUB_MAIN_NOW" ;;
+esac
 """)
         with open(os.path.join(self.tmp, "bash_env"), "w") as f:
-            f.write('sleep() { SECONDS=$((SECONDS + ${1%%.*})); }\n')
+            f.write("""sleep() { echo "sleep $1 at $SECONDS" >> "$STUB_DIR/timing"; SECONDS=$((SECONDS + ${1%%.*} + ${STUB_SLEEP_EXTRA:-0})); }
+curl() {
+  case "$*" in
+    *health*)
+      echo "curl at $SECONDS $*" >> "$STUB_DIR/timing"
+      SECONDS=$((SECONDS + ${STUB_CURL_TAKES:-0})) ;;
+  esac
+  command curl "$@"
+}
+""")
 
     def write_stub(self, name, text):
         path = os.path.join(self.bin, name)
@@ -825,12 +870,13 @@ echo "$STUB_MAIN_NOW"
             "RUN_SHA": self.SHA1,
             "STUB_MAIN_NOW": self.SHA1,
             "STUB_HEALTH_CODE": "200",
+            "STUB_HEALTH_BODY": '{"status":"ok","commit":"%s"}' % self.SHA1,
             # The step creates its temporary file in RUNNER_TEMP (bare mktemp
             # on macOS ignores TMPDIR): keep it inside the test directory.
             "RUNNER_TEMP": self.tmp,
             **env,
         }
-        proc, _ = self.run_script(extract_deploy_run(name), self.tmp, full)
+        proc, self.outputs = self.run_script(extract_deploy_run(name), self.tmp, full)
         return proc
 
     def ask(self, body, **env):
@@ -927,14 +973,68 @@ echo "$STUB_MAIN_NOW"
     def wait(self, **env):
         return self.run_step(self.WAIT, **env)
 
-    def test_health_200_with_exit_0_passes(self):
+    def fail_second_mktemp(self, pattern):
+        self.write_stub("mktemp", """#!/bin/bash
+case "$1" in
+  */%s.*) echo "cannot allocate %s file" >&2; exit 1 ;;
+esac
+exec /usr/bin/mktemp "$@"
+""" % (pattern, pattern))
+
+    def leftover_temp_files(self):
+        return [n for n in os.listdir(self.tmp)
+                if n.startswith(("health.", "health-code.", "compare."))]
+
+    def test_change_step_cleans_up_if_second_mktemp_fails(self):
+        self.fail_second_mktemp("compare")
+        proc = self.run_step(self.DECIDE)
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(proc.stderr, "cannot allocate compare file\n")
+        self.assertEqual(self.outputs, {})
+        self.assertEqual(self.leftover_temp_files(), [])
+
+    def test_wait_step_cleans_up_if_second_mktemp_fails(self):
+        self.fail_second_mktemp("health-code")
+        proc = self.wait()
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(proc.stderr, "cannot allocate health-code file\n")
+        self.assertEqual(self.leftover_temp_files(), [])
+
+    def health(self, commit):
+        return '{"status":"ok","commit":"%s"}' % commit
+
+    # /health documents that must never be trusted: the change check deploys
+    # on each of them and the wait step never takes them for the new commit.
+    def bad_health_documents(self, commit):
+        return {
+            "no commit field": '{"status":"ok"}',
+            "dev build": self.health("dev"),
+            "not JSON": "<html>ok</html>",
+            "JSON array": "[]",
+            "commit not a string": '{"commit":1234567}',
+            "short commit": self.health(commit[:7]),
+            "6 characters": self.health(commit[:6]),
+            "41 characters": self.health(commit + "a"),
+            "upper case": self.health(commit.upper()),
+            "not hex": self.health("g" * 40),
+            "trailing newline in the commit": '{"commit":"%s\\n"}' % commit,
+            "embedded newline": '{"commit":"%s\\n%s"}' % (commit[:20], commit[20:]),
+            "leading space": self.health(" " + commit),
+            "two documents": self.health(commit) + "\n" + self.health(commit),
+            "trailing garbage": self.health(commit) + " x",
+            "empty": "",
+            "NaN": '{"commit":"%s","x":NaN}' % commit,
+            "Infinity": '{"commit":"%s","x":Infinity}' % commit,
+        }
+
+    def test_health_reporting_the_run_commit_passes(self):
         proc = self.wait()
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
     def test_health_200_but_curl_timed_out_fails(self):
         proc = self.wait(STUB_HEALTH_RC="28")
         self.assertNotEqual(proc.returncode, 0)
-        self.assertIn("did not answer 200", proc.stdout)
+        self.assertIn("did not report commit", proc.stdout)
 
     def test_health_never_200_fails_within_the_deadline(self):
         proc = self.wait(STUB_HEALTH_CODE="503")
@@ -943,7 +1043,241 @@ echo "$STUB_MAIN_NOW"
         # 300 s deadline, 30 s first sleep, 10 s between attempts.
         self.assertGreaterEqual(attempts, 25)
         self.assertLessEqual(attempts, 28)
-        self.assertIn("did not answer 200 within 5 minutes", proc.stdout)
+        self.assertIn("did not report commit %s within 5 minutes" % self.SHA1, proc.stdout)
+
+    def test_old_commit_all_along_fails_at_the_deadline_naming_it(self):
+        proc = self.wait(STUB_HEALTH_BODY=self.health(self.SHA2))
+        self.assertEqual(proc.returncode, 1)
+        attempts = proc.stdout.count("/health answered")
+        self.assertGreaterEqual(attempts, 25)
+        self.assertLessEqual(attempts, 28)
+        self.assertIn("did not report commit %s within 5 minutes" % self.SHA1, proc.stdout)
+        self.assertIn("commit %s" % self.SHA2, proc.stdout.split("::error::")[1])
+
+    def test_waits_past_the_old_container_until_the_new_commit_answers(self):
+        with open(os.path.join(self.tmp, "health_seq"), "w") as f:
+            f.write("\n".join([self.health(self.SHA2)] * 3 + [self.health(self.SHA1)]) + "\n")
+        proc = self.wait()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.count("/health answered"), 4)
+
+    def test_wait_rejects_a_distinct_commit_sharing_the_7_character_prefix(self):
+        other = self.SHA1[:7] + "b" * 33
+        proc = self.wait(STUB_HEALTH_BODY=self.health(other))
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("did not report commit", proc.stdout)
+
+    def test_wait_rejects_the_7_character_prefix_of_the_run_commit(self):
+        proc = self.wait(STUB_HEALTH_BODY=self.health(self.SHA1[:7]))
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+
+    def test_wait_never_accepts_an_invalid_health_document(self):
+        for name, body in self.bad_health_documents(self.SHA1).items():
+            with self.subTest(name):
+                proc = self.wait(STUB_HEALTH_BODY=body)
+                self.assertEqual(proc.returncode, 1, proc.stdout)
+                self.assertIn("did not report commit", proc.stdout)
+
+    def test_wait_never_accepts_the_right_commit_without_a_200(self):
+        proc = self.wait(STUB_HEALTH_CODE="503")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+
+    def test_an_expired_budget_never_starts_curl_or_sleep(self):
+        # The first sleep burns the whole budget: nothing is started after it
+        # (curl would get --max-time 0 or a negative one).
+        proc = self.wait(STUB_SLEEP_EXTRA="400")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("did not report commit", proc.stdout)
+        self.assertEqual(proc.stdout.count("/health answered"), 0)
+        with open(os.path.join(self.tmp, "timing")) as f:
+            self.assertEqual([l for l in f if l.startswith("curl")], [])
+
+    def test_an_answer_after_the_deadline_does_not_count(self):
+        # The first poll starts at 30 s and "takes" 280 s: the right commit and
+        # a 200, but at 310 s.
+        proc = self.wait(STUB_CURL_TAKES="280")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertEqual(proc.stdout.count("/health answered"), 1)
+        self.assertIn("did not report commit", proc.stdout)
+
+    def test_curl_and_sleep_never_run_past_the_deadline(self):
+        # Polls that take 4 s leave an odd remainder near the end.
+        proc = self.wait(STUB_HEALTH_BODY=self.health(self.SHA2), STUB_CURL_TAKES="4")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        with open(os.path.join(self.tmp, "timing")) as f:
+            lines = [l.split() for l in f.read().splitlines()]
+        max_times = []
+        for l in lines:
+            if l[0] == "sleep":
+                self.assertLessEqual(int(l[3]) + int(l[1]), 300, l)
+            else:
+                at = int(l[2])
+                limit = int(l[l.index("--max-time") + 1])
+                max_times.append(limit)
+                self.assertLessEqual(at + limit, 300, l)
+        self.assertLess(min(max_times), 10)
+
+    # --- the change check -------------------------------------------------
+
+    def write_compare(self, *pages):
+        data = [p.encode("utf-8") if isinstance(p, str) else p for p in pages]
+        with open(os.path.join(self.tmp, "compare"), "wb") as f:
+            f.write(b"\n".join(data))
+
+    @staticmethod
+    def page(status, names, **extra):
+        files = [n if isinstance(n, dict) else {"filename": n, "status": "modified"} for n in names]
+        return json.dumps({"status": status, "files": files, **extra})
+
+    def decide(self, *pages, prod=None, **env):
+        self.write_compare(*pages)
+        prod = prod or self.PROD
+        env.setdefault("STUB_HEALTH_BODY", self.health(prod))
+        return self.run_step(self.DECIDE, **env)
+
+    def assertDeploys(self, proc, why=""):
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.outputs.get("deploy"), "true", why + proc.stdout)
+        self.assertNotIn("Skipped", proc.stdout)
+
+    def assertSkips(self, proc, prod=None):
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.outputs.get("deploy"), "false", proc.stdout)
+        self.assertIn("::notice::", proc.stdout)
+        self.assertIn(prod or self.PROD, proc.stdout)
+        self.assertIn(self.SHA1, proc.stdout)
+        self.assertIn("no server change", proc.stdout)
+
+    def test_app_only_or_site_only_changes_skip_the_deploy(self):
+        for names in (
+            ["app/lib/main.dart", "app/pubspec.yaml"],
+            ["site/index.html"],
+            ["app/a.dart", "site/b.html", "docs/c.md", ".github/workflows/ci.yml"],
+            ["serverless/x.go", "tool/server/y.go"],
+            [],
+        ):
+            with self.subTest(names):
+                self.assertSkips(self.decide(self.page("ahead", names)))
+        # Only the compare API is called (the Coolify token is not touched).
+        with open(os.path.join(self.tmp, "curl_calls")) as f:
+            self.assertNotIn("api/v1/deploy", f.read())
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "curl_stdin")))
+
+    def test_identical_commits_with_no_files_skip_the_deploy(self):
+        self.assertSkips(self.decide(self.page("identical", []), prod=self.SHA1), self.SHA1)
+        self.assertSkips(self.decide(json.dumps({"status": "identical"}), prod=self.SHA1), self.SHA1)
+
+    def test_identical_is_trusted_only_when_production_runs_the_run_commit(self):
+        # The status alone is not enough: the shas must be the same.
+        self.assertDeploys(self.decide(self.page("identical", []), prod=self.PROD))
+        self.assertDeploys(self.decide(json.dumps({"status": "identical"}), prod=self.PROD))
+
+    def test_a_server_change_deploys(self):
+        for names in (
+            ["server/internal/httpapi/health.go"],
+            ["app/a.dart", "server/go.mod"],
+            [".github/workflows/deploy.yml"],
+            [{"filename": "app/moved.go", "status": "renamed", "previous_filename": "server/old.go"}],
+            [{"filename": "server/new.go", "status": "renamed", "previous_filename": "app/old.go"}],
+        ):
+            with self.subTest(names):
+                self.assertDeploys(self.decide(self.page("ahead", names)))
+
+    def test_only_the_first_page_is_read_and_pagination_is_not_used(self):
+        self.assertSkips(self.decide(self.page("ahead", ["app/a.dart"])))
+        with open(os.path.join(self.tmp, "gh_calls")) as f:
+            calls = [l for l in f if "compare/" in l]
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("--paginate", calls[0])
+        self.assertIn("compare/%s...%s" % (self.PROD, self.SHA1), calls[0])
+
+    def test_file_count_boundary_is_300(self):
+        names = ["app/%d.dart" % i for i in range(299)]
+        self.assertSkips(self.decide(self.page("ahead", names)))
+        self.assertDeploys(self.decide(self.page("ahead", names + ["app/last.dart"])))
+        self.assertDeploys(self.decide(self.page("ahead", names + ["app/a", "app/b"])))
+
+    def test_incomplete_or_contradictory_compare_answers_deploy(self):
+        cases = {
+            "identical with files": self.page("identical", ["app/a.dart"]),
+            "identical with a null-less odd files": json.dumps({"status": "identical", "files": "x"}),
+            "identical with different shas": self.page("identical", []),
+            "ahead without files": json.dumps({"status": "ahead"}),
+            "ahead with null files": json.dumps({"status": "ahead", "files": None}),
+            "files not an array": json.dumps({"status": "ahead", "files": {"filename": "app/a"}}),
+            "entry without filename": self.page("ahead", [{"sha": "x", "status": "added"}]),
+            "entry with an empty filename": self.page("ahead", [{"filename": "", "status": "modified"}]),
+            "entry without a status": self.page("ahead", [{"filename": "app/a.dart"}]),
+            "entry with a non-string status": self.page("ahead", [{"filename": "app/a.dart", "status": 1}]),
+            "rename with an empty previous_filename": self.page("ahead", [{"filename": "app/a", "status": "renamed", "previous_filename": ""}]),
+            "NaN": '{"status":"ahead","files":[],"x":NaN}',
+            "Infinity": '{"status":"ahead","files":[],"x":-Infinity}',
+            "NUL byte after the document": self.page("ahead", ["app/a.dart"]) + "\0",
+            "NUL byte inside a name": self.page("ahead", ["app/a\\u0000.dart"]).replace("\\u0000", "\0"),
+            "a BOM": "\ufeff" + self.page("ahead", ["app/a.dart"]),
+            "entry with a non-string filename": self.page("ahead", [{"filename": 5, "status": "added"}]),
+            "entry not an object": json.dumps({"status": "ahead", "files": ["app/a.dart"]}),
+            "rename without previous_filename": self.page("ahead", [{"filename": "app/a", "status": "renamed"}]),
+            "previous_filename not a string": self.page("ahead", [{"filename": "app/a", "status": "modified", "previous_filename": 7}]),
+            "one good entry and one incomplete": self.page("ahead", ["app/a.dart", {"status": "added"}]),
+            "no status": json.dumps({"files": []}),
+            "diverged": self.page("diverged", ["app/a.dart"]),
+            "behind": self.page("behind", ["app/a.dart"]),
+            "status not a string": json.dumps({"status": ["ahead"], "files": []}),
+            "JSON array": "[]",
+            "JSON string": '"ahead"',
+            "two documents": self.page("ahead", ["app/a.dart"]) + "\n" + self.page("ahead", ["app/b.dart"]),
+            "trailing garbage": self.page("ahead", ["app/a.dart"]) + " x",
+            "not JSON": "<html>",
+            "empty": "",
+        }
+        for name, page in cases.items():
+            with self.subTest(name):
+                self.assertDeploys(self.decide(page), name + ": ")
+
+    def test_invalid_utf8_in_the_compare_answer_deploys(self):
+        raw = b'{"status":"ahead","files":[{"filename":"app/\xff.dart","status":"added"}]}'
+        self.write_compare(raw)
+        self.assertDeploys(self.run_step(self.DECIDE, STUB_HEALTH_BODY=self.health(self.PROD)))
+
+    def test_the_parser_is_the_same_text_in_both_steps_and_jq_is_not_used(self):
+        def parser(name):
+            code = extract_deploy_run(name)
+            start = code.index("parse() {")
+            return code[start:code.index("\n}\n", start)]
+        self.assertEqual(parser(self.DECIDE), parser(self.WAIT))
+        for name in (self.DECIDE, self.WAIT):
+            code = extract_deploy_run(name)
+            self.assertNotRegex(code, r"(?m)^[^#\n]*\bjq\b", name)
+            self.assertIn("parse_constant=reject", code)
+
+    def test_compare_api_error_deploys(self):
+        self.assertDeploys(self.decide(self.page("ahead", ["app/a.dart"]), STUB_COMPARE_RC="1"))
+
+    def test_an_unusable_health_answer_deploys(self):
+        ahead_app = self.page("ahead", ["app/a.dart"])
+        cases = {name: dict(STUB_HEALTH_BODY=body)
+                 for name, body in self.bad_health_documents(self.PROD).items()}
+        cases["health unreachable"] = dict(STUB_HEALTH_RC="28")
+        cases["health 503"] = dict(STUB_HEALTH_CODE="503")
+        cases["health 302"] = dict(STUB_HEALTH_CODE="302")
+        for name, env in cases.items():
+            with self.subTest(name):
+                self.assertDeploys(self.decide(ahead_app, **env), name + ": ")
+        # None of them reached the compare API.
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "gh_calls")))
+
+    def test_the_commit_text_of_a_bad_document_never_reaches_the_log(self):
+        proc = self.decide(self.page("ahead", ["app/a.dart"]),
+                           STUB_HEALTH_BODY='{"commit":"::error::x\\n::set-output"}')
+        self.assertDeploys(proc)
+        self.assertNotIn("set-output", proc.stdout)
+
+    def test_no_temporary_file_is_left_behind(self):
+        self.decide(self.page("ahead", ["app/a.dart"]))
+        self.wait()
+        left = [n for n in os.listdir(self.tmp) if n.startswith("health") and n not in ("health_seq",)]
+        self.assertEqual(left, [])
 
 
 

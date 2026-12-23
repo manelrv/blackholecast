@@ -12,7 +12,12 @@ part 'health.g.dart';
   disallowUnrecognizedKeys: true,
 )
 class Health {
-  const Health({required this.status});
+  const Health({
+    required this.status,
+
+    /// The full commit (40 lower-case hex characters) the Docker image was built from: the `SOURCE_COMMIT` build argument, which Coolify passes. Left out when the image was built without it (a local build).
+    this.commit,
+  });
 
   factory Health.fromJson(Map<String, Object?> json) => _$HealthFromJson(json);
 
@@ -23,6 +28,10 @@ class Health {
     toJson: Health._write_status,
   )
   final HealthStatus status;
+
+  /// The full commit (40 lower-case hex characters) the Docker image was built from: the `SOURCE_COMMIT` build argument, which Coolify passes. Left out when the image was built without it (a local build).
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final String? commit;
 
   static HealthStatus _read_status(Object? value) =>
       HealthStatus.fromJson(value);

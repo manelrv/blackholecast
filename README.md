@@ -77,7 +77,7 @@ Use the Mac's LAN address, not `localhost`, on a physical phone. If the server i
 cd server
 go test ./...
 go run ./cmd/blackholecast-server            # listens on :8080
-curl http://localhost:8080/health            # {"status":"ok"}
+curl http://localhost:8080/health            # {"status":"ok"} (plus "commit" in a Docker build with SOURCE_COMMIT)
 ```
 
 Listen address: `-addr` flag or `BLACKHOLECAST_ADDR` environment variable (default `:8080`).
@@ -109,7 +109,7 @@ CI runs both and fails if the generated files differ from what is committed.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. `.github/workflows/deploy.yml` requests a production deploy after the CI run of a push to `main` passed. Until the maintainer turns off Coolify's own auto-deploy webhook, that webhook can also deploy a merge without waiting for CI; see the cutover in `docs/architecture.md`, Server deployment (production).
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. `.github/workflows/deploy.yml` requests a production deploy after the CI run of a push to `main` passed, when `server/` or the deploy workflow changed since the commit that production's `/health` reports, and whenever that comparison is uncertain; an app-only or site-only merge skips the deploy only when the comparison from the running commit proves that no `server/` or deploy-workflow file changed (production behind an earlier server change, or an uncertain comparison, deploys). The first run after the change deploys (today's image reports no commit). Until the maintainer turns off Coolify's own auto-deploy webhook, that webhook can also deploy a merge without waiting for CI; see the cutover in `docs/architecture.md`, Server deployment (production).
 
 A small `changes` job decides what runs:
 

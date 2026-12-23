@@ -35,6 +35,42 @@ func TestHealthReturnsOK(t *testing.T) {
 	}
 }
 
+// The running commit is how the deploy workflow tells production's version
+// (T6b of odd/tasks/launch-fixes.md): only a field is added.
+func TestHealthNamesTheRunningCommit(t *testing.T) {
+	const commit = "0123456789abcdef0123456789abcdef01234567"
+	st := &pingStore{Fake: storetest.NewFake()}
+	h := httpapi.NewHandler(httpapi.WithStore(st), httpapi.WithCommit(commit))
+
+	rec := do(h, "/health", "")
+	want := "{\"status\":\"ok\",\"commit\":\"" + commit + "\"}\n"
+	if rec.Code != 200 || rec.Body.String() != want {
+		t.Fatalf("%d %q, want 200 %q", rec.Code, rec.Body.String(), want)
+	}
+	if st.calls != 1 {
+		t.Fatalf("%d pings, want 1 (the ping still runs)", st.calls)
+	}
+
+	// Without a database the route is liveness only and names the commit too.
+	rec = do(httpapi.NewHandler(httpapi.WithCommit(commit)), "/health", "")
+	if rec.Code != 200 || rec.Body.String() != "{\"status\":\"ok\",\"commit\":\""+commit+"\"}\n" {
+		t.Fatalf("no database: %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+// The 503 answer is the error envelope (it has no status field): it is
+// unchanged and does not name the commit.
+func TestHealthDownKeepsItsAnswerWithAVersion(t *testing.T) {
+	st := &pingStore{Fake: storetest.NewFake(), err: errors.New("down")}
+	h := httpapi.NewHandler(httpapi.WithStore(st), httpapi.WithCommit("0123456789abcdef0123456789abcdef01234567"))
+
+	rec := do(h, "/health", "")
+	want := "{\"error\":{\"code\":\"database_unavailable\",\"message\":\"the database is not answering\"}}\n"
+	if rec.Code != 503 || rec.Body.String() != want {
+		t.Fatalf("%d %q, want 503 %q", rec.Code, rec.Body.String(), want)
+	}
+}
+
 func TestHealthRejectsOtherMethods(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/health", nil)
