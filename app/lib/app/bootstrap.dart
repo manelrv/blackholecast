@@ -136,7 +136,7 @@ EpisodePlayer _createPlayer(
   final androidEffects = services.androidEffects
       ? JustAudioAndroidEffects()
       : null;
-  // iOS and macOS: the audio session is activated before every play.
+  // iOS only: the audio session is activated before every play.
   final activation = sessionActivation(defaultTargetPlatform, _activateSession);
   final audio =
       androidEffects?.player ??
@@ -214,8 +214,8 @@ Future<void> _setUpSession(EpisodePlayer player) async {
   );
 }
 
-/// Activates the audio session (the engines call it before every play on iOS
-/// and macOS).
+/// Activates the audio session (the engines call it before every play on
+/// iOS).
 Future<bool> _activateSession() async =>
     (await AudioSession.instance).setActive(true);
 

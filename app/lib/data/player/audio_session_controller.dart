@@ -79,8 +79,14 @@ class AudioSessionController {
 
   Future<void> _onReset() async {
     _resumeLoad = null;
+    // Whatever happens to the session, what was playing ends paused: a play
+    // goes through the normal activation later.
     try {
       await _reconfigure?.call();
+    } catch (_) {
+      // The next play activates the session again.
+    }
+    try {
       final s = _player.state;
       if (s.station != null) {
         await _player.pause();
@@ -88,8 +94,7 @@ class AudioSessionController {
         await _reloadPaused?.call();
       }
     } catch (_) {
-      // The session or the player failed (the player reports its own errors
-      // in its state); the next reset tries again.
+      // The player reports its own errors in its state.
     }
   }
 

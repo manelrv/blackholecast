@@ -1,14 +1,21 @@
 import 'dart:async';
 
+import 'package:audio_session/audio_session.dart';
+import 'package:blackholecast/data/network/connectivity_network_status.dart';
 import 'package:blackholecast/data/player/audio_session_controller.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/data/player/session_activation.dart';
+import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/radio_station.dart';
+import 'package:blackholecast/domain/episode_player.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../support/fake_episode_player.dart';
+import '../../support/fake_podcast_playback_settings_repository.dart';
 import 'just_audio_episode_player_test.dart'
     show ControlledAudio, episode, podcast;
 
@@ -73,41 +80,106 @@ void main() {
       expect(player.pauseCalls, 0);
     });
 
+    test('a failing reconfigure still ends the episode paused', () async {
+      await controller.dispose();
+      controller = AudioSessionController(
+        player,
+        interruptions: const Stream.empty(),
+        becomingNoisy: const Stream.empty(),
+        mediaServicesWereReset: resets.stream,
+        reconfigure: () async => throw StateError('no session'),
+        reloadPaused: () async => log.add('reloadPaused'),
+      );
+      await player.play(podcast, ep);
+      await reset();
+      expect(log, ['reloadPaused']);
+    });
+
+    test('a failing reconfigure still pauses a station', () async {
+      await controller.dispose();
+      controller = AudioSessionController(
+        player,
+        interruptions: const Stream.empty(),
+        becomingNoisy: const Stream.empty(),
+        mediaServicesWereReset: resets.stream,
+        reconfigure: () async => throw StateError('no session'),
+        reloadPaused: () async => log.add('reloadPaused'),
+      );
+      await player.playStation(
+        const RadioStation(
+          id: 'r',
+          name: 'R',
+          streamUrl: 'https://live.test/r',
+        ),
+      );
+      await reset();
+      expect(player.state.playing, isFalse);
+      expect(log, isEmpty);
+    });
+
+    test('a failing reload does not stop the next reset', () async {
+      var fail = true;
+      await controller.dispose();
+      controller = AudioSessionController(
+        player,
+        interruptions: const Stream.empty(),
+        becomingNoisy: const Stream.empty(),
+        mediaServicesWereReset: resets.stream,
+        reconfigure: () async => log.add('reconfigure'),
+        reloadPaused: () async {
+          if (fail) throw StateError('boom');
+          log.add('reloadPaused');
+        },
+      );
+      await player.play(podcast, ep);
+      await reset();
+      fail = false;
+      await reset();
+      expect(log, ['reconfigure', 'reconfigure', 'reloadPaused']);
+    });
+
     test(
-      'a failing reconfigure is survived and the next reset works',
+      'the reset forgets an interruption resume, also while it runs',
       () async {
-        var fail = true;
+        final slow = Completer<void>();
+        final interruptions = StreamController<AudioInterruptionEvent>();
+        addTearDown(interruptions.close);
         await controller.dispose();
         controller = AudioSessionController(
           player,
-          interruptions: const Stream.empty(),
+          interruptions: interruptions.stream,
           becomingNoisy: const Stream.empty(),
           mediaServicesWereReset: resets.stream,
-          reconfigure: () async {
-            if (fail) throw StateError('no session');
-            log.add('reconfigure');
-          },
-          reloadPaused: () async => log.add('reloadPaused'),
+          reconfigure: () => slow.future,
+          reloadPaused: () async {},
         );
         await player.play(podcast, ep);
+        interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.pause),
+        );
+        await pumpEventQueue();
+        expect(player.pauseCalls, 1);
         await reset();
-        expect(log, isEmpty);
-        fail = false;
-        await reset();
-        expect(log, ['reconfigure', 'reloadPaused']);
+        interruptions.add(
+          AudioInterruptionEvent(false, AudioInterruptionType.pause),
+        );
+        await pumpEventQueue();
+        slow.complete();
+        await pumpEventQueue();
+        expect(player.resumeCalls, 0);
       },
     );
   });
 
   group('sessionResets', () {
-    test('is the platform stream on iOS and macOS', () {
+    test('is the platform stream on iOS', () {
       final source = const Stream<void>.empty();
       expect(sessionResets(TargetPlatform.iOS, () => source), same(source));
-      expect(sessionResets(TargetPlatform.macOS, () => source), same(source));
     });
 
-    test('is ignored on Android, Windows and Linux', () {
+    test('is ignored elsewhere (AVAudioSession is iOS only)', () {
       for (final platform in [
+        TargetPlatform.macOS,
         TargetPlatform.android,
         TargetPlatform.windows,
         TargetPlatform.linux,
@@ -165,6 +237,38 @@ void main() {
       expect(audio.playCalls, plays + 1);
     });
 
+    test('a reload inside the outro zone neither completes nor advances', () async {
+      // The duration is unknown while the episode plays; the reload learns it.
+      final settings = FakePodcastPlaybackSettingsRepository()
+        ..seed(
+          podcast.feedUrl,
+          const PodcastPlaybackSettings(skipOutroSeconds: 60),
+        );
+      final a = ControlledAudio()..dataOnLoad = true;
+      final p = JustAudioEpisodePlayer(audio: a, podcastSettings: settings);
+      addTearDown(p.dispose);
+      final loading = p.play(podcast, episode('B'));
+      await pumpEventQueue();
+      a.setUrlCompleters.single.complete(null);
+      await loading;
+      a.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      a.positionCtl.add(const Duration(seconds: 580));
+      await pumpEventQueue();
+      expect(p.state.completed, isFalse);
+
+      final reloading = p.reloadPaused();
+      await pumpEventQueue();
+      a.setUrlCompleters.last.complete(const Duration(seconds: 600));
+      await reloading;
+      a.stateCtl.add(PlayerState(false, ProcessingState.ready));
+      a.positionCtl.add(const Duration(seconds: 580));
+      await pumpEventQueue();
+      expect(p.state.completed, isFalse);
+      expect(p.state.playing, isFalse);
+      expect(p.state.position, const Duration(seconds: 580));
+      expect(a.playCalls, 1, reason: 'only the explicit first play');
+    });
+
     test('does nothing for a station', () async {
       final station = const RadioStation(
         id: 'r',
@@ -178,4 +282,89 @@ void main() {
       expect(audio.setUrlCalls, hasLength(loads));
     });
   });
+
+  // A reset ends the reconnect of a lost connection: nothing plays later when
+  // the network is back, and the reset itself reports no new error.
+  for (final online in [false, true]) {
+    test('a reset ends the reconnect of a lost connection (online: $online)', () {
+      fakeAsync((time) {
+        const lostAt = Duration(minutes: 11);
+        const duration = Duration(hours: 1);
+        final audio = ControlledAudio()..dataOnLoad = true;
+        final network = StreamController<List<ConnectivityResult>>.broadcast();
+        final player = JustAudioEpisodePlayer(
+          audio: audio,
+          network: ConnectivityNetworkStatus.withSource(
+            check: () async => [
+              online ? ConnectivityResult.wifi : ConnectivityResult.none,
+            ],
+            changes: network.stream,
+          ),
+        );
+        final resets = StreamController<void>();
+        final controller = AudioSessionController(
+          player,
+          interruptions: const Stream.empty(),
+          becomingNoisy: const Stream.empty(),
+          mediaServicesWereReset: resets.stream,
+          reconfigure: () async {},
+          reloadPaused: player.reloadPaused,
+        );
+        final seen = <PlaybackState>[];
+        try {
+          unawaited(player.play(podcast, episode('reconnecting')));
+          time.flushMicrotasks();
+          audio.setUrlCompleters.single.complete(duration);
+          time.flushMicrotasks();
+          audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+          time.flushMicrotasks();
+          expect(player.state.audioStarted, isTrue);
+          audio.errorCtl.add(
+            PlayerException(
+              0,
+              'Connection timed out',
+              0,
+              networkFailurePosition: lostAt,
+            ),
+          );
+          time.flushMicrotasks();
+          expect(player.state.waitingForNetwork, isTrue);
+          expect(audio.setUrlCalls.length, online ? 2 : 1);
+
+          final sub = player.states.listen(seen.add);
+          resets.add(null);
+          time.flushMicrotasks();
+          final waitingAfterReset = player.state.waitingForNetwork;
+          // The pending load of an online retry, then the network coming back.
+          for (final c in audio.setUrlCompleters.skip(online ? 2 : 1)) {
+            c.complete(duration);
+          }
+          network.add([ConnectivityResult.mobile]);
+          time.flushMicrotasks();
+          for (final c in audio.setUrlCompleters.skip(online ? 2 : 1)) {
+            if (!c.isCompleted) c.complete(duration);
+          }
+          time.flushMicrotasks();
+          time.elapse(const Duration(minutes: 11));
+          expect(waitingAfterReset, isFalse);
+          expect(player.state.position, lostAt);
+          expect(player.state.playing, isFalse);
+          expect(player.state.error, isNull);
+          expect(
+            seen.where((s) => s.error is AudioConnectionLost),
+            isEmpty,
+            reason: 'the reset itself reports no new connection loss',
+          );
+          expect(audio.playCalls, 1, reason: 'only the explicit first play');
+          unawaited(sub.cancel());
+        } finally {
+          unawaited(controller.dispose());
+          unawaited(player.dispose());
+          unawaited(resets.close());
+          unawaited(network.close());
+          time.flushMicrotasks();
+        }
+      });
+    });
+  }
 }

@@ -239,6 +239,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// by the audio's own end.
   var _outroReached = false;
 
+  /// A paused reload (see [reloadPaused]) is in force: the outro does not
+  /// complete the episode until it plays or moves again.
+  var _holdOutro = false;
+
   /// Identifies the latest [play] call; older loads are ignored.
   var _generation = 0;
 
@@ -540,7 +544,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   void _checkOutro({Duration? position, bool ignoreLoading = false}) {
     final s = _state;
     final point = _outroPoint;
-    if (_outroReached ||
+    if (_holdOutro ||
+        _outroReached ||
         point == null ||
         s.episode == null ||
         s.completed ||
@@ -897,26 +902,39 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   Future<void> reloadPaused() {
     final podcast = _state.podcast;
     final episode = _state.episode;
-    if (_disposed ||
-        podcast == null ||
-        episode == null ||
-        _station != null ||
-        _state.completed ||
-        _state.error != null) {
+    if (_disposed || podcast == null || episode == null || _station != null) {
       return Future.value();
     }
-    _cancelReconnect();
+    // A lost connection (waiting for the network, or a retry in flight): the
+    // reconnect ends here, with no new loss published and no engine stop; it
+    // resumes from the position it was lost at, not from a live clock.
+    final lost =
+        _state.error is AudioConnectionLost || _state.waitingForNetwork;
+    if (_state.completed || (_state.error != null && !lost)) {
+      return Future.value();
+    }
+    final at = !lost
+        ? null
+        : (_state.error is AudioConnectionLost
+              ? _state.position
+              : (_lastResumeAt ?? _state.position));
+    _clearReconnectWatch();
     _wantPlaying = false;
     _startTimer?.cancel();
     if (_state.playing || _state.loading) {
       _update((s) => s.copyWith(playing: false));
     }
-    return _reload(podcast, episode);
+    return _reload(podcast, episode, at: at, paused: true);
   }
 
   /// Loads [episode] again at the last trusted position, keeping the state
   /// and the playing intent (a hand-over load).
-  Future<void> _reload(Podcast podcast, Episode episode) {
+  Future<void> _reload(
+    Podcast podcast,
+    Episode episode, {
+    Duration? at,
+    bool paused = false,
+  }) {
     // A load that has not reached its source yet starts again as it was
     // asked (the saved position is read again).
     final pending = !_sourceLoadedOnce;
@@ -925,11 +943,14 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       episode,
       // The last trusted position: the live one once the audio started,
       // else where the load really started (never a phantom one).
-      resumeAt: pending
-          ? _lastResumeAt
-          : (_state.audioStarted ? _state.position : _loadStart),
-      exactStart: pending && _lastExactStart,
+      resumeAt:
+          at ??
+          (pending
+              ? _lastResumeAt
+              : (_state.audioStarted ? _state.position : _loadStart)),
+      exactStart: at == null && pending && _lastExactStart,
       handOver: true,
+      holdOutro: paused,
     );
   }
 
@@ -944,11 +965,13 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     bool exactStart = false,
     bool handOver = false,
     bool reconnecting = false,
+    bool holdOutro = false,
   }) async {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
     _leaveLive();
     final generation = ++_generation;
+    _holdOutro = holdOutro;
     _startTimer?.cancel();
     _watchStart = false;
     // Only a streamed source that already started keeps its start.
@@ -1097,7 +1120,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       // completed (the outro, or the audio's own end) is never started.
       _sourceLoadedOnce = true;
       _confirm(loadedDuration);
-      _checkOutro(position: start, ignoreLoading: true);
+      // A paused reload only rebuilds the source: the outro is decided when
+      // the episode plays on, not by the reload.
+      if (!holdOutro) _checkOutro(position: start, ignoreLoading: true);
       if (_outroReached || _state.completed) return;
       // Only an episode that starts from zero skips its intro: resuming a
       // saved position never does.
@@ -1610,6 +1635,14 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       if (_state.error != null || _abandoned) return play(podcast, episode);
     }
     _wantPlaying = true;
+    _holdOutro = false;
+    // The intent to play shows at once (as a load does), so anything that
+    // interrupts before the engine reports playing (an interruption while the
+    // session is activating) pauses it; the engine says otherwise if it
+    // cannot play.
+    if (_state.episode != null && !_state.playing) {
+      _update((s) => s.copyWith(playing: true));
+    }
     _scheduleStartDeadline(_generation);
     _startPlayback();
     return Future.value();
@@ -1627,6 +1660,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     // target position before the seek completes, and that must not look like
     // playback to observers (the listening history counts playback).
     final before = _state.position;
+    _holdOutro = false;
     _fresh = false;
     _markLanding(position);
     _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));

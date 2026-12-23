@@ -61,6 +61,10 @@ class NativeEffectsEngine implements LiveEffectsEngine {
   var _speed = 1.0;
   var _disposed = false;
 
+  /// Bumped by every pause, stop, load and dispose: a play waiting for the
+  /// session activation that sees it changed is cancelled.
+  var _halts = 0;
+
   /// Completes when playback stops; every pending [play] waits on it.
   Completer<void>? _stop;
 
@@ -134,6 +138,7 @@ class NativeEffectsEngine implements LiveEffectsEngine {
 
   @override
   Future<Duration?> loadFile(String path, {Duration? start}) async {
+    _halts++;
     _settlePlays();
     await applyEffects();
     final duration = await _channel.load(path, start ?? Duration.zero);
@@ -157,11 +162,17 @@ class NativeEffectsEngine implements LiveEffectsEngine {
   @override
   Future<void> play() async {
     final activate = activateSession;
-    if (activate != null && !await activate()) {
-      if (!_statuses.isClosed) {
-        _statuses.add(const EngineStatus(playing: false));
+    if (activate != null) {
+      final halts = _halts;
+      final active = await activate();
+      // A pause, stop, load or dispose that came while the session was being
+      // activated cancels this play, like a refused activation.
+      if (!active || halts != _halts || _disposed) {
+        if (!_statuses.isClosed) {
+          _statuses.add(const EngineStatus(playing: false));
+        }
+        return;
       }
-      return;
     }
     _wantsPlay = true;
     // A repeated play shares the pending completer: all of them finish when
@@ -178,6 +189,7 @@ class NativeEffectsEngine implements LiveEffectsEngine {
 
   @override
   Future<void> pause() {
+    _halts++;
     _settlePlays();
     return _channel.pause();
   }
@@ -199,6 +211,7 @@ class NativeEffectsEngine implements LiveEffectsEngine {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _halts++;
     _settlePlays();
     try {
       await _channel.dispose();
