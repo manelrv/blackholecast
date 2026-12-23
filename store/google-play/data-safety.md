@@ -67,7 +67,7 @@ Location, financial info, health and fitness, messages, photos and videos, audio
 - **"Report a problem"** opens a draft in the user's own mail app with a diagnostic block (app version, platform, language, sync state) the user can read and edit; the app sends nothing by itself, so it is a user-composed email, not data collected by the app.
 - **App platform and build number** sent on each API request: the server keeps only the highest build per platform, nothing about the user or device, so it is not personal data.
 - **Share links and Podcast Index submission** carry only public information about a podcast, episode or station (no account, no device); no user data.
-- **Sign-in email the user typed** is kept as a hash up to about 25 hours (even with no account) to check the code and limit requests; it is the email address, already declared above.
+- **Sign-in email the user typed** is kept as typed, with a hash of the code, for up to about 25 hours (even with no account) to check the code and limit requests; it is the email address, already declared above.
 - **Backups** (Cloudflare, EU, 14 days) hold the same data already declared; they do not add types.
 
 ## 4. Check before you submit
