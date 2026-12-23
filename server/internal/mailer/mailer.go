@@ -1,4 +1,5 @@
-// Package mailer sends transactional email (login codes) through Resend.
+// Package mailer sends transactional email (login codes, reports, alerts)
+// through Resend or Lettermint.
 package mailer
 
 import (
@@ -30,8 +31,8 @@ type Mailer interface {
 type Error struct {
 	Kind   string
 	Status int
-	// Name is Resend's error code from the response body (e.g.
-	// "validation_error"), kept only when it is a plain lower-case code;
+	// Name is the provider's error code from the response body (e.g.
+	// Resend "validation_error", Lettermint "idempotency_conflict"), kept only when it is a plain lower-case code;
 	// empty otherwise. Free text from the body is never kept.
 	Name string
 }

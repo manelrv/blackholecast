@@ -31,6 +31,14 @@ const defaultMailFrom = "BlackholeCast <login@blackholecast.com>"
 // newMailer builds the mail provider client; tests replace it.
 var newMailer = func(apiKey, from string) mailer.Mailer { return mailer.NewResend(apiKey, from) }
 
+// newLettermintMailer builds the Lettermint client; tests replace it.
+var newLettermintMailer = func(token, from string) mailer.Mailer { return mailer.NewLettermint(token, from) }
+
+const (
+	providerLettermint = "lettermint"
+	providerResend     = "resend"
+)
+
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
@@ -304,7 +312,8 @@ func openStore(ctx context.Context, getenv func(string) string) (store.Store, fu
 // endpoints answer 503 and the rest of the server works. Podcast submission
 // (POST /v1/podcasts/submit) needs both PODCASTINDEX_RW_KEY and
 // PODCASTINDEX_RW_SECRET; without them it answers 503 submission_unavailable. Login code emails
-// need RESEND_API_KEY (sender MAIL_FROM); without it code requests answer 503
+// need LETTERMINT_API_TOKEN or RESEND_API_KEY (sender MAIL_FROM; Lettermint
+// wins when both are set); without either code requests answer 503
 // mail_unavailable. BLACKHOLECAST_REVIEW_EMAIL with BLACKHOLECAST_REVIEW_CODE
 // enable the store review account (see reviewAccount). Accounts need a store
 // passed in extra (see openStore). Live radio (/v1/radio/*) needs no key and is
@@ -315,13 +324,17 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 		httpapi.WithTrustCFConnectingIP(getenv("BLACKHOLECAST_TRUST_CF_CONNECTING_IP") == "true"),
 		httpapi.WithTranscriptLimits(transcriptLimits(getenv)),
 	}
-	if key, from := mailSettings(getenv); key != "" {
-		if !strings.HasPrefix(key, "re_") {
+	if provider, key, from := mailSettings(getenv); provider != "" {
+		slog.Info("mail provider", "provider", provider)
+		if provider == providerLettermint && strings.TrimSpace(getenv("RESEND_API_KEY")) != "" {
+			slog.Info("LETTERMINT_API_TOKEN and RESEND_API_KEY are both set: using Lettermint; unset LETTERMINT_API_TOKEN to go back to Resend")
+		}
+		if provider == providerResend && !strings.HasPrefix(key, "re_") {
 			slog.Warn("RESEND_API_KEY does not start with re_; check for quotes or extra characters around the pasted value")
 		}
-		opts = append(opts, httpapi.WithMailer(newMailer(key, from)))
+		opts = append(opts, httpapi.WithMailer(buildMailer(provider, key, from)))
 	} else {
-		slog.Warn("email disabled: RESEND_API_KEY is not set, login code requests answer 503")
+		slog.Warn("email disabled: neither LETTERMINT_API_TOKEN nor RESEND_API_KEY is set, login code requests answer 503")
 	}
 	if opt := reviewAccount(getenv); opt != nil {
 		opts = append(opts, opt)
@@ -391,15 +404,31 @@ func radioOption(getenv func(string) string, userAgent string) httpapi.Option {
 	return httpapi.WithRadio(radiobrowser.New(opts...))
 }
 
-// mailSettings returns the trimmed RESEND_API_KEY (empty when mail is not
-// configured) and the sender, MAIL_FROM or defaultMailFrom.
-func mailSettings(getenv func(string) string) (key, from string) {
-	key = strings.TrimSpace(getenv("RESEND_API_KEY"))
+// mailSettings returns the mail provider in use, its trimmed credential and
+// the sender, MAIL_FROM or defaultMailFrom. A set LETTERMINT_API_TOKEN selects
+// Lettermint (it wins over RESEND_API_KEY, so the cutover and the rollback are
+// one setting in Coolify); otherwise a set RESEND_API_KEY selects Resend. The
+// provider is "" when neither is set.
+func mailSettings(getenv func(string) string) (provider, key, from string) {
 	from = strings.TrimSpace(getenv("MAIL_FROM"))
 	if from == "" {
 		from = defaultMailFrom
 	}
-	return key, from
+	if token := strings.TrimSpace(getenv("LETTERMINT_API_TOKEN")); token != "" {
+		return providerLettermint, token, from
+	}
+	if key = strings.TrimSpace(getenv("RESEND_API_KEY")); key != "" {
+		return providerResend, key, from
+	}
+	return "", "", from
+}
+
+// buildMailer returns the client of a provider chosen by mailSettings.
+func buildMailer(provider, key, from string) mailer.Mailer {
+	if provider == providerLettermint {
+		return newLettermintMailer(key, from)
+	}
+	return newMailer(key, from)
 }
 
 // defaultReportHour is the UTC hour of the daily server report when
@@ -408,7 +437,7 @@ const defaultReportHour = 7
 
 // newReporter builds the daily error summary mailer: BLACKHOLECAST_REPORT_EMAIL
 // is the recipient, BLACKHOLECAST_REPORT_HOUR_UTC (0-23, default 7) the hour,
-// and mail must be configured (RESEND_API_KEY). Unset address: off, silently.
+// and mail must be configured (LETTERMINT_API_TOKEN or RESEND_API_KEY). Unset address: off, silently.
 // Any invalid setting: off with a start-up warning that names the problem,
 // never a value.
 func newReporter(getenv func(string) string, stats *errsummary.Counters, now func() time.Time) *errsummary.Reporter {
@@ -430,14 +459,14 @@ func newReporter(getenv func(string) string, stats *errsummary.Counters, now fun
 		}
 		hour = h
 	}
-	key, from := mailSettings(getenv)
-	if key == "" {
-		slog.Warn("server report disabled: RESEND_API_KEY is not set")
+	provider, key, from := mailSettings(getenv)
+	if provider == "" {
+		slog.Warn("server report disabled: neither LETTERMINT_API_TOKEN nor RESEND_API_KEY is set")
 		return nil
 	}
 	slog.Info("server report enabled", "hour_utc", hour)
 	return &errsummary.Reporter{
-		Counters: stats, Mailer: newMailer(key, from), To: to, Hour: hour,
+		Counters: stats, Mailer: buildMailer(provider, key, from), To: to, Hour: hour,
 		Version: version, Name: serverName(getenv), Started: now(), Now: now,
 	}
 }
