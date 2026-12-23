@@ -23,8 +23,9 @@ func (e *LoginMailLimitError) Is(target error) bool { return target == ErrLoginM
 
 const (
 	// DefaultLoginMailDailyCap is the cap while the backoffice has not set one:
-	// 80, so the daily report and the alerts fit in the free Resend plan's
-	// 100 emails a day.
+	// 80, chosen when mail went through Resend's free plan (100 emails a day)
+	// so the daily report and the alerts still fit; size it to the plan of the
+	// provider in use in the backoffice (D58).
 	DefaultLoginMailDailyCap = 80
 	// MaxLoginMailDailyCap is the highest cap the backoffice can set.
 	MaxLoginMailDailyCap = 100000
