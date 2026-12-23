@@ -903,7 +903,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// for a station, nothing loaded, a completed episode or one with an error
   /// other than a lost connection: Play takes its existing path for those (a
   /// natural completion without an outro latch, error or abandonment goes
-  /// through the engine's play, as before). The discarded source is ignored
+  /// through the engine's play, as before). Playback-state updates (completion included) are suppressed
   /// from the call on; a dispose while waiting for [after] releases the wait.
   @override
   Future<void> reloadPaused([Future<void>? after]) async {
@@ -930,7 +930,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     _wantPlaying = false;
     _startTimer?.cancel();
     final generation = ++_generation;
-    // The discarded source reports nothing more (not even its end).
+    // Playback-state updates of the discarded source (its end included) are
+    // suppressed while the reload waits.
     _sourceLoading = false;
     unawaited(_engine.pause().catchError((Object _) {}));
     _update(

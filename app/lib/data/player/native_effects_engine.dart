@@ -159,8 +159,19 @@ class NativeEffectsEngine implements LiveEffectsEngine {
     UnsupportedError('The effects engine plays local files only'),
   );
 
-  void _reportNotPlaying() {
+  /// The session was refused to the current play: it reports not playing, and
+  /// a play that was already running ends too (as when the channel's own
+  /// play fails).
+  Future<void> _refuse() async {
     if (!_statuses.isClosed) _statuses.add(const EngineStatus(playing: false));
+    final wasPlaying = _wantsPlay;
+    _settlePlays();
+    if (!wasPlaying) return;
+    try {
+      await _channel.pause();
+    } catch (_) {
+      // The refusal is what gets reported.
+    }
   }
 
   @override
@@ -175,7 +186,7 @@ class NativeEffectsEngine implements LiveEffectsEngine {
         // iOS reports a refused activation as an exception. A cancelled
         // attempt's outcome, an exception too, matters no more.
         if (halts != _halts) return;
-        _reportNotPlaying();
+        await _refuse();
         rethrow;
       }
       // A pause, stop, load or dispose that came while the session was being
@@ -183,7 +194,7 @@ class NativeEffectsEngine implements LiveEffectsEngine {
       // more (a newer play may already be running).
       if (halts != _halts) return;
       if (!active) {
-        _reportNotPlaying();
+        await _refuse();
         return;
       }
     }

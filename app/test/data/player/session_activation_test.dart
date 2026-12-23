@@ -236,6 +236,44 @@ void main() {
       },
     );
 
+    test('a halt during refusal cleanup silences the old throw', () async {
+      final held = _HeldRefusalPause();
+      final gates = <Completer<bool>>[];
+      final engine = JustAudioEngine(
+        audio: held,
+        activateSession: () {
+          final g = Completer<bool>();
+          gates.add(g);
+          return g.future;
+        },
+      );
+      addTearDown(engine.dispose);
+      final statuses = <EngineStatus>[];
+      final sub = engine.statuses.listen(statuses.add);
+      Object? failure;
+      final a = engine.play().then<void>(
+        (_) {},
+        onError: (Object e) {
+          failure = e;
+        },
+      );
+      held.holdNext = true;
+      gates[0].completeError(PlatformException(code: '560557684'));
+      await pumpEventQueue();
+      // A is cleaning up its refusal; the user pauses and plays again.
+      await engine.pause();
+      final b = engine.play();
+      gates[1].complete(true);
+      await b;
+      expect(held.playCalls, 1);
+      held.gate.complete();
+      await a;
+      await pumpEventQueue();
+      expect(failure, isNull, reason: 'the old attempt must not fail B');
+      expect(statuses.where((s) => !s.playing), isEmpty);
+      await sub.cancel();
+    });
+
     test(
       'without an activation (Android, Windows, Linux) it just plays',
       () async {
@@ -415,6 +453,31 @@ void main() {
       },
     );
 
+    test('a throwing repeat activation settles the prior play', () async {
+      var fail = false;
+      final channel = FakeAudioEngineChannel();
+      final engine = NativeEffectsEngine(
+        channel: channel,
+        effects: InMemoryPlaybackEffects(),
+        activateSession: () async {
+          if (fail) throw PlatformException(code: '560557684');
+          return true;
+        },
+      );
+      addTearDown(engine.dispose);
+      await engine.loadFile('/a.mp3');
+      var priorDone = false;
+      unawaited(engine.play().then((_) => priorDone = true));
+      await pumpEventQueue();
+      expect(priorDone, isFalse);
+      channel.calls.clear();
+      fail = true;
+      await expectLater(engine.play(), throwsA(isA<PlatformException>()));
+      await pumpEventQueue();
+      expect(priorDone, isTrue, reason: 'the earlier play ends');
+      expect(channel.calls, ['pause']);
+    });
+
     test('a refused activation does not play and the play ends', () async {
       final channel = FakeAudioEngineChannel();
       final engine = NativeEffectsEngine(
@@ -465,4 +528,18 @@ void main() {
       );
     }
   });
+}
+
+/// Its next pause waits for [gate] once [holdNext] is set.
+class _HeldRefusalPause extends ControlledAudio {
+  final gate = Completer<void>();
+  var holdNext = false;
+
+  @override
+  Future<void> pause() async {
+    final hold = holdNext;
+    holdNext = false;
+    await super.pause();
+    if (hold) await gate.future;
+  }
 }
