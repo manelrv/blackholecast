@@ -789,6 +789,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         _connectionLost(_lastResumeAt!);
         return;
       }
+      // The reload that failed must not go on to the engine (a caught
+      // speed write lets it pass its generation check otherwise).
+      _generation++;
+      _wantPlaying = false;
+      _sourceLoading = false;
       _clearReconnectWatch();
     }
     _update(

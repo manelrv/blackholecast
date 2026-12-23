@@ -2,10 +2,9 @@ import 'package:just_audio/just_audio.dart';
 
 const _ahead = Duration(minutes: 15);
 
-/// Android refills once less than this is left: a top-up about every minute
-/// instead of every few seconds (battery), so the connection rarely idles
-/// long (some networks and servers drop idle connections while the screen is
-/// off, I1).
+/// Android starts loading again once less than this is left (10 minutes
+/// before I1: the connection could sit idle for minutes, and some networks
+/// and servers drop idle connections while the screen is off).
 const _refillBelow = Duration(minutes: 14);
 
 /// Only used for streamed episodes, not downloaded files.
