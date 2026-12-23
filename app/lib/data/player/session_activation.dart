@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 
-/// Only iOS has the `AVAudioSession` that the app must keep active itself and
-/// whose media services can be reset. On macOS (the pinned `audio_session`
-/// has no `AVAudioSession` there) and elsewhere nothing changes: just_audio
-/// asks for audio focus before every play on Android, Windows and Linux.
+/// The session handling here is iOS only: it is the platform whose
+/// `AVAudioSession` the app keeps active itself and whose media services can
+/// be reset (the pinned `audio_session` has no `AVAudioSession` on macOS).
+/// Everywhere else nothing is added and playback starts as before.
 bool _isIos(TargetPlatform platform) => platform == TargetPlatform.iOS;
 
 /// How an engine activates the audio session before it plays: [activate] on

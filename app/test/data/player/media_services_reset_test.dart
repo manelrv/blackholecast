@@ -39,7 +39,10 @@ void main() {
         becomingNoisy: const Stream.empty(),
         mediaServicesWereReset: resets.stream,
         reconfigure: () async => log.add('reconfigure'),
-        reloadPaused: () async => log.add('reloadPaused'),
+        reloadPaused: (after) async {
+          await after;
+          log.add('reloadPaused');
+        },
       );
     });
     tearDown(() async {
@@ -88,7 +91,10 @@ void main() {
         becomingNoisy: const Stream.empty(),
         mediaServicesWereReset: resets.stream,
         reconfigure: () async => throw StateError('no session'),
-        reloadPaused: () async => log.add('reloadPaused'),
+        reloadPaused: (after) async {
+          await after;
+          log.add('reloadPaused');
+        },
       );
       await player.play(podcast, ep);
       await reset();
@@ -103,7 +109,10 @@ void main() {
         becomingNoisy: const Stream.empty(),
         mediaServicesWereReset: resets.stream,
         reconfigure: () async => throw StateError('no session'),
-        reloadPaused: () async => log.add('reloadPaused'),
+        reloadPaused: (after) async {
+          await after;
+          log.add('reloadPaused');
+        },
       );
       await player.playStation(
         const RadioStation(
@@ -126,7 +135,8 @@ void main() {
         becomingNoisy: const Stream.empty(),
         mediaServicesWereReset: resets.stream,
         reconfigure: () async => log.add('reconfigure'),
-        reloadPaused: () async {
+        reloadPaused: (after) async {
+          await after;
           if (fail) throw StateError('boom');
           log.add('reloadPaused');
         },
@@ -151,7 +161,7 @@ void main() {
           becomingNoisy: const Stream.empty(),
           mediaServicesWereReset: resets.stream,
           reconfigure: () => slow.future,
-          reloadPaused: () async {},
+          reloadPaused: (after) async {},
         );
         await player.play(podcast, ep);
         interruptions.add(
@@ -193,6 +203,7 @@ void main() {
     late ControlledAudio audio;
     late JustAudioEpisodePlayer player;
     final ep = episode('A');
+    late ControlledAudio outroAudio;
 
     setUp(() async {
       audio = ControlledAudio()..dataOnLoad = true;
@@ -237,7 +248,7 @@ void main() {
       expect(audio.playCalls, plays + 1);
     });
 
-    test('a reload inside the outro zone neither completes nor advances', () async {
+    Future<JustAudioEpisodePlayer> reloadedInOutro() async {
       // The duration is unknown while the episode plays; the reload learns it.
       final settings = FakePodcastPlaybackSettingsRepository()
         ..seed(
@@ -245,6 +256,7 @@ void main() {
           const PodcastPlaybackSettings(skipOutroSeconds: 60),
         );
       final a = ControlledAudio()..dataOnLoad = true;
+      outroAudio = a;
       final p = JustAudioEpisodePlayer(audio: a, podcastSettings: settings);
       addTearDown(p.dispose);
       final loading = p.play(podcast, episode('B'));
@@ -263,10 +275,34 @@ void main() {
       a.stateCtl.add(PlayerState(false, ProcessingState.ready));
       a.positionCtl.add(const Duration(seconds: 580));
       await pumpEventQueue();
-      expect(p.state.completed, isFalse);
+      expect(p.state.completed, isFalse, reason: 'outro suppressed');
       expect(p.state.playing, isFalse);
       expect(p.state.position, const Duration(seconds: 580));
       expect(a.playCalls, 1, reason: 'only the explicit first play');
+      return p;
+    }
+
+    test(
+      'a paused reload inside the outro zone suppresses the outro',
+      () async {
+        await reloadedInOutro();
+      },
+    );
+
+    test('the outro applies again once it plays', () async {
+      final p = await reloadedInOutro();
+      await p.resume();
+      outroAudio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      outroAudio.positionCtl.add(const Duration(seconds: 581));
+      await pumpEventQueue();
+      expect(p.state.completed, isTrue);
+    });
+
+    test('the outro applies again once the user seeks', () async {
+      final p = await reloadedInOutro();
+      await p.seek(const Duration(seconds: 585));
+      await pumpEventQueue();
+      expect(p.state.completed, isTrue);
     });
 
     test('does nothing for a station', () async {
@@ -357,6 +393,92 @@ void main() {
           );
           expect(audio.playCalls, 1, reason: 'only the explicit first play');
           unawaited(sub.cancel());
+        } finally {
+          unawaited(controller.dispose());
+          unawaited(player.dispose());
+          unawaited(resets.close());
+          unawaited(network.close());
+          time.flushMicrotasks();
+        }
+      });
+    });
+  }
+
+  // The reset ends what is pending at once: the network coming back or a retry
+  // completing while the session is being set up again loads and plays nothing.
+  for (final online in [false, true]) {
+    test('nothing loads or plays while the session is set up again '
+        '(online: $online)', () {
+      fakeAsync((time) {
+        const lostAt = Duration(minutes: 11);
+        const duration = Duration(hours: 1);
+        final audio = ControlledAudio()..dataOnLoad = true;
+        final network = StreamController<List<ConnectivityResult>>.broadcast();
+        final player = JustAudioEpisodePlayer(
+          audio: audio,
+          network: ConnectivityNetworkStatus.withSource(
+            check: () async => [
+              online ? ConnectivityResult.wifi : ConnectivityResult.none,
+            ],
+            changes: network.stream,
+          ),
+        );
+        final resets = StreamController<void>();
+        final reconfigure = Completer<void>();
+        final controller = AudioSessionController(
+          player,
+          interruptions: const Stream.empty(),
+          becomingNoisy: const Stream.empty(),
+          mediaServicesWereReset: resets.stream,
+          reconfigure: () => reconfigure.future,
+          reloadPaused: player.reloadPaused,
+        );
+        try {
+          unawaited(player.play(podcast, episode('held')));
+          time.flushMicrotasks();
+          audio.setUrlCompleters.single.complete(duration);
+          time.flushMicrotasks();
+          audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+          time.flushMicrotasks();
+          audio.errorCtl.add(
+            PlayerException(
+              0,
+              'Connection timed out',
+              0,
+              networkFailurePosition: lostAt,
+            ),
+          );
+          time.flushMicrotasks();
+          expect(player.state.waitingForNetwork, isTrue);
+          final loads = audio.setUrlCalls.length;
+
+          resets.add(null);
+          time.flushMicrotasks();
+          // Reconfigure is still pending: the network returns, retries are due
+          // and the retry in flight (if any) completes.
+          network.add([ConnectivityResult.mobile]);
+          time.flushMicrotasks();
+          for (final c in audio.setUrlCompleters.skip(1)) {
+            if (!c.isCompleted) c.complete(duration);
+          }
+          time.flushMicrotasks();
+          time.elapse(const Duration(minutes: 1));
+          expect(audio.setUrlCalls.length, loads);
+          expect(audio.playCalls, 1);
+
+          reconfigure.complete();
+          time.flushMicrotasks();
+          for (final c in audio.setUrlCompleters.skip(loads)) {
+            if (!c.isCompleted) c.complete(duration);
+          }
+          time.flushMicrotasks();
+          time.elapse(const Duration(minutes: 11));
+          expect(audio.setUrlCalls.length, loads + 1, reason: 'the rebuild');
+          expect(audio.initialPositions.last, lostAt);
+          expect(player.state.position, lostAt);
+          expect(player.state.error, isNull);
+          expect(player.state.playing, isFalse);
+          expect(audio.playCalls, 1);
         } finally {
           unawaited(controller.dispose());
           unawaited(player.dispose());

@@ -899,32 +899,47 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// for a station, nothing loaded, a completed or failed episode (Play
   /// loads those afresh).
   @override
-  Future<void> reloadPaused() {
+  Future<void> reloadPaused([Future<void>? after]) async {
     final podcast = _state.podcast;
     final episode = _state.episode;
     if (_disposed || podcast == null || episode == null || _station != null) {
-      return Future.value();
+      return;
     }
     // A lost connection (waiting for the network, or a retry in flight): the
     // reconnect ends here, with no new loss published and no engine stop; it
     // resumes from the position it was lost at, not from a live clock.
     final lost =
         _state.error is AudioConnectionLost || _state.waitingForNetwork;
-    if (_state.completed || (_state.error != null && !lost)) {
-      return Future.value();
-    }
+    if (_state.completed || (_state.error != null && !lost)) return;
     final at = !lost
         ? null
         : (_state.error is AudioConnectionLost
               ? _state.position
               : (_lastResumeAt ?? _state.position));
+    // Everything pending ends now, before anything is awaited: the network
+    // coming back, a retry or a play waiting for the session must not load
+    // or play meanwhile.
     _clearReconnectWatch();
     _wantPlaying = false;
     _startTimer?.cancel();
-    if (_state.playing || _state.loading) {
-      _update((s) => s.copyWith(playing: false));
+    final generation = ++_generation;
+    unawaited(_engine.pause().catchError((Object _) {}));
+    _update(
+      (s) => s.copyWith(
+        playing: false,
+        waitingForNetwork: false,
+        clearError: lost,
+      ),
+    );
+    if (after != null) {
+      try {
+        await after;
+      } catch (_) {
+        // The caller's own failure; the episode is rebuilt all the same.
+      }
+      if (_disposed || generation != _generation) return;
     }
-    return _reload(podcast, episode, at: at, paused: true);
+    await _reload(podcast, episode, at: at, paused: true);
   }
 
   /// Loads [episode] again at the last trusted position, keeping the state
@@ -1636,13 +1651,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     }
     _wantPlaying = true;
     _holdOutro = false;
-    // The intent to play shows at once (as a load does), so anything that
-    // interrupts before the engine reports playing (an interruption while the
-    // session is activating) pauses it; the engine says otherwise if it
-    // cannot play.
-    if (_state.episode != null && !_state.playing) {
-      _update((s) => s.copyWith(playing: true));
-    }
     _scheduleStartDeadline(_generation);
     _startPlayback();
     return Future.value();

@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:audio_session/audio_session.dart';
-import 'package:blackholecast/data/player/audio_session_controller.dart';
 import 'package:blackholecast/data/player/just_audio_engine.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/data/player/native_effects_engine.dart';
@@ -88,7 +86,7 @@ void main() {
       await start;
       await pumpEventQueue();
       expect(audio.playCalls, 0);
-      expect(statuses.last.playing, isFalse);
+      expect(statuses.where((s) => s.playing), isEmpty);
       await sub.cancel();
     });
 
@@ -100,30 +98,17 @@ void main() {
     });
 
     test(
-      'an interruption while a resume waits for the session pauses it',
+      'a refused activation during a pending resume plays nothing',
       () async {
         final gate = Completer<bool>();
         var deferActivation = false;
-        var activations = 0;
         final engine = JustAudioEngine(
           audio: audio,
-          activateSession: () {
-            activations++;
-            return deferActivation ? gate.future : Future.value(true);
-          },
+          activateSession: () =>
+              deferActivation ? gate.future : Future.value(true),
         );
         final player = JustAudioEpisodePlayer(audio: audio, engine: engine);
-        final interruptions = StreamController<AudioInterruptionEvent>();
-        final controller = AudioSessionController(
-          player,
-          interruptions: interruptions.stream,
-          becomingNoisy: const Stream.empty(),
-        );
-        addTearDown(() async {
-          await controller.dispose();
-          await interruptions.close();
-          await player.dispose();
-        });
+        addTearDown(player.dispose);
         final loading = player.play(podcast, episode('A'));
         await pumpEventQueue();
         audio.setUrlCompleters.single.complete(const Duration(hours: 1));
@@ -134,21 +119,94 @@ void main() {
         await player.pause();
         audio.stateCtl.add(PlayerState(false, ProcessingState.ready));
         await pumpEventQueue();
-        expect(player.state.playing, isFalse);
 
+        // A call is active: the system refuses the activation.
         deferActivation = true;
         await player.resume();
-        expect(activations, 2);
-        interruptions.add(
-          AudioInterruptionEvent(true, AudioInterruptionType.pause),
-        );
-        await pumpEventQueue();
-        gate.complete(true);
+        gate.complete(false);
         await pumpEventQueue();
         expect(audio.playCalls, 1, reason: 'only the first play');
         expect(player.state.playing, isFalse);
       },
     );
+
+    test('resume cannot report playing and naturally completed', () async {
+      audio.dataOnLoad = true;
+      final engine = engine0();
+      final player = JustAudioEpisodePlayer(audio: audio, engine: engine);
+      addTearDown(player.dispose);
+      final loading = player.play(podcast, episode('A'));
+      await pumpEventQueue();
+      audio.setUrlCompleters.single.complete(const Duration(hours: 1));
+      await loading;
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      audio.positionCtl.add(const Duration(minutes: 59));
+      await pumpEventQueue();
+      audio.stateCtl.add(PlayerState(true, ProcessingState.completed));
+      await pumpEventQueue();
+      expect(player.state.completed, isTrue);
+      await player.resume();
+      await pumpEventQueue();
+      expect(
+        player.state.completed && player.state.playing,
+        isFalse,
+        reason: 'a completed episode is never also playing',
+      );
+    });
+
+    test('a stale activation has no effect on a newer play', () async {
+      final gates = <Completer<bool>>[];
+      final engine = JustAudioEngine(
+        audio: audio,
+        activateSession: () {
+          final g = Completer<bool>();
+          gates.add(g);
+          return g.future;
+        },
+      );
+      addTearDown(engine.dispose);
+      final statuses = <EngineStatus>[];
+      final sub = engine.statuses.listen(statuses.add);
+      final a = engine.play();
+      await engine.pause();
+      final b = engine.play();
+      gates[1].complete(true);
+      await b;
+      expect(audio.playCalls, 1);
+      final pauses = audio.pauseCalls;
+      final seen = statuses.length;
+      // A's late answer, refused or not, changes nothing.
+      gates[0].complete(false);
+      await a;
+      await pumpEventQueue();
+      expect(audio.playCalls, 1);
+      expect(audio.pauseCalls, pauses);
+      expect(statuses.length, seen);
+      await sub.cancel();
+    });
+
+    for (final (name, halt)
+        in <(String, Future<void> Function(JustAudioEngine))>[
+          ('stop', (e) => e.stop()),
+          ('a URL load', (e) => e.loadUrl('https://x.test/a.mp3')),
+          ('a file load', (e) => e.loadFile('/a.mp3')),
+          ('a live load', (e) => e.loadLive('https://x.test/live')),
+          ('dispose', (e) => e.dispose()),
+        ]) {
+      test('$name during the activation cancels that play', () async {
+        final gate = Completer<bool>();
+        final engine = JustAudioEngine(
+          audio: audio,
+          activateSession: () => gate.future,
+        );
+        final start = engine.play();
+        unawaited(halt(engine));
+        gate.complete(true);
+        await start;
+        await pumpEventQueue();
+        expect(audio.playCalls, 0);
+      });
+    }
 
     test(
       'without an activation (Android, Windows, Linux) it just plays',
@@ -236,9 +294,67 @@ void main() {
       await start;
       await pumpEventQueue();
       expect(channel.calls, ['pause']);
-      expect(statuses.last.playing, isFalse);
+      expect(statuses.where((s) => s.playing), isEmpty);
       await sub.cancel();
     });
+
+    test('a stale activation has no effect on a newer play', () async {
+      final gates = <Completer<bool>>[];
+      final channel = FakeAudioEngineChannel();
+      final engine = NativeEffectsEngine(
+        channel: channel,
+        effects: InMemoryPlaybackEffects(),
+        activateSession: () {
+          final g = Completer<bool>();
+          gates.add(g);
+          return g.future;
+        },
+      );
+      addTearDown(engine.dispose);
+      await engine.loadFile('/a.mp3');
+      channel.calls.clear();
+      final statuses = <EngineStatus>[];
+      final sub = engine.statuses.listen(statuses.add);
+      final a = engine.play();
+      await engine.pause();
+      unawaited(engine.play());
+      gates[1].complete(true);
+      await pumpEventQueue();
+      expect(channel.calls, ['pause', 'play']);
+      final seen = statuses.length;
+      gates[0].complete(false);
+      await a;
+      await pumpEventQueue();
+      expect(channel.calls, ['pause', 'play']);
+      expect(statuses.length, seen);
+      await sub.cancel();
+    });
+
+    for (final (name, halt)
+        in <(String, Future<void> Function(NativeEffectsEngine))>[
+          ('stop', (e) => e.stop()),
+          ('a load', (e) => e.loadFile('/b.mp3')),
+          ('dispose', (e) => e.dispose()),
+        ]) {
+      test('$name during the activation cancels that play', () async {
+        final gate = Completer<bool>();
+        final channel = FakeAudioEngineChannel();
+        final engine = NativeEffectsEngine(
+          channel: channel,
+          effects: InMemoryPlaybackEffects(),
+          activateSession: () => gate.future,
+        );
+        addTearDown(engine.dispose);
+        await engine.loadFile('/a.mp3');
+        final start = engine.play();
+        await halt(engine);
+        channel.calls.clear();
+        gate.complete(true);
+        await start;
+        await pumpEventQueue();
+        expect(channel.calls, isNot(contains('play')));
+      });
+    }
 
     test('a refused activation does not play and the play ends', () async {
       final channel = FakeAudioEngineChannel();

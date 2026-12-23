@@ -17,9 +17,10 @@ import '../../domain/episode_player.dart';
 /// - Duck interruptions are ignored: the player has no volume control.
 /// - Headphones unplugged ([becomingNoisy]) pauses and cancels any pending
 ///   resume.
-/// - Media services reset (iOS, macOS; [mediaServicesWereReset]): the system
-///   destroyed its audio objects. [reconfigure] sets the session up again
-///   (configuration and activation), then an episode is reloaded at its
+/// - Media services reset (iOS only; [mediaServicesWereReset]): the system
+///   destroyed its audio objects. What is pending (a reconnect, a play) ends
+///   at once; [reconfigure] sets the session up again (configuration and
+///   activation; its failure is ignored); then an episode is reloaded at its
 ///   position **paused** ([reloadPaused]; no audio starts without Play) and a
 ///   station is paused (Play reconnects it). Nothing loaded: only the session.
 ///
@@ -43,7 +44,7 @@ class AudioSessionController {
 
   final EpisodePlayer _player;
   final Future<void> Function()? _reconfigure;
-  final Future<void> Function()? _reloadPaused;
+  final Future<void> Function(Future<void> after)? _reloadPaused;
   late final List<StreamSubscription<Object?>> _subs;
 
   /// The load that an interruption paused and that should resume after it.
@@ -79,23 +80,30 @@ class AudioSessionController {
 
   Future<void> _onReset() async {
     _resumeLoad = null;
-    // Whatever happens to the session, what was playing ends paused: a play
-    // goes through the normal activation later.
+    // What is pending (a reconnect, a play) ends now; the session is set up
+    // again; then what was loaded is rebuilt paused. Whatever happens to the
+    // session, what was playing ends paused: a play goes through the normal
+    // activation later.
+    final reconfigured = Completer<void>();
+    Future<void> rebuilt = Future.value();
+    try {
+      final s = _player.state;
+      if (s.station != null) {
+        rebuilt = _player.pause();
+      } else if (s.episode != null) {
+        rebuilt = _reloadPaused?.call(reconfigured.future) ?? rebuilt;
+      }
+    } catch (_) {
+      // The player reports its own errors in its state.
+    }
+    final guarded = rebuilt.then((_) {}, onError: (Object _) {});
     try {
       await _reconfigure?.call();
     } catch (_) {
       // The next play activates the session again.
     }
-    try {
-      final s = _player.state;
-      if (s.station != null) {
-        await _player.pause();
-      } else if (s.episode != null) {
-        await _reloadPaused?.call();
-      }
-    } catch (_) {
-      // The player reports its own errors in its state.
-    }
+    reconfigured.complete();
+    await guarded;
   }
 
   void _onNoisy() {

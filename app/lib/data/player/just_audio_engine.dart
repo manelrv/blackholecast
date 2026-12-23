@@ -17,7 +17,7 @@ import 'playback_engine.dart';
 /// same position, no reload; bounded by [flushTimeout]). The time ExoPlayer removes is reported as
 /// [trimmed].
 ///
-/// With [activateSession] (iOS, macOS) every [play] activates the audio
+/// With [activateSession] (iOS only) every [play] activates the audio
 /// session first: just_audio skips its own activation when it already
 /// believes it plays, which leaves Play silent after iOS deactivated the
 /// session.
@@ -341,8 +341,10 @@ class JustAudioEngine implements LiveStreamEngine {
       final halts = _halts;
       final active = await activate();
       // A pause, stop, load or dispose that came while the session was being
-      // activated cancels this play, like a refused activation.
-      if (!active || halts != _halts) {
+      // activated cancels this play, and nothing it finds out matters any
+      // more (a newer play may already be running).
+      if (halts != _halts) return;
+      if (!active) {
         // Whatever just_audio believed, nothing plays: say so.
         await _audio.pause();
         if (!_refused.isClosed) {

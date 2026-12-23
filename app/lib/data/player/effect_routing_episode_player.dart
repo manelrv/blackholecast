@@ -273,7 +273,7 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// The same engine rebuilds the source, paused: a reset of the media
   /// services loses what the engines hold, not the choice between them.
   @override
-  Future<void> reloadPaused() => _core.reloadPaused();
+  Future<void> reloadPaused([Future<void>? after]) => _core.reloadPaused(after);
 
   @override
   Future<void> seek(Duration position) => _core.seek(position);

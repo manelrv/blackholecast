@@ -166,8 +166,10 @@ class NativeEffectsEngine implements LiveEffectsEngine {
       final halts = _halts;
       final active = await activate();
       // A pause, stop, load or dispose that came while the session was being
-      // activated cancels this play, like a refused activation.
-      if (!active || halts != _halts || _disposed) {
+      // activated cancels this play, and nothing it finds out matters any
+      // more (a newer play may already be running).
+      if (halts != _halts) return;
+      if (!active) {
         if (!_statuses.isClosed) {
           _statuses.add(const EngineStatus(playing: false));
         }
