@@ -96,7 +96,7 @@ func TestLoginMailPageShowsTodaysCountAndTheCap(t *testing.T) {
 		if got := mailTodayLine.FindStringSubmatch(body); got == nil || got[1] != "2" || got[2] != "80" {
 			t.Errorf("count line = %v\n%s", got, body)
 		}
-		for _, want := range []string{`action="/login-mail/cap"`, `name="daily_cap"`, `value="80"`, `name="csrf"`, "Resend"} {
+		for _, want := range []string{`action="/login-mail/cap"`, `name="daily_cap"`, `value="80"`, `name="csrf"`, "the mail provider", "this cap protects that quota", "review account"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("page lacks %s:\n%s", want, body)
 			}
