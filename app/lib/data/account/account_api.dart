@@ -356,6 +356,8 @@ class AccountApi implements SyncTransport, TranscriptTransport {
         return const AccountException(AccountFailureKind.codeExpired);
       case (429, 'too_many_attempts'):
         return const AccountException(AccountFailureKind.tooManyAttempts);
+      case (429, 'login_mail_limit'):
+        return const AccountException(AccountFailureKind.loginMailLimit);
       // Any 429 is a rate limit, whatever its body says.
       case (429, _):
         return AccountException(

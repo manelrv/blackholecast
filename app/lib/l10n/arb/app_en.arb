@@ -1796,6 +1796,10 @@
   "@accountErrorAccountsUnavailable": {
     "description": "Account error: no database on the server."
   },
+  "accountErrorLoginMailLimit": "We can't send sign-in codes right now. Please try again tomorrow.",
+  "@accountErrorLoginMailLimit": {
+    "description": "Sign-in error: the server used up its daily budget of sign-in emails; nobody can get a code until the next day (UTC)."
+  },
   "accountErrorMailFailed": "We could not send the email. Try again in a moment.",
   "@accountErrorMailFailed": {
     "description": "Sign-in error: the mail provider failed."

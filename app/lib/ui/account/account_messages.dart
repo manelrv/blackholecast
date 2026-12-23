@@ -23,6 +23,7 @@ String accountErrorMessage(AppLocalizations l10n, AccountException error) =>
             : l10n.accountErrorRateLimitedIn(
                 accountWaitText(l10n, error.retryAfter!),
               ),
+      AccountFailureKind.loginMailLimit => l10n.accountErrorLoginMailLimit,
       AccountFailureKind.mailUnavailable => l10n.accountErrorMailUnavailable,
       AccountFailureKind.accountsUnavailable =>
         l10n.accountErrorAccountsUnavailable,
