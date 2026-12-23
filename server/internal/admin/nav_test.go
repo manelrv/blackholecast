@@ -33,7 +33,7 @@ func fullSite(t *testing.T, st *storetest.Fake) *site {
 	t.Helper()
 	s := &site{t: t, st: st, issuer: accesstest.New(t), logs: &bytes.Buffer{}}
 	h, err := admin.New(admin.Config{
-		Host: host, Verifier: s.issuer.Verifier(t, "maintainer@example.com"), Store: st, MinBuilds: st, Shares: st,
+		Host: host, Verifier: s.issuer.Verifier(t, "maintainer@example.com"), Store: st, MinBuilds: st, Shares: st, LoginMail: st,
 		Now: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(s.logs, nil)),
 	})
 	if err != nil {
@@ -55,10 +55,10 @@ func TestEveryPageLinksToEverySection(t *testing.T) {
 	if _, _, err := st.UpsertShare(context.Background(), store.Share{Code: "abcdefgh2", Kind: "radio", StationID: "curated:x", Title: "Radio"}, now); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/", "/shares", "/min-build"}
+	want := []string{"/", "/shares", "/min-build", "/login-mail"}
 	for _, p := range []string{
 		"/", "/announcements/new", "/announcements/one/edit", "/announcements/one/delete",
-		"/min-build", "/shares", "/shares/takedown?code=abcdefgh2", "/shares/takedown?code=nope",
+		"/min-build", "/shares", "/login-mail", "/shares/takedown?code=abcdefgh2", "/shares/takedown?code=nope",
 	} {
 		rec := s.do(req{path: p})
 		if rec.Code != 200 && rec.Code != 422 {

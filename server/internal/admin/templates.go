@@ -49,6 +49,15 @@ const pageTemplates = `
 <form method="get" action="/shares/takedown"><label>Code <input type="text" name="code" value="{{.Code}}" maxlength="64" required></label> <button type="submit">Look up</button></form>
 {{template "foot"}}{{end}}
 
+{{define "loginmail"}}{{template "head"}}
+<h1>Login emails</h1>
+<p>Signed in as {{emailOff}}{{.Email}}{{emailOn}}.</p>
+<p>Every sign-in code is an email through Resend, whose free plan sends 100 emails a day. The whole server sends at most this many login code emails per UTC day; over it, sign-in codes are refused until midnight UTC (people who already have a code can still use it). One email goes to the report address when 80 % of the cap is reached and another when it is hit, each at most once a day. The default is 80, which leaves room on the plan's 100 for the daily report and these alerts. A change applies to the next code requested.</p>
+<p id="login-mail-today">Login code emails today (UTC): {{.Today}} of {{.Cap}}</p>
+{{if .Error}}<p class="error" id="err-cap" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/login-mail/cap"><input type="hidden" name="csrf" value="{{.CSRF}}"><label>Daily cap <input type="text" name="daily_cap" value="{{.CapTyped}}" inputmode="numeric" maxlength="6"></label> <button type="submit">Save</button></form>
+{{template "foot"}}{{end}}
+
 {{define "takedown"}}{{template "head"}}
 <h1>Take down share</h1>
 <p>Take down <code>{{.Code}}</code>: {{.Kind}} <strong>{{.Title}}</strong>{{if .Podcast}} (podcast: {{.Podcast}}){{end}}? Its page, data and cover answer 410 Gone from now on and the code is never used again. A copy cached before this may still be served: the page for up to five minutes, the cover for up to a day, in browsers and in Cloudflare. If it is urgent, purge <code>https://share.blackholecast.com/{{.Code}}</code> and <code>https://share.blackholecast.com/{{.Code}}/cover</code> in Cloudflare. This cannot be undone.</p>

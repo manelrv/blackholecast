@@ -37,10 +37,13 @@ type Config struct {
 	InvalidateMinBuilds func()
 	// Shares enables the shares page, where a share link is taken down by its
 	// code (nil: no page and no link).
-	Shares  store.ShareStore
-	Now     func() time.Time // default time.Now
-	Logger  *slog.Logger     // receives the audit lines; default slog.Default()
-	Timeout time.Duration    // deadline of each request, so a stuck store call frees its connection; default 5 s
+	Shares store.ShareStore
+	// LoginMail enables the login mail page, where the global daily cap on
+	// login code emails is shown and set (nil: no page and no link).
+	LoginMail store.LoginMailStore
+	Now       func() time.Time // default time.Now
+	Logger    *slog.Logger     // receives the audit lines; default slog.Default()
+	Timeout   time.Duration    // deadline of each request, so a stuck store call frees its connection; default 5 s
 }
 
 const (
@@ -57,6 +60,7 @@ type server struct {
 	mb            store.MinBuildStore
 	invalidateMin func()
 	sh            store.ShareStore
+	lm            store.LoginMailStore
 	tpl           *template.Template
 	now           func() time.Time
 	log           *slog.Logger
@@ -92,6 +96,7 @@ func New(c Config) (http.Handler, error) {
 	}
 	s.mb, s.invalidateMin = c.MinBuilds, c.InvalidateMinBuilds
 	s.sh = c.Shares
+	s.lm = c.LoginMail
 	if s.invalidateMin == nil {
 		s.invalidateMin = func() {}
 	}
@@ -121,6 +126,10 @@ func New(c Config) (http.Handler, error) {
 		mux.HandleFunc("GET /shares/takedown", s.guard(s.confirmTakedown))
 		mux.HandleFunc("POST /shares/takedown", s.guard(s.takeDown))
 		mux.HandleFunc("POST /shares/cap", s.guard(s.setCap))
+	}
+	if s.lm != nil {
+		mux.HandleFunc("GET /login-mail", s.guard(s.loginMail))
+		mux.HandleFunc("POST /login-mail/cap", s.guard(s.setLoginMailCap))
 	}
 	// Authentication comes before routing: a request without a valid token
 	// gets the same 403 whatever the path or method.
@@ -522,6 +531,9 @@ func (s *server) navFunc() func() template.HTML {
 	}
 	if s.mb != nil {
 		links = append(links, struct{ href, label string }{"/min-build", "Minimum app build"})
+	}
+	if s.lm != nil {
+		links = append(links, struct{ href, label string }{"/login-mail", "Login emails"})
 	}
 	var b strings.Builder
 	b.WriteString(`<nav aria-label="Backoffice">`)
