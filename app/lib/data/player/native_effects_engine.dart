@@ -187,6 +187,8 @@ class NativeEffectsEngine implements LiveEffectsEngine {
         // attempt's outcome, an exception too, matters no more.
         if (halts != _halts) return;
         await _refuse();
+        // A pause or play during the cleanup makes this refusal stale too.
+        if (halts != _halts) return;
         rethrow;
       }
       // A pause, stop, load or dispose that came while the session was being

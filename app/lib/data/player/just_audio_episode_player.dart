@@ -903,8 +903,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// for a station, nothing loaded, a completed episode or one with an error
   /// other than a lost connection: Play takes its existing path for those (a
   /// natural completion without an outro latch, error or abandonment goes
-  /// through the engine's play, as before). Playback-state updates (completion included) are suppressed
-  /// from the call on; a dispose while waiting for [after] releases the wait.
+  /// through the engine's play, as before). Playback-state updates (completion
+  /// included) are suppressed while waiting for [after]; a dispose while
+  /// waiting releases the wait.
   @override
   Future<void> reloadPaused([Future<void>? after]) async {
     final podcast = _state.podcast;

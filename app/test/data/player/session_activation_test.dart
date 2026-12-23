@@ -323,6 +323,39 @@ void main() {
   });
 
   group('the effects engine', () {
+    test('a halt during refusal cleanup silences the old throw', () async {
+      final channel = _HeldNativeRefusalPause();
+      var activations = 0;
+      final engine = NativeEffectsEngine(
+        channel: channel,
+        effects: InMemoryPlaybackEffects(),
+        activateSession: () async {
+          if (++activations == 2) throw PlatformException(code: '560557684');
+          return true;
+        },
+      );
+      addTearDown(engine.dispose);
+      await engine.loadFile('/a.mp3');
+      unawaited(engine.play());
+      await pumpEventQueue();
+
+      channel.calls.clear();
+      final refusal = engine.play().then<Object?>(
+        (_) => null,
+        onError: (Object error) => error,
+      );
+      await pumpEventQueue();
+      expect(channel.calls, ['pause']);
+
+      await engine.pause();
+      unawaited(engine.play());
+      await pumpEventQueue();
+      expect(channel.calls, ['pause', 'pause', 'play']);
+
+      channel.reply.complete();
+      expect(await refusal, isNull);
+    });
+
     test('activates the session before the channel plays', () async {
       final channel = FakeAudioEngineChannel();
       final engine = NativeEffectsEngine(
@@ -531,6 +564,18 @@ void main() {
 }
 
 /// Its next pause waits for [gate] once [holdNext] is set.
+class _HeldNativeRefusalPause extends FakeAudioEngineChannel {
+  final reply = Completer<void>();
+  var _pauseCount = 0;
+
+  @override
+  Future<void> pause() async {
+    final hold = ++_pauseCount == 1;
+    await super.pause();
+    if (hold) await reply.future;
+  }
+}
+
 class _HeldRefusalPause extends ControlledAudio {
   final gate = Completer<void>();
   var holdNext = false;
