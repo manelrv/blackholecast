@@ -2,13 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../data/errors/error_kind.dart';
 import '../domain/recent_errors.dart';
 
 /// Global hooks for errors nothing else caught (T17 of
 /// `odd/tasks/launch-fixes.md`, S15, S21): each one prints one line to the
-/// device log (type and message: the log stays on the device) and, when a
-/// [store] is given, records its type name only, never the message. No
-/// service, nothing is sent anywhere.
+/// device log (type and message; the app sends nothing, but a user can export
+/// the device log, for example in a bug report) and, when a [store] is given,
+/// records its kind only (`errorKind`), never the message. No service.
+///
+/// Both hooks call the handler that was set before them whatever the
+/// telemetry does, and return its value.
 ///
 /// - `FlutterError.onError` (framework errors: build, layout, gestures): the
 ///   handler that was set (by default `FlutterError.presentError`) still runs,
@@ -24,14 +28,28 @@ void installErrorHooks({
   RecentErrorStore? store,
   PlatformDispatcher? dispatcher,
 }) {
+  // Telemetry is best effort: nothing in it may change what happens to the
+  // error afterwards, so it swallows its own failures (a message that cannot
+  // be described, a store that throws or rejects).
   void report(String origin, Object error) {
-    debugPrint(
-      '$origin ${errorKind(error)}: '
-      '${error.toString().replaceAll(RegExp(r'\s+'), ' ')}',
-    );
-    if (store != null) {
-      unawaited(store.record(source: ErrorSource.app, kind: errorKind(error)));
-    }
+    try {
+      String text;
+      try {
+        text = error.toString().replaceAll(RegExp(r'\s+'), ' ');
+      } catch (_) {
+        text = '(no description)';
+      }
+      debugPrint('$origin ${errorKind(error)}: $text');
+    } catch (_) {}
+    try {
+      if (store != null) {
+        unawaited(
+          store
+              .record(source: ErrorSource.app, kind: errorKind(error))
+              .catchError((Object _) {}),
+        );
+      }
+    } catch (_) {}
   }
 
   final previousFlutter = FlutterError.onError;

@@ -9,6 +9,7 @@ import 'app/bootstrap.dart';
 import 'app/error_hooks.dart';
 import 'app/platform_services.dart';
 import 'app/startup_error.dart';
+import 'data/errors/error_kind.dart';
 import 'data/errors/file_recent_error_store.dart';
 import 'data/file_drop/method_channel_file_drop_source.dart';
 import 'data/network/windows_tls.dart';

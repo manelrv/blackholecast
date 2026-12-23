@@ -1,4 +1,5 @@
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
+import 'package:blackholecast/domain/recent_errors.dart';
 import 'package:blackholecast/domain/local_files.dart' show localFilesFeedUrl;
 import 'package:blackholecast/domain/radio_station.dart';
 import 'package:fake_async/fake_async.dart';
@@ -178,6 +179,24 @@ void main() {
     });
   });
 
+  for (final broken in <RecentErrorStore>[
+    _ThrowingStore(),
+    _RejectingStore(),
+  ]) {
+    test('a recorder that fails (${broken.runtimeType}) does not stop the '
+        'error being published', () async {
+      final p = JustAudioEpisodePlayer(audio: audio, recentErrors: broken);
+      addTearDown(p.dispose);
+      final f = p.play(podcast, episode('A'));
+      await pumpEventQueue();
+      audio.setUrlCompleters.last.completeError(PlayerException(1, 'nope', 0));
+      await f;
+      await pumpEventQueue();
+      expect(p.state.error, 'nope');
+      expect(p.state.loading, isFalse);
+    });
+  }
+
   test('a player without a store still publishes the error', () async {
     final p = JustAudioEpisodePlayer(audio: audio);
     addTearDown(p.dispose);
@@ -187,4 +206,22 @@ void main() {
     await f;
     expect(p.state.error, 'nope');
   });
+}
+
+class _ThrowingStore extends FakeRecentErrorStore {
+  @override
+  Future<void> record({
+    required ErrorSource source,
+    required String kind,
+    String? code,
+  }) => throw StateError('store broken');
+}
+
+class _RejectingStore extends FakeRecentErrorStore {
+  @override
+  Future<void> record({
+    required ErrorSource source,
+    required String kind,
+    String? code,
+  }) async => throw StateError('store rejected');
 }

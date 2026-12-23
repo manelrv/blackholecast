@@ -89,4 +89,49 @@ void main() {
     expect(store.entries.single.kind, isNot(contains('http')));
     expect(store.entries.single.source, ErrorSource.app);
   });
+
+  test(
+    'a failing description or store never changes what happens next',
+    () async {
+      for (final store in [_ThrowingStore(), _RejectingStore()]) {
+        FlutterError.onError = presented.add;
+        PlatformDispatcher.instance.onError = (error, stack) => true;
+        installErrorHooks(store: store);
+        final details = FlutterErrorDetails(exception: _BrokenDescription());
+        FlutterError.onError!(details);
+        expect(presented.last, details);
+        expect(
+          PlatformDispatcher.instance.onError!(
+            _BrokenDescription(),
+            StackTrace.empty,
+          ),
+          isTrue,
+        );
+        await pumpEventQueue();
+      }
+    },
+  );
+}
+
+class _BrokenDescription implements Exception {
+  @override
+  String toString() => throw StateError('no description');
+}
+
+class _ThrowingStore extends FakeRecentErrorStore {
+  @override
+  Future<void> record({
+    required ErrorSource source,
+    required String kind,
+    String? code,
+  }) => throw StateError('store broken');
+}
+
+class _RejectingStore extends FakeRecentErrorStore {
+  @override
+  Future<void> record({
+    required ErrorSource source,
+    required String kind,
+    String? code,
+  }) async => throw StateError('store rejected');
 }

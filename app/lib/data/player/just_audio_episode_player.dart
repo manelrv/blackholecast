@@ -16,6 +16,7 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/radio_station.dart';
 import '../../domain/recent_errors.dart';
 import '../../domain/sponsor_chapters.dart';
+import '../errors/error_kind.dart';
 import 'just_audio_engine.dart';
 import 'playback_engine.dart';
 import 'playback_mapping.dart';
@@ -150,11 +151,18 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   void _recordError(Object error) {
     final store = _recentErrors;
     if (store == null) return;
-    final (:kind, :code) = errorKindAndCode(error);
-    final key = '$kind $code';
-    if (key == _recordedError) return;
-    _recordedError = key;
-    unawaited(store.record(source: ErrorSource.player, kind: kind, code: code));
+    // Recording is best effort: whatever it does, the error is published.
+    try {
+      final (:kind, :code) = errorKindAndCode(error);
+      final key = '$kind $code';
+      if (key == _recordedError) return;
+      _recordedError = key;
+      unawaited(
+        store
+            .record(source: ErrorSource.player, kind: kind, code: code)
+            .catchError((Object _) {}),
+      );
+    } catch (_) {}
   }
 
   final StreamResolver _streamResolver;

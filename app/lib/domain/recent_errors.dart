@@ -27,10 +27,11 @@ class RecentError {
   final DateTime time;
   final ErrorSource source;
 
-  /// A type name, see [errorKind].
+  /// One of [recentErrorKinds].
   final String kind;
 
-  /// A short token such as a platform error code, see [errorCode].
+  /// A short token (see [isValidErrorCode]) from a typed field such as the
+  /// code of a `PlayerException`.
   final String? code;
 
   @override
@@ -62,24 +63,45 @@ abstract interface class RecentErrorStore {
   Future<List<RecentError>> recent();
 }
 
-/// The type name of [error], safe to store: letters, digits, `_` and `$`
-/// only (no generic arguments), at most 64 characters.
-String errorKind(Object error) =>
-    sanitizeErrorKind(error.runtimeType.toString());
+/// The kinds an entry can have: a fixed list of names chosen by us, so no
+/// exception can put its own text in the record. `Error`, `Exception` and
+/// `Other` are the catch-alls (see `errorKind` in `data/errors/error_kind.dart`).
+const recentErrorKinds = <String>{
+  'AudioConnectionLost',
+  'AudioStartTimeout',
+  'LocalFileUnavailable',
+  'PlayerException',
+  'PlayerInterruptedException',
+  'PlatformException',
+  'MissingPluginException',
+  'FormatException',
+  'StateError',
+  'ArgumentError',
+  'RangeError',
+  'TypeError',
+  'NoSuchMethodError',
+  'UnsupportedError',
+  'UnimplementedError',
+  'AssertionError',
+  'TimeoutException',
+  'SocketException',
+  'HttpException',
+  'HandshakeException',
+  'TlsException',
+  'FileSystemException',
+  'ClientException',
+  'OutOfMemoryError',
+  'StackOverflowError',
+  'ConcurrentModificationError',
+  'Error',
+  'Exception',
+  'Other',
+};
 
-/// [kind] reduced to what [errorKind] allows; `Unknown` when nothing is left.
-String sanitizeErrorKind(String kind) {
-  final base = kind.split('<').first;
-  final clean = base.replaceAll(RegExp(r'[^A-Za-z0-9_$]'), '');
-  if (clean.isEmpty) return 'Unknown';
-  return clean.length > 64 ? clean.substring(0, 64) : clean;
-}
+/// The kind of anything that is not in [recentErrorKinds].
+const otherErrorKind = 'Other';
 
-/// [code] reduced to letters, digits, `_` and `-`, at most 16 characters;
-/// null when nothing is left.
-String? sanitizeErrorCode(String? code) {
-  if (code == null) return null;
-  final clean = code.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
-  if (clean.isEmpty) return null;
-  return clean.length > 16 ? clean.substring(0, 16) : clean;
-}
+final _codePattern = RegExp(r'^[A-Za-z0-9_-]{1,16}$');
+
+/// Whether [code] is a short token: 1 to 16 letters, digits, `_` or `-`.
+bool isValidErrorCode(String code) => _codePattern.hasMatch(code);
