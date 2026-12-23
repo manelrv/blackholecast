@@ -34,11 +34,19 @@ class NativeEffectsEngine implements LiveEffectsEngine {
   @override
   bool get appliesEffects => true;
 
-  NativeEffectsEngine({required this._channel, required this._effects}) {
+  NativeEffectsEngine({
+    required this._channel,
+    required this._effects,
+    this.activateSession,
+  }) {
     _sub = _channel.events.listen(_onEvent);
   }
 
   final AudioEngineChannel _channel;
+
+  /// Activates the audio session before every play (the native engine never
+  /// touches it); false when it cannot be, and nothing plays then.
+  final Future<bool> Function()? activateSession;
   final PlaybackEffectsSource _effects;
   late final StreamSubscription<AudioEngineEvent> _sub;
 
@@ -52,6 +60,10 @@ class NativeEffectsEngine implements LiveEffectsEngine {
   var _wantsPlay = false;
   var _speed = 1.0;
   var _disposed = false;
+
+  /// Bumped by every pause, stop, load and dispose: a play waiting for the
+  /// session activation that sees it changed is cancelled.
+  var _halts = 0;
 
   /// Completes when playback stops; every pending [play] waits on it.
   Completer<void>? _stop;
@@ -126,6 +138,7 @@ class NativeEffectsEngine implements LiveEffectsEngine {
 
   @override
   Future<Duration?> loadFile(String path, {Duration? start}) async {
+    _halts++;
     _settlePlays();
     await applyEffects();
     final duration = await _channel.load(path, start ?? Duration.zero);
@@ -146,8 +159,47 @@ class NativeEffectsEngine implements LiveEffectsEngine {
     UnsupportedError('The effects engine plays local files only'),
   );
 
+  /// The session was refused to the current play: it reports not playing, and
+  /// a play that was already running ends too (as when the channel's own
+  /// play fails).
+  Future<void> _refuse() async {
+    if (!_statuses.isClosed) _statuses.add(const EngineStatus(playing: false));
+    final wasPlaying = _wantsPlay;
+    _settlePlays();
+    if (!wasPlaying) return;
+    try {
+      await _channel.pause();
+    } catch (_) {
+      // The refusal is what gets reported.
+    }
+  }
+
   @override
   Future<void> play() async {
+    final activate = activateSession;
+    if (activate != null) {
+      final halts = _halts;
+      bool active;
+      try {
+        active = await activate();
+      } catch (_) {
+        // iOS reports a refused activation as an exception. A cancelled
+        // attempt's outcome, an exception too, matters no more.
+        if (halts != _halts) return;
+        await _refuse();
+        // A pause or play during the cleanup makes this refusal stale too.
+        if (halts != _halts) return;
+        rethrow;
+      }
+      // A pause, stop, load or dispose that came while the session was being
+      // activated cancels this play, and nothing it finds out matters any
+      // more (a newer play may already be running).
+      if (halts != _halts) return;
+      if (!active) {
+        await _refuse();
+        return;
+      }
+    }
     _wantsPlay = true;
     // A repeated play shares the pending completer: all of them finish when
     // playback stops.
@@ -163,6 +215,7 @@ class NativeEffectsEngine implements LiveEffectsEngine {
 
   @override
   Future<void> pause() {
+    _halts++;
     _settlePlays();
     return _channel.pause();
   }
@@ -184,6 +237,7 @@ class NativeEffectsEngine implements LiveEffectsEngine {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _halts++;
     _settlePlays();
     try {
       await _channel.dispose();
