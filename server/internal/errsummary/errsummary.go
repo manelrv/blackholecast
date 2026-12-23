@@ -53,6 +53,10 @@ type Counters struct {
 	shares   int
 	refused  int // share links refused by the daily cap
 
+	// login code requests: mails the provider accepted, and refusals by the
+	// per-address limits and by the global daily cap
+	loginSent, loginRefusedAddress, loginRefusedGlobal int
+
 	// tokenCount is how many app tokens the server accepts (set once, kept
 	// across windows); tokenUse counts accepted requests per 1-based position.
 	tokenCount int
@@ -85,6 +89,7 @@ func (c *Counters) reset() {
 	c.rejected = 0
 	c.shares = 0
 	c.refused = 0
+	c.loginSent, c.loginRefusedAddress, c.loginRefusedGlobal = 0, 0, 0
 	c.tokenUse = map[int]int{}
 	c.newAccounts, c.deletedAccounts, c.syncRequests = 0, 0, 0
 	c.usage = map[string]int{}
@@ -162,6 +167,38 @@ func (c *Counters) ShareRefused() {
 	}
 	c.mu.Lock()
 	c.refused++
+	c.mu.Unlock()
+}
+
+// LoginCodeSent counts a login code email the provider accepted.
+func (c *Counters) LoginCodeSent() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.loginSent++
+	c.mu.Unlock()
+}
+
+// LoginCodeRefusedByAddress counts a login code request refused by a
+// per-address limit (hourly or daily).
+func (c *Counters) LoginCodeRefusedByAddress() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.loginRefusedAddress++
+	c.mu.Unlock()
+}
+
+// LoginCodeRefusedByCap counts a login code request refused by the global
+// daily cap on login emails.
+func (c *Counters) LoginCodeRefusedByCap() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.loginRefusedGlobal++
 	c.mu.Unlock()
 }
 
@@ -336,6 +373,12 @@ type Snapshot struct {
 	SharesCreated int
 	// SharesRefused is the creations the global daily cap refused.
 	SharesRefused int
+	// LoginCodesSent is the login code emails the provider accepted;
+	// LoginCodesRefusedAddress and LoginCodesRefusedGlobal the requests the
+	// per-address limits and the global daily cap refused.
+	LoginCodesSent, LoginCodesRefusedAddress, LoginCodesRefusedGlobal int
+	// ShowLoginMail asks Format for the login code lines (accounts are on).
+	ShowLoginMail bool
 
 	// The overview counts of the window: accounts created and deleted, sync
 	// requests, requests per counted group (Usage, keys as usageKeys),
@@ -373,6 +416,7 @@ func (c *Counters) SnapshotAndReset() Snapshot {
 	}
 	s := Snapshot{Since: c.since, Requests: c.requests, Status: c.status,
 		MailFailures: c.mail, StoreErrors: c.store, TokenRejections: c.rejected, SharesCreated: c.shares, SharesRefused: c.refused,
+		LoginCodesSent: c.loginSent, LoginCodesRefusedAddress: c.loginRefusedAddress, LoginCodesRefusedGlobal: c.loginRefusedGlobal,
 		AppTokenCount: c.tokenCount, AppTokenUse: c.tokenUse,
 		NewAccounts: c.newAccounts, DeletedAccounts: c.deletedAccounts, SyncRequests: c.syncRequests,
 		Usage: c.usage, Submissions: c.submissions, Latency: lat, Routes: c.routes}
@@ -431,6 +475,9 @@ func (c *Counters) Merge(s Snapshot) {
 	c.tokenCount = max(c.tokenCount, s.AppTokenCount)
 	c.shares += s.SharesCreated
 	c.refused += s.SharesRefused
+	c.loginSent += s.LoginCodesSent
+	c.loginRefusedAddress += s.LoginCodesRefusedAddress
+	c.loginRefusedGlobal += s.LoginCodesRefusedGlobal
 	c.newAccounts += s.NewAccounts
 	c.deletedAccounts += s.DeletedAccounts
 	c.syncRequests += s.SyncRequests
