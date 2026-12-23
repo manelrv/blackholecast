@@ -38,10 +38,10 @@
 <main id="main"><article class="wrap legal">
 <p class="kicker">Legal</p>
 <h1>Privacy policy</h1>
-<p class="updated">Last updated: 21 December 2026</p>
+<p class="updated">Last updated: 23 December 2026</p>
 <p>BlackholeCast is a podcast player with no ads, no trackers and no analytics. You can use the whole app without an account. This policy explains what data the app and this website handle, where it goes and what you can do about it.</p>
 
-<nav class="onpage" aria-label="On this page"><p class="kicker">On this page</p><ul><li><a href="#who">Who is responsible</a></li><li><a href="#no-account">Without an account</a></li><li><a href="#account">With an account (sync)</a></li><li><a href="#logs">Logs and security</a></li><li><a href="#providers">Service providers</a></li><li><a href="#never">What we never do</a></li><li><a href="#permissions">Permissions</a></li><li><a href="#retention">How long we keep data</a></li><li><a href="#delete-account">Deleting your BlackholeCast account</a></li><li><a href="#rights">Your rights</a></li><li><a href="#children">Children</a></li><li><a href="#changes">Changes</a></li></ul></nav>
+<nav class="onpage" aria-label="On this page"><p class="kicker">On this page</p><ul><li><a href="#who">Who is responsible</a></li><li><a href="#no-account">Without an account</a></li><li><a href="#account">With an account (sync)</a></li><li><a href="#logs">Logs and security</a></li><li><a href="#legal-bases">Legal bases</a></li><li><a href="#providers">Service providers</a></li><li><a href="#never">What we never do</a></li><li><a href="#permissions">Permissions</a></li><li><a href="#retention">How long we keep data</a></li><li><a href="#delete-account">Deleting your BlackholeCast account</a></li><li><a href="#rights">Your rights</a></li><li><a href="#children">Children</a></li><li><a href="#changes">Changes</a></li></ul></nav>
 
 <h2 id="who">Who is responsible</h2>
 <p>BlackholeCast is run by Manel Romero i Vicente, an individual based in Spain, who is the data controller for the sync service and this website. Contact: <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a>.</p>
@@ -52,6 +52,8 @@
 <ul>
 <li><strong>Podcast hosts.</strong> The app downloads feeds, episodes and cover images straight from the servers of each podcast you follow. Some hosts measure their audience; that happens on their side and is outside our control.</li>
 <li><strong>Podcast search.</strong> Searches and recommendations go through our server, which asks the Podcast Index. The Podcast Index does not receive your IP address. Our server keeps recent searches and their results only in memory, for a few minutes, to answer repeated searches faster; it never writes them to disk or to logs. When that search is unavailable, the app asks Apple's public podcast directory (iTunes Search) directly, which receives your search and your IP address.</li>
+<li><strong>Live radio.</strong> Station search and station lists go through our server, which asks the public radio-browser.info directory; radio-browser does not receive your IP address. When you play a station, the app loads its stream and its logo straight from the broadcaster's servers, which see your IP address, as podcast hosts do.</li>
+<li><strong>iVoox.</strong> If you paste an iVoox link, the app asks iVoox (ivoox.com) directly for that podcast's feed. If you ask the app to identify audio files downloaded from iVoox, it sends iVoox only the iVoox identifier taken from each file's name, never the file. iVoox sees your IP address.</li>
 <li><strong>Share links.</strong> If you choose "Share" on an episode, a podcast or a radio station, the app asks our server to create a link; this needs no account. To make the link work, the server keeps a public record of the item: how to find it (the feed address and episode identifier, or the station identifier), its title, the podcast name, the address of its cover, a short description, the length of an episode and one colour taken from the cover so the page can match it, all public information about the item. The record holds nothing about you or your device and is not linked to any account. Whoever opens the link in a browser gets a page with that information. Our server serves the cover itself, so the page makes no request to any other site, sets no cookies and runs no scripts; the visitor's IP address is used only in memory, to limit request rates.</li>
 <li><strong>Transcription model.</strong> If you turn on on-device transcription, the app downloads the Whisper model you choose from Hugging Face. You can delete a model and download it again later.</li>
 <li><strong>Block status.</strong> Only when the app cannot reach our server, it reads a small public status file from GitHub (raw.githubusercontent.com) to tell whether an internet provider block is the cause (see <a href="/blocks/">LaLiga blocks</a>). GitHub sees your IP address; the app sends no personal data and no account information in that request.</li>
@@ -63,19 +65,30 @@
 <p>An account is optional and only used to sync between your devices. You sign in with your email address and a one-time code; there is no password. We store:</p>
 <ul>
 <li>Your email address.</li>
-<li>Your sessions: the device type (for example "iPhone") and when it was last used, so you can see and sign out your devices. Sign-in tokens are stored only as hashes.</li>
-<li>The data you sync: subscriptions (feed addresses, including the token of a private feed when it is part of its address), playback progress and played status, queue, history, listening statistics, archived episodes, folders, smart lists, bookmarks and their notes, playback settings, the episode order of each podcast and the text of the transcripts you generate (never audio).</li>
+<li>Your sessions: the device type (for example "iPhone") and when it was last used, so you can see and sign out your devices. Sign-in tokens are stored only as hashes, and a device you do not use for 90 days is signed out.</li>
+<li>The data you sync: subscriptions (feed addresses, including the token of a private feed when it is part of its address), playback progress and played status, queue, history, listening statistics, archived episodes, folders, smart lists, bookmarks and their notes, playback settings, the episode order of each podcast, your favourite radio stations and the last station you played, and the text of the transcripts you generate (never audio).</li>
+<li>A random identifier that each installation of the app creates for itself (not taken from your device's hardware), stored with every item it syncs so your devices can tell which change is the newest.</li>
 </ul>
-<p>We do not sync downloads, usernames or passwords of private feeds, or your theme. If you are signed in and add a podcast by pasting its link or RSS address (not from search results), the app also asks our server to submit that feed address, and only that address, to the Podcast Index; nothing is submitted for feeds with a login, and we keep no record of who submitted what. Sign-in codes are stored as hashes and deleted after 24 hours, so a hash can remain for up to about 25 hours.</p>
+<p>We do not sync downloads, usernames or passwords of private feeds, or your theme. If you are signed in and add a podcast by pasting its link or RSS address (not from search results), the app also asks our server to submit that feed address, and only that address, to the Podcast Index; nothing is submitted for feeds with a login, and we keep no record of who submitted what. When you ask for a sign-in code, we store the email address you typed with the code as a hash, even if you have no account yet, to check the code and to limit how many codes one address can receive; these records are deleted after 24 hours, so one can remain for up to about 25 hours. The email with the code is delivered by Lettermint (see <a href="#providers">Service providers</a>).</p>
 <p>We use this data only to provide sync. The legal basis is the performance of the service you asked for (Article 6(1)(b) GDPR).</p>
 
 <h2 id="logs">Logs and security</h2>
-<p>Our server does not log email addresses, codes, tokens, device names, feed addresses, episode identifiers, searches or transcripts. To protect the service from abuse it keeps IP addresses only in memory to limit request rates; they are never written to disk or to logs. The legal basis is our legitimate interest in keeping the service secure (Article 6(1)(f) GDPR).</p>
+<p>Our server does not log email addresses, codes, tokens, device names, feed addresses, episode identifiers, searches or transcripts. To protect the service from abuse it keeps IP addresses only in memory to limit request rates; they are never written to disk or to logs. Every request from the app to our server carries the app's platform and build number, so the server can ask very old versions to update; the server keeps only the highest build number it has seen for each platform, nothing about you or your device. The legal basis is our legitimate interest in keeping the service secure (Article 6(1)(f) GDPR).</p>
+
+<h2 id="legal-bases">Legal bases</h2>
+<ul>
+<li><strong>Account, sign-in and sync</strong> (including sign-in codes and their limits): the performance of the service you asked for (Article 6(1)(b) GDPR).</li>
+<li><strong>Features you use without an account</strong> (search and recommendations, live radio, share links): the performance of the service you ask for when you use them (Article 6(1)(b) GDPR). None of them stores anything about you.</li>
+<li><strong>Submitting feeds to the Podcast Index:</strong> our legitimate interest in keeping the open podcast directory complete (Article 6(1)(f) GDPR). Only the public feed address is sent, never anything about you.</li>
+<li><strong>Security</strong> (request limits, logs and backups): our legitimate interest in keeping the service secure and available (Article 6(1)(f) GDPR).</li>
+<li><strong>Messages you send us</strong> (including "Report a problem"): our legitimate interest in answering you and fixing problems (Article 6(1)(f) GDPR), or the performance of the service when the message is about your account (Article 6(1)(b) GDPR).</li>
+</ul>
 
 <h2 id="providers">Service providers</h2>
 <ul>
-<li><strong>Cloudflare</strong> carries the traffic to our server and forwards email sent to hola@blackholecast.com.</li>
-<li><strong>Resend</strong> delivers the sign-in code emails.</li>
+<li><strong>Oracle Cloud Infrastructure</strong> runs our server and its database, in its Madrid region (Spain).</li>
+<li><strong>Cloudflare</strong> carries the traffic to our server, stores the daily database backups (in the EU) and forwards email sent to hola@blackholecast.com.</li>
+<li><strong>Lettermint</strong> (Netherlands, servers in the EU) delivers the sign-in code emails. It keeps each email, with your address, for 28 days, and its delivery logs for up to 14 days. Until 23 December 2026 these emails were delivered by <strong>Resend</strong> (United States).</li>
 <li><strong>Google (Gmail)</strong> stores the messages you send to hola@blackholecast.com.</li>
 <li><strong>GitHub</strong> hosts this website and may log visitors' IP addresses for security.</li>
 </ul>
@@ -92,7 +105,7 @@
 <p>The app asks only for permission to show notifications (new episodes and playback controls). It does not use your microphone, camera, location or contacts.</p>
 
 <h2 id="retention">How long we keep data</h2>
-<p>Account data is kept until you delete your account. Deleting it removes your account and everything synced from our server at once, and this cannot be undone. The data on your devices stays as it is. Our daily database backups keep a copy for at most 14 days, after which it is deleted too; backups are used only to recover from a failure. Share link records are kept as long as the service runs, because the links you sent must keep working; they hold only public information about the item, and you can ask us to remove one by writing to <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a> with its link.</p>
+<p>Account data is kept until you delete your account. Deleting it removes your account and everything synced from our server at once, and this cannot be undone. The data on your devices stays as it is. Our daily database backups keep a copy for at most 14 days, after which it is deleted too; backups are used only to recover from a failure. Sign-in code records are deleted after about 25 hours. Messages you send to hola@blackholecast.com are kept as long as needed to answer you and follow up, and at most two years. Share link records are kept as long as the service runs, because the links you sent must keep working; they hold only public information about the item, and you can ask us to remove one by writing to <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a> with its link.</p>
 
 <h2 id="delete-account">Deleting your BlackholeCast account</h2>
 <p>You can delete your BlackholeCast account and all the data synced to it at any time:</p>
@@ -100,10 +113,10 @@
 <li><strong>In the app:</strong> open Settings &gt; Account &gt; Delete account and confirm.</li>
 <li><strong>Without the app:</strong> write to <a href="mailto:hola@blackholecast.com?subject=Delete%20my%20BlackholeCast%20account">hola@blackholecast.com</a> from the address of your account and ask us to delete it. We delete it within 30 days and confirm by email.</li>
 </ul>
-<p>What is deleted: your email address, your sessions and everything synced (subscriptions, progress, queue, history, statistics, folders, lists, bookmarks, settings and generated transcripts). What stays: the data on your own devices, which you can remove by uninstalling the app. The public records of the links you shared also stay (they hold nothing about your account).</p>
+<p>What is deleted: your email address, your sessions, any pending sign-in codes and everything synced (subscriptions, progress, queue, history, statistics, folders, lists, bookmarks, settings, favourite radio stations, the last station played and generated transcripts). Copies of past sign-in emails stay with Lettermint until their 28 days end, and backups until their 14 days end. What stays: the data on your own devices, which you can remove by uninstalling the app. The public records of the links you shared also stay (they hold nothing about your account).</p>
 
 <h2 id="rights">Your rights</h2>
-<p>You can access, correct, export and delete your data, and object to or restrict its processing. Delete your account in the app under Settings &gt; Account &gt; Delete account, export your subscriptions as OPML, or write to <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a>. You can also complain to the Spanish Data Protection Agency (<a href="https://www.aepd.es">aepd.es</a>) or the authority where you live.</p>
+<p>You can access, correct, export and delete your data, and object to or restrict its processing. Delete your account in the app under Settings &gt; Account &gt; Delete account. Export your data from the app, including what it synced, under Settings &gt; Subscriptions and data &gt; Export all your data (a ZIP file in open formats), or only your subscriptions with Export OPML. For anything else, or for a copy of what our server holds, write to <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a>; we answer within one month. You can also complain to the Spanish Data Protection Agency (<a href="https://www.aepd.es">aepd.es</a>) or the authority where you live.</p>
 
 <h2 id="children">Children</h2>
 <p>BlackholeCast is not aimed at children under 14, and we do not knowingly hold accounts of children under that age.</p>
