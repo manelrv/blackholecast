@@ -316,8 +316,9 @@ abstract interface class ReloadsPaused {
   /// paused. Does nothing for a station or when nothing playable is loaded.
   ///
   /// What is pending (a reconnect, a retry, a play) ends at once, when this is
-  /// called; the source is rebuilt once [after] completes (or fails), unless
-  /// something else loaded in the meantime.
+  /// called, and the discarded source is ignored; the source is rebuilt once
+  /// [after] completes (or fails), unless something else loaded or the player
+  /// was disposed in the meantime.
   Future<void> reloadPaused([Future<void>? after]);
 }
 

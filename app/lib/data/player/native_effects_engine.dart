@@ -159,20 +159,31 @@ class NativeEffectsEngine implements LiveEffectsEngine {
     UnsupportedError('The effects engine plays local files only'),
   );
 
+  void _reportNotPlaying() {
+    if (!_statuses.isClosed) _statuses.add(const EngineStatus(playing: false));
+  }
+
   @override
   Future<void> play() async {
     final activate = activateSession;
     if (activate != null) {
       final halts = _halts;
-      final active = await activate();
+      bool active;
+      try {
+        active = await activate();
+      } catch (_) {
+        // iOS reports a refused activation as an exception. A cancelled
+        // attempt's outcome, an exception too, matters no more.
+        if (halts != _halts) return;
+        _reportNotPlaying();
+        rethrow;
+      }
       // A pause, stop, load or dispose that came while the session was being
       // activated cancels this play, and nothing it finds out matters any
       // more (a newer play may already be running).
       if (halts != _halts) return;
       if (!active) {
-        if (!_statuses.isClosed) {
-          _statuses.add(const EngineStatus(playing: false));
-        }
+        _reportNotPlaying();
         return;
       }
     }

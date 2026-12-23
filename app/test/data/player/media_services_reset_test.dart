@@ -305,6 +305,35 @@ void main() {
       expect(p.state.completed, isTrue);
     });
 
+    test('ignores a late completion while reconfigure is held', () async {
+      final held = Completer<void>();
+      final reloading = player.reloadPaused(held.future);
+      await pumpEventQueue();
+      // The discarded source reports its end while the session is set up.
+      audio.stateCtl.add(PlayerState(true, ProcessingState.completed));
+      await pumpEventQueue();
+      expect(player.state.completed, isFalse);
+      held.complete();
+      await pumpEventQueue();
+      audio.setUrlCompleters.last.complete(const Duration(minutes: 10));
+      await reloading;
+      expect(player.state.completed, isFalse);
+      expect(player.state.playing, isFalse);
+    });
+
+    test('dispose releases a reload waiting for reconfigure', () async {
+      final held = Completer<void>();
+      final reloading = player.reloadPaused(held.future);
+      await pumpEventQueue();
+      final loads = audio.setUrlCalls.length;
+      await player.dispose();
+      await reloading.timeout(const Duration(seconds: 1));
+      // A late failure of what it waited for is observed, not unhandled.
+      held.completeError(StateError('late'));
+      await pumpEventQueue();
+      expect(audio.setUrlCalls, hasLength(loads));
+    });
+
     test('does nothing for a station', () async {
       final station = const RadioStation(
         id: 'r',

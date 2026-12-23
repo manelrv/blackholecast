@@ -239,6 +239,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// by the audio's own end.
   var _outroReached = false;
 
+  // Completes when the player is disposed: a reload waiting for its session
+  // is released.
+  final _released = Completer<void>();
+
   /// A paused reload (see [reloadPaused]) is in force: the outro does not
   /// complete the episode until it plays or moves again.
   var _holdOutro = false;
@@ -896,8 +900,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// source position and **paused** (no audio starts until Play): the state
   /// carries over like in [handOver]. It rebuilds the source after the system
   /// reset the media services (iOS), when the old one is gone. Does nothing
-  /// for a station, nothing loaded, a completed or failed episode (Play
-  /// loads those afresh).
+  /// for a station, nothing loaded, a completed episode or one with an error
+  /// other than a lost connection: Play takes its existing path for those (a
+  /// natural completion without an outro latch, error or abandonment goes
+  /// through the engine's play, as before). The discarded source is ignored
+  /// from the call on; a dispose while waiting for [after] releases the wait.
   @override
   Future<void> reloadPaused([Future<void>? after]) async {
     final podcast = _state.podcast;
@@ -923,6 +930,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     _wantPlaying = false;
     _startTimer?.cancel();
     final generation = ++_generation;
+    // The discarded source reports nothing more (not even its end).
+    _sourceLoading = false;
     unawaited(_engine.pause().catchError((Object _) {}));
     _update(
       (s) => s.copyWith(
@@ -932,11 +941,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       ),
     );
     if (after != null) {
-      try {
-        await after;
-      } catch (_) {
-        // The caller's own failure; the episode is rebuilt all the same.
-      }
+      // Settles when [after] does, failure or not (the caller's own failure;
+      // the episode is rebuilt all the same, and a late one is observed here),
+      // or when the player is disposed.
+      final settled = after.then((_) {}, onError: (Object _) {});
+      await Future.any([settled, _released.future]);
       if (_disposed || generation != _generation) return;
     }
     await _reload(podcast, episode, at: at, paused: true);
@@ -1728,6 +1737,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
 
   @override
   Future<void> dispose() async {
+    if (!_released.isCompleted) _released.complete();
     _cancelReconnect();
     _leaveLive();
     _disposed = true;

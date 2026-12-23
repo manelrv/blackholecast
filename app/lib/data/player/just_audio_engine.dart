@@ -334,22 +334,34 @@ class JustAudioEngine implements LiveStreamEngine {
     await _resetTrimmed();
   }
 
+  /// The session was refused to the current play: whatever just_audio
+  /// believed, nothing plays, and the status says so.
+  Future<void> _refuse() async {
+    await _audio.pause();
+    if (!_refused.isClosed) _refused.add(const EngineStatus(playing: false));
+  }
+
   @override
   Future<void> play() async {
     final activate = activateSession;
     if (activate != null) {
       final halts = _halts;
-      final active = await activate();
+      bool active;
+      try {
+        active = await activate();
+      } catch (_) {
+        // iOS reports a refused activation as an exception. A cancelled
+        // attempt's outcome, an exception too, matters no more.
+        if (halts != _halts) return;
+        await _refuse();
+        rethrow;
+      }
       // A pause, stop, load or dispose that came while the session was being
       // activated cancels this play, and nothing it finds out matters any
       // more (a newer play may already be running).
       if (halts != _halts) return;
       if (!active) {
-        // Whatever just_audio believed, nothing plays: say so.
-        await _audio.pause();
-        if (!_refused.isClosed) {
-          _refused.add(const EngineStatus(playing: false));
-        }
+        await _refuse();
         return;
       }
     }

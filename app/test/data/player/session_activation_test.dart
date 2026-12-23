@@ -6,7 +6,7 @@ import 'package:blackholecast/data/player/native_effects_engine.dart';
 import 'package:blackholecast/data/player/playback_engine.dart';
 import 'package:blackholecast/data/player/session_activation.dart';
 import 'package:blackholecast/domain/playback_effects.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -154,36 +154,44 @@ void main() {
       );
     });
 
-    test('a stale activation has no effect on a newer play', () async {
-      final gates = <Completer<bool>>[];
-      final engine = JustAudioEngine(
-        audio: audio,
-        activateSession: () {
-          final g = Completer<bool>();
-          gates.add(g);
-          return g.future;
-        },
-      );
-      addTearDown(engine.dispose);
-      final statuses = <EngineStatus>[];
-      final sub = engine.statuses.listen(statuses.add);
-      final a = engine.play();
-      await engine.pause();
-      final b = engine.play();
-      gates[1].complete(true);
-      await b;
-      expect(audio.playCalls, 1);
-      final pauses = audio.pauseCalls;
-      final seen = statuses.length;
-      // A's late answer, refused or not, changes nothing.
-      gates[0].complete(false);
-      await a;
-      await pumpEventQueue();
-      expect(audio.playCalls, 1);
-      expect(audio.pauseCalls, pauses);
-      expect(statuses.length, seen);
-      await sub.cancel();
-    });
+    for (final (how, finish) in <(String, void Function(Completer<bool>))>[
+      ('refused', (g) => g.complete(false)),
+      (
+        'throwing',
+        (g) => g.completeError(PlatformException(code: '560557684')),
+      ),
+    ]) {
+      test('a stale $how activation has no effect on a newer play', () async {
+        final gates = <Completer<bool>>[];
+        final engine = JustAudioEngine(
+          audio: audio,
+          activateSession: () {
+            final g = Completer<bool>();
+            gates.add(g);
+            return g.future;
+          },
+        );
+        addTearDown(engine.dispose);
+        final statuses = <EngineStatus>[];
+        final sub = engine.statuses.listen(statuses.add);
+        final a = engine.play();
+        await engine.pause();
+        final b = engine.play();
+        gates[1].complete(true);
+        await b;
+        expect(audio.playCalls, 1);
+        final pauses = audio.pauseCalls;
+        final seen = statuses.length;
+        // A's late answer, refused or not, changes nothing.
+        finish(gates[0]);
+        await a;
+        await pumpEventQueue();
+        expect(audio.playCalls, 1);
+        expect(audio.pauseCalls, pauses);
+        expect(statuses.length, seen);
+        await sub.cancel();
+      });
+    }
 
     for (final (name, halt)
         in <(String, Future<void> Function(JustAudioEngine))>[
@@ -207,6 +215,26 @@ void main() {
         expect(audio.playCalls, 0);
       });
     }
+
+    test(
+      'a throwing activation of the current attempt ends not playing',
+      () async {
+        final engine = JustAudioEngine(
+          audio: audio,
+          activateSession: () async =>
+              throw PlatformException(code: '560557684'),
+        );
+        final player = JustAudioEpisodePlayer(audio: audio, engine: engine);
+        addTearDown(player.dispose);
+        final loading = player.play(podcast, episode('A'));
+        await pumpEventQueue();
+        audio.setUrlCompleters.single.complete(const Duration(hours: 1));
+        await loading;
+        await pumpEventQueue();
+        expect(audio.playCalls, 0);
+        expect(player.state.playing, isFalse);
+      },
+    );
 
     test(
       'without an activation (Android, Windows, Linux) it just plays',
@@ -298,37 +326,45 @@ void main() {
       await sub.cancel();
     });
 
-    test('a stale activation has no effect on a newer play', () async {
-      final gates = <Completer<bool>>[];
-      final channel = FakeAudioEngineChannel();
-      final engine = NativeEffectsEngine(
-        channel: channel,
-        effects: InMemoryPlaybackEffects(),
-        activateSession: () {
-          final g = Completer<bool>();
-          gates.add(g);
-          return g.future;
-        },
-      );
-      addTearDown(engine.dispose);
-      await engine.loadFile('/a.mp3');
-      channel.calls.clear();
-      final statuses = <EngineStatus>[];
-      final sub = engine.statuses.listen(statuses.add);
-      final a = engine.play();
-      await engine.pause();
-      unawaited(engine.play());
-      gates[1].complete(true);
-      await pumpEventQueue();
-      expect(channel.calls, ['pause', 'play']);
-      final seen = statuses.length;
-      gates[0].complete(false);
-      await a;
-      await pumpEventQueue();
-      expect(channel.calls, ['pause', 'play']);
-      expect(statuses.length, seen);
-      await sub.cancel();
-    });
+    for (final (how, finish) in <(String, void Function(Completer<bool>))>[
+      ('refused', (g) => g.complete(false)),
+      (
+        'throwing',
+        (g) => g.completeError(PlatformException(code: '560557684')),
+      ),
+    ]) {
+      test('a stale $how activation has no effect on a newer play', () async {
+        final gates = <Completer<bool>>[];
+        final channel = FakeAudioEngineChannel();
+        final engine = NativeEffectsEngine(
+          channel: channel,
+          effects: InMemoryPlaybackEffects(),
+          activateSession: () {
+            final g = Completer<bool>();
+            gates.add(g);
+            return g.future;
+          },
+        );
+        addTearDown(engine.dispose);
+        await engine.loadFile('/a.mp3');
+        channel.calls.clear();
+        final statuses = <EngineStatus>[];
+        final sub = engine.statuses.listen(statuses.add);
+        final a = engine.play();
+        await engine.pause();
+        unawaited(engine.play());
+        gates[1].complete(true);
+        await pumpEventQueue();
+        expect(channel.calls, ['pause', 'play']);
+        final seen = statuses.length;
+        finish(gates[0]);
+        await a;
+        await pumpEventQueue();
+        expect(channel.calls, ['pause', 'play']);
+        expect(statuses.length, seen);
+        await sub.cancel();
+      });
+    }
 
     for (final (name, halt)
         in <(String, Future<void> Function(NativeEffectsEngine))>[
@@ -355,6 +391,29 @@ void main() {
         expect(channel.calls, isNot(contains('play')));
       });
     }
+
+    test(
+      'a throwing activation of the current attempt does not play',
+      () async {
+        final channel = FakeAudioEngineChannel();
+        final engine = NativeEffectsEngine(
+          channel: channel,
+          effects: InMemoryPlaybackEffects(),
+          activateSession: () async =>
+              throw PlatformException(code: '560557684'),
+        );
+        addTearDown(engine.dispose);
+        await engine.loadFile('/a.mp3');
+        channel.calls.clear();
+        final statuses = <EngineStatus>[];
+        final sub = engine.statuses.listen(statuses.add);
+        await expectLater(engine.play(), throwsA(isA<PlatformException>()));
+        await pumpEventQueue();
+        expect(channel.calls, isNot(contains('play')));
+        expect(statuses.map((s) => s.playing), [false]);
+        await sub.cancel();
+      },
+    );
 
     test('a refused activation does not play and the play ends', () async {
       final channel = FakeAudioEngineChannel();
