@@ -7,7 +7,6 @@ import 'package:blackholecast/data/player/browse_media_items.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/domain/browse_tree.dart';
-import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/last_station.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -84,7 +83,6 @@ void main() {
   void setUpHandler(
     BrowseData data, {
     LastStation? last,
-    bool record = false,
     FakeBrowseSource Function(BrowseData)? sourceFor,
   }) {
     player = FakeEpisodePlayer();
@@ -96,7 +94,6 @@ void main() {
       browse: source,
       radio: FakeRadioSource(),
       lastStation: store,
-      recordLastStation: record,
       browseStrings: () => _strings,
       browseDebounce: Duration.zero,
     );
@@ -142,68 +139,6 @@ void main() {
       setUpHandler(_started(['2']));
       await handler.play();
       expect(player.playCalls.single.$2.guid, '2');
-    });
-  });
-
-  group('the last station is recorded without the phone UI', () {
-    test('a station that loads is kept', () async {
-      setUpHandler(BrowseData(subscriptions: [show]), record: true);
-      await player.playStation(st(3));
-      await settle();
-      expect(store.value!.station.id, 'id-3');
-      expect(store.writes, 1);
-    });
-
-    test('an episode that loads after it clears it', () async {
-      setUpHandler(
-        BrowseData(subscriptions: [show]),
-        record: true,
-        last: LastStation(st(3), DateTime(2026)),
-      );
-      await player.play(show, show.episodes[0]);
-      await settle();
-      expect(store.value, isNull);
-      expect(store.clears, 1);
-    });
-
-    test('a position tick or pause of the same load writes nothing', () async {
-      setUpHandler(BrowseData(subscriptions: [show]), record: true);
-      await player.playStation(st(3));
-      await settle();
-      await player.pause();
-      await player.resume();
-      await settle();
-      expect(store.writes, 1);
-      expect(store.clears, 0);
-    });
-
-    test(
-      'an automatic reconnect of the same episode records nothing',
-      () async {
-        setUpHandler(BrowseData(subscriptions: [show]), record: true);
-        await player.play(show, show.episodes[0]);
-        await settle();
-        expect(store.clears, 1);
-        player.emit(
-          PlaybackState(
-            podcast: show,
-            episode: show.episodes[0],
-            loadId: 99,
-            waitingForNetwork: true,
-          ),
-        );
-        await settle();
-        expect(store.clears, 1);
-      },
-    );
-
-    test('without the option the handler writes nothing', () async {
-      setUpHandler(BrowseData(subscriptions: [show]));
-      await player.playStation(st(3));
-      await player.play(show, show.episodes[0]);
-      await settle();
-      expect(store.writes, 0);
-      expect(store.clears, 0);
     });
   });
 

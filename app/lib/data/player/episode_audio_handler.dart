@@ -12,7 +12,6 @@ import '../../domain/browse_source.dart';
 import '../../domain/browse_tree.dart';
 import '../../domain/episode_list.dart' show displayEpisodeTitle;
 import '../../domain/episode_player.dart';
-import '../../domain/last_station.dart';
 import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
@@ -352,7 +351,6 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     this._browse,
     this._radio,
     this._lastStation,
-    this._recordLastStation = false,
     this._coverFile,
     BrowseStrings Function()? browseStrings,
     this._browseDebounce = const Duration(seconds: 1),
@@ -365,14 +363,6 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     _publish(_player.state);
     _sub = _player.states.listen(_publish);
     _queueSub = _queue?.hasNextChanges.listen((_) => _publish(_player.state));
-    final store = _lastStation;
-    if (_recordLastStation && store != null) {
-      final observer = LastStationObserver(_player.state);
-      _lastSub = _player.states.listen((s) {
-        final change = observer.observe(s);
-        if (change != null) _recordLast(store, change.station);
-      });
-    }
   }
 
   final EpisodePlayer _player;
@@ -388,14 +378,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final BrowseSource? _browse;
   final RadioBrowseSource? _radio;
   final LastStationStore? _lastStation;
-  final bool _recordLastStation;
   final Future<Uri?> Function(Uri remote)? _coverFile;
   final BrowseStrings Function() _browseStrings;
   final Duration _browseDebounce;
   late final StreamSubscription<PlaybackState> _sub;
   StreamSubscription<bool>? _queueSub;
-  StreamSubscription<PlaybackState>? _lastSub;
-  Future<void> _lastWrites = Future<void>.value();
   Timer? _sessionQueueTimer;
   String _sessionQueueSignature = '';
   StreamSubscription<void>? _browseSub;
@@ -551,27 +538,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
               a.artUri == b.artUri &&
               a.duration == b.duration));
 
-  /// Keeps [station] as the last item played (null: an episode played after
-  /// it), one write after the other, like the shell tracker does; the tracker
-  /// then only keeps its in-memory state (`playbackRecordsLastStationProvider`).
-  /// A failed write is dropped: the next load tries again.
-  void _recordLast(LastStationStore store, RadioStation? station) {
-    _lastWrites = _lastWrites.then((_) async {
-      try {
-        if (station == null) {
-          await store.clear();
-        } else {
-          await store.write(LastStation(station, DateTime.now()));
-        }
-      } catch (_) {
-        // Nothing to do for a failed save of a convenience.
-      }
-    });
-  }
-
   /// Stops mirroring the player.
   Future<void> dispose() async {
-    await _lastSub?.cancel();
     _browseTimer?.cancel();
     _sessionQueueTimer?.cancel();
     await _sub.cancel();
@@ -746,6 +714,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   /// Plays the next queued episode; nothing if there is none.
   Future<void> _nextEpisode() async {
+    _selection++;
     if (_live) return;
     try {
       await _queue?.playNext();
@@ -755,6 +724,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   Future<void> _headsetNext() async {
+    _selection++;
     if (_live) return;
     final settings = await _currentSettings();
     if (settings.headsetButtons == HeadsetButtonsMode.episode) {
@@ -765,6 +735,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   Future<void> _headsetPrevious() async {
+    _selection++;
     if (_live) return;
     final settings = await _currentSettings();
     if (settings.headsetButtons == HeadsetButtonsMode.episode) {
@@ -1035,7 +1006,14 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   /// Plays [episode] as a tap on the phone does; the loaded one just resumes
   /// (a finished one starts again).
-  Future<void> _playEpisode(Podcast podcast, Episode episode) async {
+  ///
+  /// With a [request] (a [_selection] number) the start is dropped when a
+  /// later command arrived while the queue was written.
+  Future<void> _playEpisode(
+    Podcast podcast,
+    Episode episode, [
+    int? request,
+  ]) async {
     final state = _player.state;
     final current = state.episode;
     final currentPodcast = state.podcast;
@@ -1047,7 +1025,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     if (same && !state.completed && state.error == null) {
       await _player.resume();
     } else if (_queue != null) {
-      await _queue.playNow(podcast, episode);
+      await _queue.playNow(
+        podcast,
+        episode,
+        cancelled: request == null ? null : () => request != _selection,
+      );
     } else {
       await _player.play(podcast, episode);
     }
@@ -1084,7 +1066,9 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
         return;
       }
       final target = tree?.resolve(mediaId) ?? tree?.firstOf(mediaId);
-      if (target != null) await _playEpisode(target.$1, target.$2);
+      if (target != null) {
+        await _playEpisode(target.$1, target.$2, request);
+      }
     } catch (_) {
       // A car command must not throw; nothing started.
     }
@@ -1117,7 +1101,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
         return;
       }
       final match = tree?.bestMatch(query);
-      if (match != null) await _playEpisode(match.$1, match.$2);
+      if (match != null) await _playEpisode(match.$1, match.$2, request);
     } catch (_) {
       // A voice command must not throw; nothing started.
     }

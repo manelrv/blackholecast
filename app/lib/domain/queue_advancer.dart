@@ -390,17 +390,21 @@ class QueueAdvancer {
   /// Plays [episode] now. If it was queued it leaves the queue; the episode
   /// it interrupts is not queued. Playback starts even if the queue cannot
   /// be written. With [exactStart] the player starts exactly at the saved
-  /// position (see [EpisodePlayer.play]).
+  /// position (see [EpisodePlayer.play]). [cancelled] is asked once the queue
+  /// write is done, right before the player starts: when it says true (a
+  /// later command arrived meanwhile) nothing starts.
   Future<void> playNow(
     Podcast podcast,
     Episode episode, {
     bool exactStart = false,
+    bool Function()? cancelled,
   }) async {
     try {
       await _queue.remove(podcast, episode);
     } catch (_) {
       // Not worth blocking playback.
     }
+    if (cancelled?.call() ?? false) return;
     await _player.play(podcast, episode, exactStart: exactStart);
   }
 

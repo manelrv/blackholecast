@@ -15,6 +15,7 @@ import '../data/radio/library_section_store.dart';
 import '../data/radio/radio_api.dart';
 import '../data/radio/radio_country_store.dart';
 import '../data/radio/server_radio_api.dart';
+import '../domain/episode_player.dart' show PlaybackState;
 import '../domain/last_station.dart';
 import '../domain/radio_station.dart';
 import 'providers.dart';
@@ -252,26 +253,23 @@ class LastStationNotifier extends AsyncNotifier<LastStation?> {
       _queue = _queue.then((_) => operation());
 
   /// Keeps [station] as the one that played last, as of now.
-  Future<void> record(RadioStation station, {bool persist = true}) =>
-      _enqueue(() async {
-        await future;
-        final last = LastStation(station, DateTime.now());
-        state = AsyncData(last);
-        if (!persist) return;
-        try {
-          await ref.read(lastStationStoreProvider).write(last);
-        } on Object {
-          // Kept in memory; the next play tries again.
-        }
-      });
+  Future<void> record(RadioStation station) => _enqueue(() async {
+    await future;
+    final last = LastStation(station, DateTime.now());
+    state = AsyncData(last);
+    try {
+      await ref.read(lastStationStoreProvider).write(last);
+    } on Object {
+      // Kept in memory; the next play tries again.
+    }
+  });
 
   /// Forgets the station: an episode played after it. Always asks the store,
   /// which stamps a fresh clear each time (it must also beat a station another
   /// device recorded that this one has not pulled yet).
-  Future<void> clear({bool persist = true}) => _enqueue(() async {
+  Future<void> clear() => _enqueue(() async {
     await future;
     state = const AsyncData(null);
-    if (!persist) return;
     try {
       await ref.read(lastStationStoreProvider).clear();
     } on Object {
@@ -293,24 +291,35 @@ final resumeStationProvider = Provider<RadioStation?>(
 final lastStationTrackerProvider = Provider<void>((ref) {
   final player = ref.watch(episodePlayerProvider);
   final notifier = ref.read(lastStationProvider.notifier);
-  final persist = !ref.watch(playbackRecordsLastStationProvider);
-  final observer = LastStationObserver(player.state);
+  (int, String)? seen;
+  (int, String)? keyOf(PlaybackState s) {
+    final episode = s.episode;
+    return episode == null
+        ? null
+        : (s.loadId, '${s.live}:${s.podcast?.feedUrl}:${episode.guid}');
+  }
+
+  seen = keyOf(player.state);
   final sub = player.states.listen((s) {
-    final change = observer.observe(s);
-    if (change == null) return;
-    final station = change.station;
+    final key = keyOf(s);
+    if (key == null || key == seen) return;
+    final previous = seen;
+    seen = key;
+    // An automatic podcast reconnect reloads the same episode under a new
+    // loadId, with waitingForNetwork set (a user load never sets it): not a
+    // new load, so nothing is recorded.
+    if (s.waitingForNetwork &&
+        s.station == null &&
+        previous != null &&
+        previous.$2 == key.$2) {
+      return;
+    }
+    final station = s.station;
     if (station != null) {
-      unawaited(notifier.record(station, persist: persist));
+      unawaited(notifier.record(station));
     } else {
-      unawaited(notifier.clear(persist: persist));
+      unawaited(notifier.clear());
     }
   });
   ref.onDispose(sub.cancel);
 });
-
-/// The audio handler records the last station itself (it runs without the
-/// phone UI: a station started from Android Auto), so the shell tracker only
-/// keeps the in-memory state and writes nothing twice. `bootstrapAudio`
-/// overrides it with true when the handler is up; false (the default) leaves
-/// the writes to the tracker.
-final playbackRecordsLastStationProvider = Provider<bool>((ref) => false);
