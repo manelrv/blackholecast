@@ -1358,5 +1358,84 @@ class FlatpakWorkflowTests(unittest.TestCase):
                     self.assertRegex(source.get("sha256", ""), r"^[0-9a-f]{64}$")
 
 
+MSIX_WORKFLOW = os.path.join(os.path.dirname(WORKFLOW), "windows-msix.yml")
+
+
+class WindowsMsixWorkflowTests(unittest.TestCase):
+    """T19: the Store MSIX workflow needs a secret, so it is manual only."""
+
+    def read_workflow(self):
+        with open(MSIX_WORKFLOW, encoding="utf-8") as workflow:
+            return workflow.read()
+
+    def test_runs_only_by_hand(self):
+        text = self.read_workflow()
+        on_block = re.search(r"(?m)^on:\n((?:[ ]+.*\n|\n)+)", text)
+        self.assertIsNotNone(on_block, "no top-level on: block")
+        triggers = re.findall(r"(?m)^  ([a-z_]+):", on_block.group(1))
+        self.assertEqual(triggers, ["workflow_dispatch"])
+
+    def test_token_is_read_only(self):
+        text = self.read_workflow()
+        self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n")
+        self.assertNotRegex(text, r"(?m)^\s+[a-z-]+: write\s*$")
+
+    def test_every_action_is_pinned_by_full_sha(self):
+        uses = re.findall(r"(?m)^\s*(?:- )?uses: (\S+)", self.read_workflow())
+        self.assertTrue(uses)
+        for ref in uses:
+            with self.subTest(uses=ref):
+                self.assertRegex(ref, r"@[0-9a-f]{40}$")
+
+    def test_checkout_keeps_no_credentials(self):
+        text = self.read_workflow()
+        checkouts = len(re.findall(r"uses: actions/checkout@", text))
+        self.assertGreaterEqual(checkouts, 1)
+        self.assertEqual(text.count("persist-credentials: false"), checkouts)
+
+    def test_both_architectures_are_built(self):
+        text = self.read_workflow()
+        self.assertIn("windows-latest", text)
+        self.assertIn("windows-11-arm", text)
+        self.assertRegex(text, r"arch: x64")
+        self.assertRegex(text, r"arch: arm64")
+        self.assertIn("--architecture ${{ matrix.arch }}", text)
+
+    def test_secret_goes_to_a_file_and_is_never_echoed(self):
+        text = self.read_workflow()
+        self.assertEqual(text.count("secrets.DART_DEFINES_PROD_JSON"), 1)
+        self.assertRegex(
+            text,
+            r"(?m)^\s+DART_DEFINES_PROD_JSON: \$\{\{ secrets\.DART_DEFINES_PROD_JSON \}\}$",
+        )
+        self.assertRegex(
+            text, r"printf '%s' \"\$DART_DEFINES_PROD_JSON\" > dart_defines\.prod\.json"
+        )
+        self.assertIn('-z "$DART_DEFINES_PROD_JSON"', text)
+        for line in text.split("\n"):
+            with self.subTest(line=line.strip()):
+                if re.search(r"\$\{?DART_DEFINES_PROD_JSON", line):
+                    self.assertNotRegex(line, r"\b(echo|cat|tee)\b")
+        self.assertNotRegex(text, r"\bcat\b.*dart_defines")
+        self.assertNotRegex(text, r"(?m)^\s*(set -[a-z]*x|run: .*-x)")
+
+    def test_defines_file_is_deleted_even_on_failure(self):
+        text = self.read_workflow()
+        self.assertRegex(
+            text, r"(?s)if: always\(\)\n\s+run: rm -f dart_defines\.prod\.json"
+        )
+
+    def test_store_build_flags(self):
+        text = self.read_workflow()
+        self.assertIn("--dart-define-from-file=dart_defines.prod.json", text)
+        self.assertRegex(
+            text,
+            r"dart run msix:create --store --build-windows false"
+            r" --architecture \$\{\{ matrix\.arch \}\} --version \"\$MSIX_VERSION\""
+            r" --output-path build/msix",
+        )
+        self.assertIn("retention-days: 14", text)
+
+
 if __name__ == "__main__":
     unittest.main()

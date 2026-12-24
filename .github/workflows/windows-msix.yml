@@ -1,0 +1,90 @@
+name: Windows MSIX (Store)
+
+# Builds the Microsoft Store packages (T19 of odd/tasks/launch-fixes.md): one
+# MSIX for x64 and one for ARM64, unsigned (the Store signs them) and with the
+# Partner Center identity from msix_config in app/pubspec.yaml. The maintainer
+# downloads the artifacts and uploads them in Partner Center
+# (packaging/windows/README.md).
+#
+# By hand only (Actions > Windows MSIX (Store) > Run workflow): the build needs
+# the repository secret DART_DEFINES_PROD_JSON (the production API URL and app
+# token), which must never reach a pull request. No pull_request, no push, and
+# never pull_request_target.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    name: MSIX (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+          - os: windows-11-arm
+            arch: arm64
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Flutter 3.50.3
+        # Same install as the windows-build job in ci.yml: Flutter publishes no
+        # Windows ARM64 archive, so both architectures clone the release tag.
+        working-directory: ${{ github.workspace }}
+        run: |
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Install dependencies (also generates localizations)
+        run: flutter pub get
+      - name: Package version
+        # Store packages need revision 0 and a higher version on every
+        # submission: <major>.<minor>.<patch>.0 from the pubspec version name
+        # (the build number after the + is not used).
+        id: version
+        run: |
+          name="$(sed -n 's/^version: \([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)\(+.*\)\{0,1\}$/\1.\2.\3/p' pubspec.yaml)"
+          if [ -z "$name" ]; then
+            echo "::error::Cannot read a MAJOR.MINOR.PATCH version name from app/pubspec.yaml"
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "msix=$name.0" >> "$GITHUB_OUTPUT"
+          echo "Store package version $name.0"
+      - name: Write the production defines
+        env:
+          DART_DEFINES_PROD_JSON: ${{ secrets.DART_DEFINES_PROD_JSON }}
+        run: |
+          if [ -z "$DART_DEFINES_PROD_JSON" ]; then
+            echo "::error::The repository secret DART_DEFINES_PROD_JSON is empty or missing. Add it in Settings > Secrets and variables > Actions, with the contents of app/dart_defines.prod.json."
+            exit 1
+          fi
+          printf '%s' "$DART_DEFINES_PROD_JSON" > dart_defines.prod.json
+      - name: Build
+        run: flutter build windows --release --dart-define-from-file=dart_defines.prod.json
+      - name: Create the MSIX
+        env:
+          MSIX_VERSION: ${{ steps.version.outputs.msix }}
+        run: |
+          mkdir -p build/msix
+          dart run msix:create --store --build-windows false --architecture ${{ matrix.arch }} --version "$MSIX_VERSION" --output-path build/msix
+          test -f build/msix/blackholecast.msix || { echo "::error::build/msix/blackholecast.msix was not created"; exit 1; }
+          mv build/msix/blackholecast.msix "build/msix/blackholecast-${{ steps.version.outputs.name }}-${{ matrix.arch }}.msix"
+      - name: Delete the production defines
+        if: always()
+        run: rm -f dart_defines.prod.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blackholecast-${{ steps.version.outputs.name }}-${{ matrix.arch }}.msix
+          path: app/build/msix/blackholecast-${{ steps.version.outputs.name }}-${{ matrix.arch }}.msix
+          if-no-files-found: error
+          retention-days: 14

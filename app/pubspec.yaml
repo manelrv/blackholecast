@@ -130,20 +130,31 @@ flutter:
         - asset: assets/fonts/chakra_petch/ChakraPetch-Bold.ttf
           weight: 700
 
-# MSIX for a local sideload test on Windows (no store submission yet): see
-# packaging/windows/README.md. The identity and publisher are placeholders
-# until the Store (Partner Center) hands out the real ones.
+# MSIX (packaging/windows/README.md). The identity, publisher and publisher
+# display name are the Partner Center product identity of the reserved Store
+# app (public values). Not set here, on purpose:
+# - `store: true`: the workflow .github/workflows/windows-msix.yml passes
+#   --store (the Store signs the package, no certificate). The flag cannot be
+#   switched off from the command line (msix 3.18.0 treats --no-store as set),
+#   and sideload-test.ps1 needs a signed package, so it stays out of this file.
+# - `architecture`: both scripts pass --architecture.
+# - the version: both pass --version (Store: <major>.<minor>.<patch>.0 from the
+#   version name above, sideload: a clock-based version); msix_version is only
+#   the fallback for a bare `dart run msix:create`.
+# The sideload test keeps its own identity and signs with its own certificate
+# (it passes --identity-name and --publisher), so it installs next to the Store
+# package as a different app.
 msix_config:
   display_name: BlackholeCast
   publisher_display_name: BlackholeCast
-  identity_name: com.blackholecast.app
+  identity_name: BlackholeCast.BlackholeCast
+  publisher: CN=A86EEC17-97B6-4722-AD19-00F8B4ECC105
   msix_version: 0.1.0.0
   logo_path: ../packaging/windows/logo.png
   capabilities: internetClient
   languages: en-us, es-es, ca-es
-  architecture: arm64
   build_windows: false
-  # packaging/windows/sideload-test.ps1 signs with its own throwaway
-  # certificate; the package's bundled test certificate and its install prompt
-  # (which trusts a certificate with a public key as a root) are never used.
+  # sideload-test.ps1 signs with its own throwaway certificate; the package's
+  # bundled test certificate and its install prompt (which trusts a
+  # certificate with a public key as a root) are never used.
   install_certificate: false
