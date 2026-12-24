@@ -1437,5 +1437,57 @@ class WindowsMsixWorkflowTests(unittest.TestCase):
         self.assertIn("retention-days: 14", text)
 
 
+    def version_script(self):
+        block = re.search(
+            r"(?m)^        id: version\n        run: \|\n((?: {10}.*\n)+)",
+            self.read_workflow(),
+        )
+        self.assertIsNotNone(block)
+        return "\n".join(line[10:] for line in block[1].splitlines())
+
+    def run_version(self, version):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "pubspec.yaml"), "w") as f:
+                f.write(f"name: x\nversion: {version}\n")
+            output = os.path.join(tmp, "output")
+            proc = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
+                 self.version_script()],
+                cwd=tmp, env={**os.environ, "GITHUB_OUTPUT": output},
+                text=True, capture_output=True, timeout=10,
+            )
+            written = open(output).read() if os.path.exists(output) else None
+            return proc, written
+
+    def test_store_version_from_the_pubspec(self):
+        proc, written = self.run_version("0.1.2+20")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(written, "name=0.1.2\nmsix=0.1.2.0\n")
+
+    def test_store_version_rejects_invalid_input_without_outputs(self):
+        for version in ("1.2", "1.2.3+", "65536.2.3", "1.2.3\nversion: 2.3.4"):
+            with self.subTest(version=version):
+                proc, written = self.run_version(version)
+                self.assertEqual(proc.returncode, 1)
+                self.assertIn("::error::", proc.stdout)
+                self.assertIsNone(written)
+
+    def test_artifact_contains_only_the_named_package(self):
+        upload = self.read_workflow().split(
+            "      - uses: actions/upload-artifact@", 1
+        )[1]
+        paths = re.findall(r"(?m)^          path: (.+)$", upload)
+        self.assertEqual(paths, [
+            "app/build/msix/blackholecast-${{ steps.version.outputs.name }}"
+            "-${{ matrix.arch }}.msix"
+        ])
+
+    def test_arm64_build_folder_workaround_and_clang_check(self):
+        workflow = self.read_workflow()
+        self.assertIn(
+            'if [ "${{ matrix.arch }}" = arm64 ]; then mkdir -p '
+            "build/windows/arm64/arm64; fi", workflow)
+        self.assertIn("Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset", workflow)
+
 if __name__ == "__main__":
     unittest.main()

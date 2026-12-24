@@ -152,6 +152,8 @@ msix_config:
   msix_version: 0.1.0.0
   logo_path: ../packaging/windows/logo.png
   capabilities: internetClient
+  # Default for a bare `dart run msix:create`; the scripts pass --architecture.
+  architecture: arm64
   languages: en-us, es-es, ca-es
   build_windows: false
   # sideload-test.ps1 signs with its own throwaway certificate; the package's

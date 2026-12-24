@@ -62,6 +62,9 @@ Push-Location $app
 try {
   flutter build windows --release "--dart-define-from-file=$Defines"
   if ($LASTEXITCODE -ne 0) { throw 'flutter build windows failed' }
+  # msix 3.18.0 resolves the arm64 build folder twice and exits unless
+  # build\windows\arm64\arm64 exists (see windows-msix.yml).
+  if ($Architecture -eq 'arm64') { New-Item -ItemType Directory -Force 'build\windows\arm64\arm64' | Out-Null }
   dart run msix:create --architecture $Architecture --identity-name $identity --publisher $subject --version $Version `
     --signtool-options "/v /fd SHA256 /sha1 $($cert.Thumbprint)"
   if ($LASTEXITCODE -ne 0) { throw 'msix:create failed' }

@@ -37,6 +37,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check the Clang component of Visual Studio
+        # Same check as ci.yml: the whisper engine builds with clang-cl.
+        working-directory: ${{ github.workspace }}
+        run: |
+          vswhere="C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+          found="$("$vswhere" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset -property installationPath)"
+          if [ -z "$found" ]; then
+            echo "::error::Visual Studio has no 'C++ Clang tools for Windows' component on this image"
+            exit 1
+          fi
+          echo "Clang tools found in $found"
       - name: Install Flutter 3.50.3
         # Same install as the windows-build job in ci.yml: Flutter publishes no
         # Windows ARM64 archive, so both architectures clone the release tag.
@@ -52,11 +63,15 @@ jobs:
         # (the build number after the + is not used).
         id: version
         run: |
-          name="$(sed -n 's/^version: \([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)\(+.*\)\{0,1\}$/\1.\2.\3/p' pubspec.yaml)"
-          if [ -z "$name" ]; then
-            echo "::error::Cannot read a MAJOR.MINOR.PATCH version name from app/pubspec.yaml"
-            exit 1
-          fi
+          fail() { echo "::error::Cannot read one MAJOR.MINOR.PATCH version name (each 0-65535) from app/pubspec.yaml"; exit 1; }
+          lines="$(grep -c '^version:' pubspec.yaml || true)"
+          [ "$lines" = 1 ] || fail
+          name="$(sed -n 's/^version: \([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)\(+[0-9][0-9]*\)\{0,1\}$/\1.\2.\3/p' pubspec.yaml)"
+          [ -n "$name" ] || fail
+          IFS=. read -r major minor patch <<< "$name"
+          for part in "$major" "$minor" "$patch"; do
+            [ "${#part}" -le 5 ] && [ "$((10#$part))" -le 65535 ] || fail
+          done
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "msix=$name.0" >> "$GITHUB_OUTPUT"
           echo "Store package version $name.0"
@@ -76,6 +91,11 @@ jobs:
           MSIX_VERSION: ${{ steps.version.outputs.msix }}
         run: |
           mkdir -p build/msix
+          # msix 3.18.0 resolves the arm64 build folder twice (validateConfigValues
+          # and validateWindowsBuildFiles); the second pass looks for
+          # build/windows/arm64/arm64 and exits when it is missing. An empty
+          # folder there makes the second pass keep build/windows/arm64/runner/Release.
+          if [ "${{ matrix.arch }}" = arm64 ]; then mkdir -p build/windows/arm64/arm64; fi
           dart run msix:create --store --build-windows false --architecture ${{ matrix.arch }} --version "$MSIX_VERSION" --output-path build/msix
           test -f build/msix/blackholecast.msix || { echo "::error::build/msix/blackholecast.msix was not created"; exit 1; }
           mv build/msix/blackholecast.msix "build/msix/blackholecast-${{ steps.version.outputs.name }}-${{ matrix.arch }}.msix"
