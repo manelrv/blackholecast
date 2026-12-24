@@ -13,7 +13,7 @@ void main() {
     final expected = {
       'en': 'Your podcasts will appear here.',
       'es': 'Tus podcasts aparecerán aquí.',
-      'ca': 'Els teus podcasts apareixeran aquí.',
+      'ca': 'Els teus pòdcasts apareixeran aquí.',
     };
     for (final MapEntry(key: code, value: text) in expected.entries) {
       testWidgets('shows the empty-library text in $code', (tester) async {

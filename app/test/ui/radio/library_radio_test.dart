@@ -107,7 +107,7 @@ void main() {
     testWidgets('is named in Spanish and Catalan', (tester) async {
       await pumpApp(tester, FakePodcastRepository(), locale: 'ca');
       expect(find.text('Ràdio'), findsOneWidget);
-      expect(find.text('Podcasts'), findsWidgets);
+      expect(find.text('Pòdcasts'), findsWidgets);
     });
   });
 

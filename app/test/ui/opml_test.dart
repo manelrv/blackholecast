@@ -645,7 +645,7 @@ void main() {
     expect(find.text(es.opmlImportAction), findsOneWidget);
     expect(es.opmlSummaryAdded(1), '1 podcast añadido');
     final ca = lookupAppLocalizations(const Locale('ca'));
-    expect(ca.opmlImportButton(2), 'Importar 2 podcasts');
+    expect(ca.opmlImportButton(2), 'Importar 2 pòdcasts');
     expect(ca.opmlSummaryFailed(1), '1 ha fallat');
   });
 }
