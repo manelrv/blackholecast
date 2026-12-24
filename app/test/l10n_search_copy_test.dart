@@ -28,7 +28,7 @@ void main() {
     );
     expect(
       _l('ca').searchHint,
-      "Escriu el nom d'un podcast o d'una emissora, o enganxa la URL d'un feed.",
+      "Escriu el nom d'un pòdcast o d'una emissora, o enganxa la URL d'un feed.",
     );
   });
 
