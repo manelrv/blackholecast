@@ -822,7 +822,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
         ?.children(parentMediaId);
     if (items == null) return const [];
     _signatures[parentMediaId] = _signature(items);
-    return [for (final i in items) browseMediaItem(i)];
+    return [for (final i in items) browseMediaItem(i, dateSubtitle: true)];
   }
 
   @override
@@ -846,7 +846,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   @override
   Future<audio.MediaItem?> getMediaItem(String mediaId) async {
     final item = (await _treeFor(mediaId))?.item(mediaId);
-    return item == null ? null : browseMediaItem(item);
+    return item == null ? null : browseMediaItem(item, dateSubtitle: true);
   }
 
   @override
@@ -856,7 +856,10 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   ]) async {
     final tree = await _tree();
     if (tree == null) return const [];
-    return [for (final i in tree.search(query)) browseMediaItem(i)];
+    return [
+      for (final i in tree.search(query))
+        browseMediaItem(i, dateSubtitle: true),
+    ];
   }
 
   /// Plays [episode] as a tap on the phone does; the loaded one just resumes
