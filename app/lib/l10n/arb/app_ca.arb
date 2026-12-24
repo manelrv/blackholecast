@@ -1305,9 +1305,9 @@
   "settingsBatteryGuideHint": "Com evitar que el teu mòbil tanqui BlackholeCast per estalviar bateria",
   "batteryGuideTitle": "Mantén BlackholeCast en marxa",
   "batteryGuideIntro": "Alguns mòbils tanquen les apps en segon pla per estalviar bateria. Si la reproducció o la cerca d'episodis nous s'atura amb la pantalla apagada, exclou BlackholeCast de l'estalvi de bateria. Per arribar als ajustos de l'app, mantén premuda la icona de BlackholeCast i toca Informació de l'aplicació.",
-  "batteryGuideXiaomi": "Xiaomi, Redmi, POCO (HyperOS): a la informació de l'app, obre Estalvi de bateria i tria Sense restriccions. Si hi ha una opció d'Inici automàtic, activa-la.",
-  "batteryGuideSamsung": "Samsung: a la informació de l'app, obre Bateria i tria Sense restriccions. Comprova també que BlackholeCast no sigui a la llista d'apps en suspensió dels ajustos de bateria.",
-  "batteryGuideOnePlus": "OnePlus (OxygenOS): a la informació de l'app, obre Ús de la bateria i permet l'activitat en segon pla, o tria no optimitzar l'app.",
-  "batteryGuideOther": "En altres mòbils, cerca als Ajustos l'optimització de bateria o l'estalvi de bateria per app i deixa BlackholeCast sense restriccions.",
+  "batteryGuideXiaomi": "Xiaomi, Redmi, POCO (HyperOS): normalment a la informació de l'app, a Estalvi de bateria, tria Sense restriccions; si hi ha una opció d'Inici automàtic, activa-la. Els noms varien segons el model i la versió del sistema.",
+  "batteryGuideSamsung": "Samsung: normalment a la informació de l'app, a Bateria, tria Sense restriccions i comprova que BlackholeCast no sigui a la llista d'apps en suspensió. Els noms varien segons el model i la versió d'One UI.",
+  "batteryGuideOnePlus": "OnePlus (OxygenOS): normalment a la informació de l'app, a Ús de la bateria, permet l'activitat en segon pla o tria no optimitzar l'app. Els noms varien segons el model i la versió del sistema.",
+  "batteryGuideOther": "Si els teus menús són diferents, cerca l'optimització de bateria o les restriccions en segon pla de BlackholeCast i deixa'l sense restriccions. En altres mòbils, cerca el mateix ajust.",
   "batteryGuideClose": "Tanca"
 }
