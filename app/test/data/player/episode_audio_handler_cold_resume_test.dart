@@ -47,18 +47,20 @@ class OneReadGate extends FakeBrowseSource {
   }
 }
 
-class RemoveGate extends FakeQueueRepository {
-  final entered = Completer<void>();
-  final release = Completer<void>();
+class CountingSource extends FakeBrowseSource {
+  CountingSource(super.data);
+  var reads = 0;
 
   @override
-  Future<void> remove(Podcast podcast, Episode episode) async {
-    entered.complete();
-    await release.future;
-    await super.remove(podcast, episode);
+  Future<BrowseData> load() {
+    reads++;
+    return super.load();
   }
 }
 
+/// Playback resumption (I58) is built on a synchronous cache of the recent
+/// item, so `play()` with nothing loaded is exactly the call a row tap makes
+/// and adds no wait of its own.
 void main() {
   late FakeEpisodePlayer player;
   setUp(() => player = FakeEpisodePlayer());
@@ -96,192 +98,275 @@ void main() {
       queue: advancer,
       browse: source,
       coverFile: cover,
+      browseDebounce: Duration.zero,
     );
     addTearDown(h.dispose);
     return h;
   }
 
+  Future<void> warm(EpisodeAudioHandler h) =>
+      h.getChildren(audio.AudioService.recentRootId);
+
   List<String> played() => player.playCalls.map((p) => p.$2.guid).toList();
 
-  for (final (label, start, cancel, ordinal)
-      in <
-        (
-          String,
-          Future<void> Function(EpisodeAudioHandler),
-          Future<void> Function(EpisodeAudioHandler),
-          int,
-        )
-      >[
-        ('play / pause', (h) => h.play(), (h) => h.pause(), 1),
-        ('play / pause at second read', (h) => h.play(), (h) => h.pause(), 2),
-        ('play / stop', (h) => h.play(), (h) => h.stop(), 1),
-        ('prepare / pause', (h) => h.prepare(), (h) => h.pause(), 1),
-        (
-          'prepare id / pause',
-          (h) => h.prepareFromMediaId(idOf(show, '3')),
-          (h) => h.pause(),
-          1,
-        ),
-      ]) {
-    test(label, () async {
-      final source = OneReadGate(fixture(show), ordinal);
+  group('play with nothing loaded', () {
+    test(
+      'with the cache filled it hands over at once, no wait of its own',
+      () async {
+        final source = CountingSource(fixture(show));
+        final h = handler(source);
+        await warm(h);
+        final before = source.reads;
+        final pending = h.play();
+        // The row-tap path already asked for its tree before play() returned.
+        expect(source.reads, before + 1);
+        await pending;
+        expect(played(), ['2']);
+      },
+    );
+
+    test('with the cache empty it reads nothing and does nothing '
+        '(the host never asked the recent root)', () async {
+      final source = CountingSource(fixture(show));
       final h = handler(source);
-      final pending = start(h);
-      await Future.any([source.entered.future, pending]);
+      await h.play();
+      expect(source.reads, 0);
       expect(played(), isEmpty);
-      await cancel(h);
-      source.release.complete();
-      await pending;
+      expect(player.stationCalls, isEmpty);
+    });
+
+    test(
+      'with something loaded it resumes, whatever the cache holds',
+      () async {
+        final h = handler(CountingSource(fixture(show)));
+        await warm(h);
+        await player.play(show, show.episodes[2]);
+        await h.play();
+        expect(player.resumeCalls, 1);
+        expect(played(), ['3']);
+      },
+    );
+
+    test(
+      'a phone Play Now before it wins: the loaded episode resumes',
+      () async {
+        final queue = FakeQueueRepository();
+        final h = handler(CountingSource(fixture(show)), queue: queue);
+        await warm(h);
+        await player.play(show, show.episodes[2]);
+        await h.play();
+        expect(played(), ['3']);
+        expect(player.resumeCalls, 1);
+      },
+    );
+
+    test('an empty recent answer clears the cache', () async {
+      final source = CountingSource(fixture(show));
+      final h = handler(source);
+      await warm(h);
+      source.data = BrowseData(subscriptions: [show]);
+      await warm(h);
+      await h.play();
       expect(played(), isEmpty);
-      expect(player.state.playing, isFalse);
+    });
+
+    test('the cache follows the browse data the car loads', () async {
+      final source = CountingSource(fixture(show));
+      final h = handler(source);
+      await warm(h);
+      // The car browses a node: the handler now watches the data.
+      final tab = browseTabId(BrowseTab.continueListening);
+      h.subscribeToChildren(tab).listen((_) {});
+      await h.getChildren(tab);
+      final other = EpisodeRef(show.feedUrl, '3');
+      source.change(
+        BrowseData(
+          subscriptions: [show],
+          started: [StartedEpisode(other, offset)],
+          states: {other: const EpisodeState(position: offset)},
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await h.play();
+      expect(played(), ['3']);
+    });
+  });
+
+  group('the media button and other commands with nothing loaded', () {
+    for (final (label, command)
+        in <(String, Future<void> Function(EpisodeAudioHandler))>[
+          ('the media toggle (a hardware Pause key too)', (h) => h.click()),
+          ('headset previous', (h) => h.click(audio.MediaButton.previous)),
+          ('headset next', (h) => h.click(audio.MediaButton.next)),
+          ('skipToPrevious', (h) => h.skipToPrevious()),
+          ('task removal', (h) => h.onTaskRemoved()),
+          ('notification deletion', (h) => h.onNotificationDeleted()),
+          ('pause', (h) => h.pause()),
+        ]) {
+      test('$label starts nothing even with the cache filled', () async {
+        final h = handler(
+          CountingSource(fixture(show)),
+          queue: FakeQueueRepository(),
+        );
+        await warm(h);
+        await command(h);
+        await pumpEventQueue();
+        expect(played(), isEmpty);
+        expect(player.stationCalls, isEmpty);
+      });
+    }
+
+    test('a session queue selection plays that item', () async {
+      final h = handler(CountingSource(fixture(show)));
+      await warm(h);
+      h.queue.add([audio.MediaItem(id: idOf(show, '3'), title: 'Special')]);
+      await h.skipToQueueItem(0);
+      expect(played(), ['3']);
+    });
+  });
+
+  group('prepare', () {
+    test('prepare() with the cache empty shows nothing', () async {
+      final h = handler(CountingSource(fixture(show)));
+      await h.prepare();
       expect(h.mediaItem.value, isNull);
     });
-  }
 
-  for (final (label, select)
-      in <(String, Future<void> Function(EpisodeAudioHandler))>[
-        ('media id', (h) => h.playFromMediaId(idOf(show, '3'))),
-        ('search', (h) => h.playFromSearch('Special report')),
-        ('skipToNext', (h) => h.skipToNext()),
-        ('click next', (h) => h.click(audio.MediaButton.next)),
-        ('custom Next', (h) => h.customAction(nextEpisodeActionName)),
-      ]) {
-    test('a later $label must win over the older cold Play', () async {
-      final source = OneReadGate(fixture(show), 2);
-      final h = handler(
-        source,
-        queue: FakeQueueRepository([(show, show.episodes[2])]),
-      );
-      final pending = h.play();
-      await Future.any([source.entered.future, pending]);
-      await select(h);
-      expect(played(), ['3']);
-      source.release.complete();
-      await pending;
+    test('prepare() shows the cached item paused at once', () async {
+      final h = handler(CountingSource(fixture(show)));
+      await warm(h);
+      unawaited(h.prepare());
+      expect(h.mediaItem.value?.id, idOf(show, '2'));
+      expect(h.playbackState.value.playing, isFalse);
+      expect(h.playbackState.value.updatePosition, offset);
+      expect(played(), isEmpty);
+    });
+
+    test('Play after prepareFromMediaId starts what was prepared', () async {
+      final h = handler(CountingSource(fixture(show)));
+      await warm(h);
+      await h.prepareFromMediaId(idOf(show, '3'));
+      expect(h.mediaItem.value?.id, idOf(show, '3'));
+      await h.play();
       expect(played(), ['3']);
     });
-  }
 
-  test('another Play supersedes the older gated Play', () async {
-    final source = OneReadGate(fixture(show), 1);
-    final h = handler(source);
-    final pending = h.play();
-    await Future.any([source.entered.future, pending]);
-    await h.play();
-    source.release.complete();
-    await pending;
-    if (source.entered.isCompleted) {
+    test('the latest prepare wins over an older one still resolving', () async {
+      final source = OneReadGate(fixture(show), 2);
+      final h = handler(source);
+      await warm(h); // read 1
+      final old = h.prepareFromMediaId(idOf(show, '3')); // read 2, held
+      await Future.any([source.entered.future, old]);
+      await h.prepare(); // the cached item, at once
+      expect(h.mediaItem.value?.id, idOf(show, '2'));
+      source.release.complete();
+      await old;
+      expect(h.mediaItem.value?.id, idOf(show, '2'));
+      await h.play();
       expect(played(), ['2']);
-      expect(player.resumeCalls, 0);
-    } else {
-      expect(played(), isEmpty); // Baseline has no cold Play.
+    });
+
+    test('a queue-only change does not erase the prepared item', () async {
+      final queue = FakeQueueRepository();
+      final h = handler(CountingSource(fixture(show)), queue: queue);
+      await warm(h);
+      await h.prepare();
+      final prepared = h.mediaItem.value;
+      expect(prepared, isNotNull);
+      await queue.addLast(show, show.episodes[2]);
+      await pumpEventQueue();
+      expect(h.mediaItem.value, prepared);
+      expect(h.playbackState.value.updatePosition, offset);
+      expect(h.playbackState.value.playing, isFalse);
+      expect(played(), isEmpty);
+    });
+
+    test('with an episode loaded prepare changes nothing', () async {
+      final h = handler(CountingSource(fixture(show)));
+      await warm(h);
+      await player.play(show, show.episodes[2]);
+      await pumpEventQueue();
+      final before = h.mediaItem.value;
+      await h.prepare();
+      expect(h.mediaItem.value, before);
+    });
+
+    test(
+      'prepare publishes the item, so its artwork is looked up as usual',
+      () async {
+        final p = Podcast(
+          feedUrl: show.feedUrl,
+          title: show.title,
+          episodes: show.episodes,
+          imageUrl: Uri.parse('https://show.test/art'),
+        );
+        final fetched = <Uri>[];
+        final h = handler(
+          CountingSource(fixture(p)),
+          cover: (uri) async {
+            fetched.add(uri);
+            return null;
+          },
+        );
+        await warm(h);
+        await h.prepare();
+        await pumpEventQueue();
+        // Accepted: the session shows the cover, and a cache miss may fetch it.
+        expect(fetched, [Uri.parse('https://show.test/art')]);
+      },
+    );
+
+    test(
+      'prepare publishes the saved offset and the next Play loads it',
+      () async {
+        final engine = FakePlaybackEngine('standard');
+        final states = FakeEpisodeStateRepository();
+        states.seed(show.feedUrl, '2', const EpisodeState(position: offset));
+        final real = JustAudioEpisodePlayer(
+          engine: engine,
+          states: states,
+          podcastSettings: FakePodcastPlaybackSettingsRepository(),
+        );
+        addTearDown(real.dispose);
+        final h = EpisodeAudioHandler(
+          real,
+          flush: () async {},
+          browse: CountingSource(fixture(show)),
+        );
+        addTearDown(h.dispose);
+        await h.prepareFromMediaId(idOf(show, '2'));
+        expect(h.mediaItem.value?.id, idOf(show, '2'));
+        expect(h.playbackState.value.updatePosition, offset);
+        expect(h.playbackState.value.playing, isFalse);
+        expect(engine.loads, isEmpty);
+        await h.play();
+        expect(engine.loads.single.$3, offset);
+        expect(engine.playCalls, 1);
+      },
+    );
+  });
+
+  test('the media button keeps its baseline transport behaviour', () async {
+    final h = handler(CountingSource(fixture(show)));
+    for (final button in audio.MediaButton.values) {
+      await h.click(button);
     }
-  });
-
-  test('pause during queue removal must not start audio', () async {
-    final queue = RemoveGate();
-    final h = handler(FakeBrowseSource(fixture(show)), queue: queue);
-    final pending = h.play();
-    await Future.any([queue.entered.future, pending]);
     expect(played(), isEmpty);
-    await h.pause();
-    queue.release.complete();
-    await pending;
-    expect(played(), isEmpty);
+    expect(player.pauseCalls, 0);
+    expect(player.resumeCalls, 0);
+    expect(player.seekCalls, isEmpty);
+    await player.play(show, show.episodes[1]);
+    await player.seek(const Duration(seconds: 40));
+    await pumpEventQueue();
+    await h.click(audio.MediaButton.next);
+    await h.click(audio.MediaButton.previous);
+    expect(player.seekCalls, [40, 70, 55].map((s) => Duration(seconds: s)));
+    await h.click();
     expect(player.state.playing, isFalse);
+    await pumpEventQueue();
+    await h.click();
+    expect(player.state.playing, isTrue);
+    expect(player.pauseCalls, 1);
+    expect(player.resumeCalls, 1);
   });
-
-  test(
-    'after Prepare, pause during queue removal must not start audio',
-    () async {
-      final queue = RemoveGate();
-      final h = handler(FakeBrowseSource(fixture(show)), queue: queue);
-      await h.prepare();
-      final pending = h.play();
-      await Future.any([queue.entered.future, pending]);
-      expect(played(), isEmpty);
-      await h.pause();
-      queue.release.complete();
-      await pending;
-      expect(played(), isEmpty);
-      expect(player.state.playing, isFalse);
-    },
-  );
-
-  test('prepare publishes saved offset and next Play loads it', () async {
-    final engine = FakePlaybackEngine('standard');
-    final states = FakeEpisodeStateRepository();
-    states.seed(show.feedUrl, '2', const EpisodeState(position: offset));
-    final real = JustAudioEpisodePlayer(
-      engine: engine,
-      states: states,
-      podcastSettings: FakePodcastPlaybackSettingsRepository(),
-    );
-    addTearDown(real.dispose);
-    final h = EpisodeAudioHandler(
-      real,
-      flush: () async {},
-      browse: FakeBrowseSource(fixture(show)),
-    );
-    addTearDown(h.dispose);
-    await h.prepareFromMediaId(idOf(show, '2'));
-    expect(h.mediaItem.value?.id, idOf(show, '2'));
-    expect(h.playbackState.value.updatePosition, offset);
-    expect(h.playbackState.value.playing, isFalse);
-    expect(engine.loads, isEmpty);
-    await h.play();
-    expect(engine.loads.single.$3, offset);
-    expect(engine.playCalls, 1);
-  });
-
-  test(
-    'prepare publishes the item, so its artwork is looked up as usual',
-    () async {
-      final p = Podcast(
-        feedUrl: show.feedUrl,
-        title: show.title,
-        episodes: show.episodes,
-        imageUrl: Uri.parse('https://show.test/art'),
-      );
-      final fetched = <Uri>[];
-      final h = handler(
-        FakeBrowseSource(fixture(p)),
-        cover: (uri) async {
-          fetched.add(uri);
-          return null;
-        },
-      );
-      await h.prepare();
-      await pumpEventQueue();
-      // Accepted: the session shows the cover, and a cache miss may fetch it.
-      expect(fetched, [Uri.parse('https://show.test/art')]);
-    },
-  );
-
-  test(
-    'all three MediaButtons preserve baseline transport behaviour',
-    () async {
-      final h = handler(FakeBrowseSource(fixture(show)));
-      for (final button in audio.MediaButton.values) {
-        await h.click(button);
-      }
-      expect(played(), isEmpty);
-      expect(player.pauseCalls, 0);
-      expect(player.resumeCalls, 0);
-      expect(player.seekCalls, isEmpty);
-      await player.play(show, show.episodes[1]);
-      await player.seek(const Duration(seconds: 40));
-      await pumpEventQueue();
-      await h.click(audio.MediaButton.next);
-      await h.click(audio.MediaButton.previous);
-      expect(player.seekCalls, [40, 70, 55].map((s) => Duration(seconds: s)));
-      await h.click();
-      expect(player.state.playing, isFalse);
-      await pumpEventQueue();
-      await h.click();
-      expect(player.state.playing, isTrue);
-      expect(player.pauseCalls, 1);
-      expect(player.resumeCalls, 1);
-    },
-  );
 }

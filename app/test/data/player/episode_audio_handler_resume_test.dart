@@ -25,7 +25,6 @@ import '../database/drift_queue_repository_test.dart' show subscribeAll;
 import 'episode_audio_handler_browse_test.dart'
     show FakeBrowseSource, idOf, show;
 import 'episode_audio_handler_radio_test.dart' show FakeRadioSource, st;
-import 'episode_audio_handler_recent_test.dart' show GatedSource;
 
 /// Resumption from the system and the car (I58): the media button, the
 /// recording of the last station without the phone UI, and prepare.
@@ -137,6 +136,9 @@ void main() {
 
     test('an explicit play request still cold-resumes', () async {
       setUpHandler(_started(['2']));
+      await handler.getChildren(
+        audio.AudioService.recentRootId,
+      ); // the host asks first
       await handler.play();
       expect(player.playCalls.single.$2.guid, '2');
     });
@@ -164,6 +166,9 @@ void main() {
 
     test('prepare() shows the recent item; play then starts it', () async {
       setUpHandler(_started(['2']));
+      await handler.getChildren(
+        audio.AudioService.recentRootId,
+      ); // the host asks first
       await handler.prepare();
       expect(handler.mediaItem.value?.id, idOf(show, '2'));
       expect(handler.playbackState.value.playing, isFalse);
@@ -177,6 +182,9 @@ void main() {
         BrowseData(subscriptions: [show]),
         last: LastStation(st(5), DateTime(2026)),
       );
+      await handler.getChildren(
+        audio.AudioService.recentRootId,
+      ); // the host asks first
       await handler.prepare();
       expect(handler.mediaItem.value?.id, 'radio:id-5');
       expect(player.stationCalls, isEmpty);
@@ -199,38 +207,6 @@ void main() {
       expect(handler.mediaItem.value, before);
       expect(player.playCalls, hasLength(1));
     });
-
-    for (final holdFrom in [1, 2]) {
-      void arm() => setUpHandler(
-        _started(['2']),
-        sourceFor: (d) => GatedSource(d, holdFrom: holdFrom),
-      );
-
-      Future<void> release() async {
-        (source as GatedSource).release();
-        await settle();
-      }
-
-      test('a pause cancels a pending prepare (tree $holdFrom)', () async {
-        arm();
-        final pending = handler.prepare();
-        await handler.pause();
-        await release();
-        await pending;
-        expect(handler.mediaItem.value, isNull);
-      });
-
-      test('a chosen item cancels a pending prepareFromMediaId '
-          '(tree $holdFrom)', () async {
-        arm();
-        final pending = handler.prepareFromMediaId(idOf(show, '3'));
-        final chosen = handler.playFromMediaId(idOf(show, '1'));
-        await release();
-        await Future.wait([pending, chosen]);
-        expect(handler.mediaItem.value?.id, isNot(idOf(show, '3')));
-        expect(player.playCalls.map((c) => c.$2.guid), ['1']);
-      });
-    }
   });
 
   group('what the resume reads from the real database', () {

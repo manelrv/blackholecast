@@ -184,6 +184,9 @@ void main() {
   group('play with nothing loaded', () {
     test('resumes the recent episode', () async {
       setUpHandler(_started(['2']));
+      await handler.getChildren(
+        audio.AudioService.recentRootId,
+      ); // the host asks first
       await handler.play();
       expect(player.playCalls.single.$2.guid, '2');
       expect(player.resumeCalls, 0);
@@ -194,6 +197,9 @@ void main() {
         BrowseData(subscriptions: [show]),
         last: LastStation(st(5), DateTime(2026)),
       );
+      await handler.getChildren(
+        audio.AudioService.recentRootId,
+      ); // the host asks first
       await handler.play();
       expect(player.stationCalls.map((s) => s.id), ['id-5']);
     });
