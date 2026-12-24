@@ -1281,5 +1281,43 @@ exec /usr/bin/mktemp "$@"
 
 
 
+FLATPAK_WORKFLOW = os.path.join(os.path.dirname(WORKFLOW), "flatpak.yml")
+FLATPAK_SOURCES = os.path.join(
+    os.path.dirname(WORKFLOW), "..", "..", "packaging", "flatpak",
+    "generated", "sources", "pubspec.json",
+)
+
+
+class FlatpakWorkflowTests(unittest.TestCase):
+    def read_workflow(self):
+        with open(FLATPAK_WORKFLOW, encoding="utf-8") as workflow:
+            return workflow.read()
+
+    def test_privileged_flathub_image_is_digest_pinned(self):
+        self.assertRegex(
+            self.read_workflow(),
+            r"(?m)^\s+image: ghcr\.io/flathub-infra/"
+            r"flatpak-github-actions(?::[\w.-]+)?@sha256:[0-9a-f]{64}$",
+        )
+
+    def test_app_plugins_trigger_the_build(self):
+        workflow = self.read_workflow()
+        self.assertEqual(workflow.count("- app/packages/**"), 2)
+
+    def test_generated_pub_sources_are_pinned(self):
+        with open(FLATPAK_SOURCES, encoding="utf-8") as manifest:
+            sources = json.load(manifest)
+        for source in sources:
+            if "url" not in source:
+                continue
+            with self.subTest(url=source["url"], dest=source.get("dest")):
+                if source["type"] == "git":
+                    self.assertRegex(source.get("commit", ""), r"^[0-9a-f]{40}$")
+                elif "sha512" in source:
+                    self.assertRegex(source["sha512"], r"^[0-9a-f]{128}$")
+                else:
+                    self.assertRegex(source.get("sha256", ""), r"^[0-9a-f]{64}$")
+
+
 if __name__ == "__main__":
     unittest.main()

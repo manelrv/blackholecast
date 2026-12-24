@@ -1,13 +1,21 @@
 # Flatpak (Flathub)
 
 Packaging of BlackholeCast for Linux (T5 of `odd/tasks/desktop-windows-linux.md`,
-S3: Flathub). **Nothing here has been built yet**: the manifest follows the
-Flathub guidelines and the mpv 0.40 build files, and the `.desktop` and
-metainfo files pass `desktop-file-validate` and `appstreamcli validate --no-net` (see below) except for the one warning `url-homepage-missing`, which waits for the public repository.
+S3: Flathub; T18 and S18 of `odd/tasks/launch-fixes.md`: the offline build).
+The build is **offline**: no build module has network access, every source is
+pinned by hash (SHA-256, or SHA-512 where flatpak-flutter generates it) or by
+git commit in the manifest or in `generated/`. The first full build ran in the
+GitHub Actions job on 2026-12-24 (run 51566251866: every module built offline,
+`flutter build linux --release --no-pub`, bundle uploaded). Running that bundle
+on a Linux desktop (audio, keyring, media keys) is still to be checked.
 
 | File | What |
 |------|------|
-| `com.blackholecast.app.yml` | The manifest: runtime `org.gnome.Platform`, the permissions, libmpv (ffmpeg, libass, libplacebo, mpv) and the app |
+| `flatpak-flutter.yml` | The input manifest, the one to edit: runtime `org.gnome.Platform`, the permissions, libmpv (ffmpeg, libass, libplacebo, mpv) and the app |
+| `com.blackholecast.app.yml` | The offline manifest, **generated** from the input (do not edit) |
+| `generated/` | Generated with it: the Flutter 3.50.3 SDK module, `sources/pubspec.json` (every pub package, the native downloads), `patches/flutter/shared.sh.patch` |
+| `foreign.json` | Our override of the native download of `sqlite3` 3.9.1 (see below) |
+| `generate.sh` | Regenerates the three above |
 | `com.blackholecast.app.desktop` | The desktop entry (`Exec=blackholecast`, id = app id) |
 | `com.blackholecast.app.metainfo.xml` | The AppStream metadata Flathub shows |
 | `com.blackholecast.app.png` | The icon, 512 px (the macOS app icon) |
@@ -44,31 +52,89 @@ it, and the GNOME runtime does not ship it, so the manifest builds it.
   builds mpv that way and ffmpeg without `--enable-gpl` (OpenSSL needs
   `--enable-version3`, so ffmpeg is LGPLv3). Both are linked dynamically.
 - The result is an LGPL libmpv next to the app in `/app/lib`. That does not
-  force a licence on the app, but the licence decision (D4, still open) must
-  keep the LGPL obligations: ship the libraries as separate `.so` files, keep
+  force a licence on the app (MPL-2.0, D4), but the LGPL obligations stay: ship the libraries as separate `.so` files, keep
   the sources reachable (the manifest's pinned archives are that), and credit
   them in the About screen.
 - Adding a codec that is GPL-only (x264, x265...) or a non-free one would
   change this; the manifest builds none and no video decoders either.
-- The metainfo `project_license` is a **placeholder** (`LicenseRef-proprietary`)
-  because D4 is open. Set the real SPDX id when D4 closes. This is not a
-  licence file or header (AGENTS.md forbids those until then).
+- The metainfo `project_license` is `MPL-2.0`, the app's licence (D4,
+  `app/LICENSE`); it names our code only, not the bundled libraries.
+
+## Offline build
+
+[flatpak-flutter](https://github.com/TheAppgineer/flatpak-flutter) turns the
+input manifest into one that builds without network: it replaces the Flutter
+git source with an SDK module (the Dart SDK and engine archives pinned by
+sha256), adds every pub package from `pubspec.lock`, and the downloads some
+plugins make at build time. What it pins for this app:
+
+- **Flutter 3.50.3.** The tool ships ready-made SDK modules only up to 3.44.1;
+  for any other tag it generates the module itself from the Flutter checkout
+  (`flutter_sdk_generator`), which is how `generated/modules/flutter-sdk-3.50.3.json`
+  was made. Keep the tag in `generate.sh` equal to `flutter-version` in
+  `.github/workflows/ci.yml`.
+- **`media_kit_libs_linux`**: the mimalloc archive its CMake downloads (the
+  tool's own entry).
+- **`sqlite3` 3.9.1**: the build hook downloads a prebuilt `libsqlite3.so`. The
+  hook reuses a file whose SHA-256 matches its own table, so `foreign.json`
+  places the two release files (x86_64 and aarch64, hashes as in
+  `sqlite3-3.9.1/lib/src/hook/asset_hashes.dart`) in the hook's cache folders
+  `download-0a658527` and `download-4ea9dfc1`. The tool's built-in `sqlite3`
+  entry targets older versions (a patch and `download-static`) and does not fit
+  3.9.1, hence the override. After a `sqlite3` upgrade, update `foreign.json`
+  (new release tag, file hashes and folder names).
+- The Dart-side plugins (`audio_service_mpris`, `just_audio_media_kit`,
+  `flutter_secure_storage_linux`) need nothing more; `whisper_engine` builds from
+  its vendored whisper.cpp and links the manifest's ffmpeg.
+
+### Regenerate the offline manifest
+
+After any change to `app/pubspec.lock`, the Flutter version, the SDK or
+`flatpak-flutter.yml`: commit `app/pubspec.yaml` and `app/pubspec.lock`, then
+
+```sh
+packaging/flatpak/generate.sh
+```
+
+It needs network, git and Python 3.9+, clones the tool at the commit pinned in
+the script into a temporary folder (it names it; delete it afterwards), and
+rewrites `com.blackholecast.app.yml` and `generated/`. Review the diff and commit
+it. The tool reads git sources only, so the script points it at the committed
+tree and puts the `dir` source back afterwards.
 
 ## Build and test locally
 
 ```sh
-flatpak install flathub org.gnome.Platform//50 org.gnome.Sdk//50
+flatpak install flathub org.gnome.Platform//50 org.gnome.Sdk//50 org.freedesktop.Sdk.Extension.llvm20//25.08
 cd packaging/flatpak
 flatpak-builder --user --install --force-clean build-dir com.blackholecast.app.yml
 flatpak run com.blackholecast.app
 ```
 
-(Use the latest stable GNOME runtime; `50` is the one the manifest names.)
-The `blackholecast` module builds with the network, so this only works
-locally. Things to expect to adjust on the first build: the mpv and libplacebo
-option names (checked against 0.40's `meson.options` only), the ffmpeg
-component lists (a missing demuxer or decoder shows as an episode that does
-not play: add it), and the `dir` source (it copies `app/` without `build/`).
+Add `--sandbox` to prove the build is offline (it also refuses sources outside
+the manifest folder, so it needs the app next to the manifest). The app source
+is a `dir` source of the current tree (`../../app`, S18); it copies the folder
+as it is, so remove `build/` folders of the packages first. Flutter and the
+whisper engine need a few GiB of memory to build. Things to expect to adjust on
+the first build: the mpv and libplacebo option names (checked against 0.40's
+`meson.options` only) and the ffmpeg component lists (a missing demuxer or
+decoder shows as an episode that does not play: add it).
+
+## CI
+
+`.github/workflows/flatpak.yml` builds the offline manifest on `ubuntu-latest`
+(x86_64) in Flathub's `flatpak-github-actions:gnome-50` image (pinned by
+digest) with `flatpak/flatpak-github-actions/flatpak-builder` (pinned by commit).
+It runs by hand (Actions > Flatpak > Run workflow), and on pushes and pull
+requests that change `packaging/flatpak/**`, `app/linux/**`, `app/packages/**`
+(the app's own plugins, such as whisper_engine's Linux build),
+`app/pubspec.yaml`, `app/pubspec.lock` or the workflow. The job is privileged
+(flatpak-builder's sandbox) and has no secrets; a bundle built from a pull
+request is untrusted and is never promoted to a release. It
+lints the manifest with `flatpak-builder-lint` (errors fail the job), builds,
+uploads `blackholecast.flatpak` as an artifact, and lints the repository (report
+only until the metainfo has screenshots and a release entry). No secrets,
+`contents: read`.
 
 Check the files without building:
 
@@ -79,15 +145,18 @@ appstreamcli validate --no-net com.blackholecast.app.metainfo.xml
 
 ## Before submitting to Flathub
 
-1. Close D4 and set the licence in the metainfo.
-2. Flathub builds **offline**. Generate the offline manifest with
-   [`flatpak-flutter`](https://github.com/TheAppgineer/flatpak-flutter) (it
-   pins the Flutter SDK and every pub and native-asset download, including the
-   `sqlite3` prebuilt library the build hook fetches) and drop the
-   `--share=network` build argument.
-3. Source from a tagged release of the public repository, not `type: dir`.
-4. Add the metainfo `url`, `screenshots` (16:9, public URLs) and a `releases`
-   entry per version; the Flathub linter (`flatpak-builder-lint`) must pass.
+1. Licence in the metainfo: done (`MPL-2.0`, D4).
+2. Offline manifest: done (above); the CI run is its first real build, so a
+   green run is the check.
+3. Source from a tagged release of the public repository, not `type: dir`: in
+   `flatpak-flutter.yml` replace the `dir` source by `type: git` (url, `tag`,
+   `commit`; the metadata files then come from `packaging/flatpak` of the same
+   tag, with `../packaging/flatpak/...` paths in the install commands) and run
+   `generate.sh` again.
+4. Add the metainfo `screenshots` (16:9, public URLs) and a `releases`
+   entry per version; `flatpak-builder-lint` must pass on the repository too.
 5. The app id `com.blackholecast.app` needs the project's domain, or the
    `io.github.<user>.<repo>` form, as Flathub verifies ownership.
 6. Test under GNOME on Wayland and X11, and on KDE.
+7. The manifest uses GNOME 50; the linter already suggests GNOME 51: update the
+   runtime and the SDK extension branch when submitting.

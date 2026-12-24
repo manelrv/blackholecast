@@ -4,12 +4,7 @@
   <name>BlackholeCast</name>
   <summary>Open-source podcast player</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <!--
-    PLACEHOLDER. D4 (licensing) is still a proposal in docs/product-spec.md, so
-    the project has no licence yet. Flathub needs a real SPDX expression here:
-    set it in the same change that closes D4. Do not submit with this value.
-  -->
-  <project_license>LicenseRef-proprietary</project_license>
+  <project_license>MPL-2.0</project_license>
   <developer id="com.blackholecast">
     <name>BlackholeCast</name>
   </developer>
@@ -40,9 +35,12 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <content_rating type="oars-1.1"/>
-  <!-- Flathub also needs: <url type="homepage">, <screenshots> (a 16:9 image
-       each, at a public URL) and a <releases> entry per version. They wait for
-       the public repository and the first release. -->
+  <url type="homepage">https://blackholecast.com/</url>
+  <url type="bugtracker">https://github.com/manelrv/blackholecast/issues</url>
+  <url type="vcs-browser">https://github.com/manelrv/blackholecast</url>
+  <!-- Flathub also needs <screenshots> (a 16:9 image each, at a public URL)
+       and a <releases> entry for the version it ships; both are added with
+       the launch candidate. -->
   <releases>
     <release version="0.1.0" date="2026-12-02"/>
   </releases>
