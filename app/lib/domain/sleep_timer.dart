@@ -123,6 +123,7 @@ class SleepTimer {
   var _fading = false;
   var _fadeLoadId = 0;
   var _fadeSeekCount = 0;
+  var _fadeResumeCount = 0;
 
   /// A listener's action cancelled the fade of this timer.
   var _fadeCancelled = false;
@@ -240,6 +241,7 @@ class SleepTimer {
       _fading = true;
       _fadeLoadId = s.loadId;
       _fadeSeekCount = s.seekCount;
+      _fadeResumeCount = s.resumeCount;
     }
     final next = volume.clamp(0.0, 1.0);
     if (next != _volume) _sendVolume(next);
@@ -267,7 +269,9 @@ class SleepTimer {
   /// The listening time left in the loaded episode, null when there is no
   /// end (a station, an unknown duration).
   static Duration? _endLeft(PlaybackState s) {
-    final duration = s.duration;
+    // The episode counts as finished at the outro point when the podcast
+    // skips its outro (D16): that is where it completes.
+    final duration = s.finishAt ?? s.duration;
     if (s.station != null || duration == null) return null;
     final media = duration - s.position;
     if (media < Duration.zero) return Duration.zero;
@@ -281,6 +285,7 @@ class SleepTimer {
     if (!_fading) return;
     if (s.loadId != _fadeLoadId ||
         s.seekCount != _fadeSeekCount ||
+        s.resumeCount != _fadeResumeCount ||
         !s.playing) {
       _fadeCancelled = true;
       _restoreVolume();
@@ -345,15 +350,23 @@ class SleepTimer {
     final faded = _fading;
     _fading = false;
     _set(const SleepTimerOff());
+    var paused = true;
     try {
       await _player.pause();
-      await _flush();
     } catch (_) {
       // The timer is already cleared; a failing pause shows as a player error.
+      paused = false;
     }
-    // After the pause, so the next play (and the pause itself) is not heard
-    // at full volume for a moment.
+    // Right after the pause (never after the flush, which can take long: a
+    // play meanwhile must be at 100 %), so the pause is not heard at full
+    // volume for a moment.
     if (faded) _sendVolume(1.0);
+    if (!paused) return;
+    try {
+      await _flush();
+    } catch (_) {
+      // The timer is already cleared; saving the position is best effort.
+    }
   }
 
   Future<void> dispose() async {

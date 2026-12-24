@@ -1,0 +1,189 @@
+import 'dart:async';
+
+import 'package:blackholecast/data/player/just_audio_episode_player.dart';
+import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/sleep_timer.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_episode_player.dart';
+import '../support/fake_playback_engine.dart';
+import '../support/fake_local_episode_files.dart';
+import '../support/fake_playback_settings_repository.dart';
+import '../support/fake_podcast_playback_settings_repository.dart';
+import '../support/pump_app.dart';
+
+final podcast = podcastOf('Verification');
+final episode = episodeOf('Audible', duration: const Duration(minutes: 10));
+const deadline = Duration(minutes: 5);
+FakeLocalEpisodeFiles localFile() => FakeLocalEpisodeFiles({
+  (podcast.feedUrl, episode.guid): '/fake/episode.mp3',
+});
+
+SleepTimer timerOn(
+  FakeAsync clock,
+  EpisodePlayer player, {
+  Future<void> Function()? flush,
+}) => SleepTimer(
+  player,
+  now: clock.getClock(DateTime(2026)).now,
+  settings: FakePlaybackSettingsRepository(),
+  flush: flush ?? () async {},
+);
+
+class FailFirstRestore extends FakePlaybackEngine {
+  FailFirstRestore() : super('standard');
+  bool failed = false;
+  double applied = 1;
+
+  @override
+  Future<void> setVolume(double volume) async {
+    if (volume == 1 && applied < 1 && !failed) {
+      failed = true;
+      throw StateError('transient volume write failure');
+    }
+    applied = volume;
+    await super.setVolume(volume);
+  }
+}
+
+void main() {
+  test('S2/S4: restore after pause before pending progress flush, including dispose', () {
+    fakeAsync((clock) {
+      final player = FakeEpisodePlayer();
+      final flushed = Completer<void>();
+      final timer = timerOn(clock, player, flush: () => flushed.future);
+      try {
+        unawaited(player.play(podcast, episode));
+        timer.start(deadline);
+        clock.elapse(deadline);
+        expect(player.state.playing, isFalse);
+        unawaited(player.resume());
+        clock.flushMicrotasks();
+        expect(player.state.playing, isTrue);
+        final onResume = player.volumeCalls.last;
+        unawaited(timer.dispose());
+        clock.flushMicrotasks();
+        expect(
+          [onResume, player.volumeCalls.last],
+          [1.0, 1.0],
+          reason: 'neither resume nor dispose must wait for storage',
+        );
+      } finally {
+        unawaited(timer.dispose());
+        flushed.complete();
+        clock.flushMicrotasks();
+      }
+    });
+  });
+
+  test('S3/S4: a transient restore error cannot leave resumed audio quiet', () {
+    fakeAsync((clock) {
+      final engine = FailFirstRestore();
+      final player = JustAudioEpisodePlayer(
+        engine: engine,
+        localFiles: localFile(),
+      );
+      final timer = timerOn(clock, player);
+      try {
+        unawaited(player.play(podcast, episode));
+        clock.flushMicrotasks();
+        unawaited(engine.startedPlaying());
+        clock.elapse(Duration.zero);
+        expect(player.state.audioStarted, isTrue);
+        expect(player.state.playing, isTrue);
+        timer.start(deadline);
+        clock.elapse(deadline - const Duration(seconds: 15));
+        expect(engine.applied, closeTo(0.5, 0.02));
+        timer.cancel();
+        clock.flushMicrotasks();
+        final afterCancel = engine.applied;
+        final alternate = FakePlaybackEngine('effects');
+        player.selectEngine(alternate);
+        player.selectEngine(engine);
+        clock.flushMicrotasks();
+        expect(
+          [afterCancel, engine.applied],
+          [1.0, 1.0],
+          reason: 'restore must not remain lost across engine selection',
+        );
+        unawaited(alternate.dispose());
+      } finally {
+        unawaited(timer.dispose());
+        unawaited(player.dispose());
+        clock.flushMicrotasks();
+      }
+    });
+  });
+
+  test(
+    'S3: an explicit resume during a fade cancels it on the real playback core',
+    () {
+      fakeAsync((clock) {
+        final engine = FakePlaybackEngine('standard');
+        final player = JustAudioEpisodePlayer(
+          engine: engine,
+          localFiles: localFile(),
+        );
+        final timer = timerOn(clock, player);
+        try {
+          unawaited(player.play(podcast, episode));
+          clock.flushMicrotasks();
+          unawaited(engine.startedPlaying());
+          clock.elapse(Duration.zero);
+          expect(player.state.audioStarted, isTrue);
+          timer.start(deadline);
+          clock.elapse(deadline - const Duration(seconds: 15));
+          expect(engine.volumes.last, closeTo(0.5, 0.02));
+          unawaited(player.resume());
+          clock.flushMicrotasks();
+          expect(engine.volumes.last, 1.0);
+        } finally {
+          unawaited(timer.dispose());
+          unawaited(player.dispose());
+          clock.flushMicrotasks();
+        }
+      });
+    },
+  );
+
+  test(
+    'S2/S3: a 60-second outro skip still fades before the effective end',
+    () async {
+      final engine = FakePlaybackEngine('standard');
+      final repo = FakePodcastPlaybackSettingsRepository();
+      final withOutro = JustAudioEpisodePlayer(
+        engine: engine,
+        podcastSettings: repo,
+        localFiles: localFile(),
+      );
+      final timer = SleepTimer(
+        withOutro,
+        flush: () async {},
+        settings: FakePlaybackSettingsRepository(),
+      );
+      addTearDown(() async {
+        await timer.dispose();
+        await withOutro.dispose();
+      });
+      await repo.setSkipOutro(podcast.feedUrl, 60);
+      await withOutro.play(podcast, episode);
+      await engine.startedPlaying();
+      expect(withOutro.state.audioStarted, isTrue);
+      timer.startAtEndOfEpisode();
+      engine.positionCtl.add(const Duration(minutes: 8, seconds: 45));
+      await pumpEventQueue();
+      expect(withOutro.state.playing, isTrue);
+      final beforeOutro = List<double>.of(engine.volumes);
+      engine.positionCtl.add(const Duration(minutes: 9));
+      await pumpEventQueue();
+      expect(
+        withOutro.state.completed,
+        isTrue,
+        reason: 'effective end is 9:00',
+      );
+      expect(beforeOutro, isNotEmpty);
+      expect(beforeOutro.last, closeTo(0.5, 0.02));
+    },
+  );
+}

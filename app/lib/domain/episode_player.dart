@@ -105,6 +105,8 @@ class PlaybackState {
     this.stalled = false,
     this.station,
     this.liveTitle,
+    this.resumeCount = 0,
+    this.finishAt,
   });
 
   /// Nothing loaded.
@@ -209,6 +211,16 @@ class PlaybackState {
   /// while it sends none. Only for a station.
   final String? liveTitle;
 
+  /// How many times [EpisodePlayer.resume] was called in this load (even when
+  /// the player was already playing), so observers can tell the listener
+  /// pressed play. Not part of [sameStructure]: nothing shows it.
+  final int resumeCount;
+
+  /// The position from which the episode counts as finished when the podcast's
+  /// outro skip applies (the duration minus the outro, D16), null otherwise
+  /// (the end is then the [duration]). Not part of [sameStructure].
+  final Duration? finishAt;
+
   /// The loaded item is a live radio station.
   bool get live => station != null;
 
@@ -280,6 +292,9 @@ class PlaybackState {
     bool? streaming,
     bool? stalled,
     String? liveTitle,
+    int? resumeCount,
+    Duration? finishAt,
+    bool clearFinishAt = false,
     bool clearError = false,
     bool clearLiveTitle = false,
   }) => PlaybackState(
@@ -306,6 +321,8 @@ class PlaybackState {
     stalled: stalled ?? this.stalled,
     station: station,
     liveTitle: clearLiveTitle ? null : (liveTitle ?? this.liveTitle),
+    resumeCount: resumeCount ?? this.resumeCount,
+    finishAt: clearFinishAt ? null : (finishAt ?? this.finishAt),
   );
 }
 

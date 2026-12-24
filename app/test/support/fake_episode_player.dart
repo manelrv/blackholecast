@@ -113,7 +113,7 @@ class FakeEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> resume() async {
     resumeCalls++;
-    emit(_state.copyWith(playing: true));
+    emit(_state.copyWith(playing: true, resumeCount: _state.resumeCount + 1));
   }
 
   @override

@@ -364,6 +364,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       next = next.copyWith(waitingForNetwork: false);
     }
     next = _trackStall(next);
+    final finish = next.episode == null ? null : _outroPoint;
+    if (finish != next.finishAt) {
+      next = finish == null
+          ? next.copyWith(clearFinishAt: true)
+          : next.copyWith(finishAt: finish);
+    }
     if (next.error == null) _recordedError = null;
     _state = next;
     _changes.add(next);
@@ -1680,6 +1686,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
 
   @override
   Future<void> resume() {
+    // The listener pressed play, whatever the player was doing.
+    _update((s) => s.copyWith(resumeCount: s.resumeCount + 1));
     final station = _station;
     if (station != null) {
       // Already playing (or reconnecting): nothing to do. Otherwise back to
@@ -1768,11 +1776,18 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   Future<void> _writeVolume(PlaybackEngine engine) async {
     final wanted = _volume;
     _engineVolumes[engine] = wanted;
-    try {
-      await engine.setVolume(wanted);
-    } catch (_) {
-      _engineVolumes.remove(engine);
+    // One retry: a transient failure of the write that restores 100 % would
+    // leave the audio quiet.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await engine.setVolume(wanted);
+        return;
+      } catch (_) {
+        if (wanted != _volume) return; // a newer write owns the engine now
+      }
     }
+    // Unknown on that engine: written again when it is chosen.
+    _engineVolumes[engine] = -1;
   }
 
   /// Brings the audio player to the latest requested speed
