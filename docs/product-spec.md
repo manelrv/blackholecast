@@ -190,7 +190,7 @@ Everything not built yet lives here, in one list: roadmap items, ideas and follo
 - **TLS on a fresh Windows:** Windows installs some root certificates only when a system component first needs them, and Dart's TLS does not trigger that, so a first download from some hosts can fail. Plan: verify the server's chain with Windows itself when Dart rejects it.
 - **Flatpak:** the manifest in `packaging/flatpak/` has never been built.
 - **Untested on real hardware:** Linux on x86-64 and Windows on x64.
-- **macOS Developer ID / DMG:** after the Mac App Store (D40); signing and notarization are not done yet (archived builds keep the engine symbols since PR #154).
+- **macOS Developer ID / DMG:** `tool/macos_dmg.sh` builds a hardened runtime, Developer ID signed, notarized and stapled DMG (architecture.md, macOS privacy manifest and Mac App Store). The Mac App Store (D40) stays the first channel. The DMG app has no universal links for share links (they open in the browser), because that needs a provisioning profile; archived builds keep the engine symbols since PR #154.
 
 **D4** is decided (2026-12-04). Prices and plan contents are still open.
 
