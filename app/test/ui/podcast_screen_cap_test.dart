@@ -38,7 +38,7 @@ void main() {
         'Este podcast tiene 9.999 episodios. Se muestran los 1.000 más '
         'recientes.',
     'ca':
-        'Aquest podcast té 9.999 episodis. Es mostren els 1.000 més '
+        'Aquest pòdcast té 9.999 episodis. Es mostren els 1.000 més '
         'recents.',
   };
   notices.forEach((locale, text) {

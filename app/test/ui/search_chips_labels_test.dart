@@ -9,7 +9,7 @@ void main() {
   for (final (locale, labels) in [
     ('en', ['All', 'Podcasts', 'Episodes', 'Radio']),
     ('es', ['Todo', 'Podcasts', 'Episodios', 'Radio']),
-    ('ca', ['Tot', 'Podcasts', 'Episodis', 'Ràdio']),
+    ('ca', ['Tot', 'Pòdcasts', 'Episodis', 'Ràdio']),
   ]) {
     testWidgets('$locale: the Search screen has four ordered filter chips', (
       tester,

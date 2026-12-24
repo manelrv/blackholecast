@@ -445,7 +445,7 @@ void main() {
       const expected = {
         'en': ['All', 'Podcasts', 'Episodes', 'Radio'],
         'es': ['Todo', 'Podcasts', 'Episodios', 'Radio'],
-        'ca': ['Tot', 'Podcasts', 'Episodis', 'Ràdio'],
+        'ca': ['Tot', 'Pòdcasts', 'Episodis', 'Ràdio'],
       };
       for (final MapEntry(key: code, value: labels) in expected.entries) {
         final t = lookupAppLocalizations(Locale(code));
@@ -483,7 +483,7 @@ void main() {
       }
     });
 
-    testWidgets('the chips read Tot, Podcasts, Episodis, Ràdio in Catalan', (
+    testWidgets('the chips read Tot, Pòdcasts, Episodis, Ràdio in Catalan', (
       tester,
     ) async {
       await pumpApp(
@@ -495,7 +495,7 @@ void main() {
         locale: 'ca',
       );
       await typeAndSearch(tester, 'alpha');
-      for (final label in ['Tot', 'Podcasts', 'Episodis', 'Ràdio']) {
+      for (final label in ['Tot', 'Pòdcasts', 'Episodis', 'Ràdio']) {
         expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
       }
     });

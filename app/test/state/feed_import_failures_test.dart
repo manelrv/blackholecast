@@ -37,7 +37,7 @@ void main() {
             for (final (locale, text) in [
               ('en', 'This podcast no longer exists on its server.'),
               ('es', 'Este podcast ya no existe en su servidor.'),
-              ('ca', 'Aquest podcast ja no existeix al seu servidor.'),
+              ('ca', 'Aquest pòdcast ja no existeix al seu servidor.'),
             ]) {
               expect(
                 feedErrorMessage(

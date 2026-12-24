@@ -1300,5 +1300,14 @@
   "incomingSharePlayFrom": "Reproducir desde {time}",
   "updateRequiredTitle": "Actualización necesaria",
   "updateRequiredBody": "Esta versión de BlackholeCast ya no funciona con nuestro servidor. Actualiza la app para seguir escuchando y sincronizando.",
-  "updateRequiredButton": "Actualizar"
+  "updateRequiredButton": "Actualizar",
+  "settingsBatteryGuide": "¿Se corta la reproducción con la pantalla apagada?",
+  "settingsBatteryGuideHint": "Cómo evitar que tu móvil cierre BlackholeCast para ahorrar batería",
+  "batteryGuideTitle": "Mantén BlackholeCast en marcha",
+  "batteryGuideIntro": "Algunos móviles cierran las apps en segundo plano para ahorrar batería. Si la reproducción o la búsqueda de episodios nuevos se detiene con la pantalla apagada, excluye BlackholeCast del ahorro de batería. Para llegar a los ajustes de la app, mantén pulsado el icono de BlackholeCast y toca Información de la aplicación.",
+  "batteryGuideXiaomi": "Xiaomi, Redmi, POCO (HyperOS): normalmente en la información de la app, en Ahorro de batería, elige Sin restricciones; si hay una opción de Inicio automático, actívala. Los nombres varían según el modelo y la versión del sistema.",
+  "batteryGuideSamsung": "Samsung: normalmente en la información de la app, en Batería, elige Sin restricciones y comprueba que BlackholeCast no esté en la lista de apps en suspensión. Los nombres varían según el modelo y la versión de One UI.",
+  "batteryGuideOnePlus": "OnePlus (OxygenOS): normalmente en la información de la app, en Uso de batería, permite la actividad en segundo plano o elige no optimizar la app. Los nombres varían según el modelo y la versión del sistema.",
+  "batteryGuideOther": "Si tus menús son distintos, busca la optimización de batería o las restricciones en segundo plano de BlackholeCast y déjalo sin restricciones. En otros móviles, busca el mismo ajuste.",
+  "batteryGuideClose": "Cerrar"
 }

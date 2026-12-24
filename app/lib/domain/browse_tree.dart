@@ -91,6 +91,7 @@ class BrowseStrings {
     this.live = 'Live',
     this.stations = 'Stations',
     this.featured = 'Featured',
+    this.episodeDate,
   });
 
   final String upNext;
@@ -111,6 +112,10 @@ class BrowseStrings {
   /// The Emisoras folder and the Destacadas node.
   final String stations;
   final String featured;
+
+  /// An episode's release date as the app writes it elsewhere ("Jan 3,
+  /// 2026"), for the Android Auto row subtitle; none, no date label.
+  final String Function(DateTime date)? episodeDate;
 }
 
 /// A smart list with its evaluated episodes, in list order.
@@ -209,6 +214,7 @@ class BrowseItem {
     required this.title,
     this.subtitle,
     this.podcastTitle,
+    this.dateLabel,
     required this.playable,
     this.artUri,
     this.duration,
@@ -222,6 +228,9 @@ class BrowseItem {
 
   /// The podcast of an episode.
   final String? podcastTitle;
+
+  /// The release date of an episode, formatted; null without a date.
+  final String? dateLabel;
 
   /// An episode (plays) as opposed to a node (opens).
   final bool playable;
@@ -444,6 +453,8 @@ class BrowseTree {
   BrowseItem _episode(Podcast p, Episode e, [EpisodeState? override]) {
     final state = override ?? _state(p, e);
     final duration = e.duration;
+    final published = e.publishedAt;
+    final formatDate = strings.episodeDate;
     final started = !state.played && state.position > Duration.zero;
     double? completion;
     if (state.played) {
@@ -457,6 +468,9 @@ class BrowseTree {
       title: displayEpisodeTitle(p.title, e.title),
       subtitle: p.title,
       podcastTitle: p.title,
+      dateLabel: published == null || formatDate == null
+          ? null
+          : formatDate(published),
       playable: true,
       artUri: browseArtUri(e.imageUrl ?? p.imageUrl),
       duration: duration,
