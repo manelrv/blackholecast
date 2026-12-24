@@ -33,6 +33,7 @@ class PlatformServices {
     this.shareIntake = false,
     this.watchedFolder = false,
     this.carPlay = false,
+    this.batteryGuide = false,
   });
 
   /// The local Swift audio engine (iOS): effects on downloaded episodes.
@@ -129,6 +130,11 @@ class PlatformServices {
   /// native CarPlay templates read the Android Auto tree through it.
   final bool carPlay;
 
+  /// The Settings > Playback row that explains how to exclude the app from
+  /// the phone's battery saving (some Android makers close background apps).
+  /// Android only: iOS and the desktop have no such behaviour to work around.
+  final bool batteryGuide;
+
   /// Whether an audio engine applies silence trimming and voice boost (iOS
   /// and Android); elsewhere the rows that set them are not shown.
   bool get hasAudioEffects => nativeAudioEngine || androidEffects;
@@ -156,7 +162,8 @@ class PlatformServices {
       other.fileDrop == fileDrop &&
       other.shareIntake == shareIntake &&
       other.watchedFolder == watchedFolder &&
-      other.carPlay == carPlay;
+      other.carPlay == carPlay &&
+      other.batteryGuide == batteryGuide;
 
   @override
   int get hashCode => Object.hashAll([
@@ -181,6 +188,7 @@ class PlatformServices {
     shareIntake,
     watchedFolder,
     carPlay,
+    batteryGuide,
   ]);
 }
 
@@ -215,6 +223,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     shareIntake: ios || android,
     watchedFolder: android,
     carPlay: ios,
+    batteryGuide: android,
   );
 }
 

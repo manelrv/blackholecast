@@ -46,6 +46,7 @@ void main() {
           shareLinks: true,
           shareIntake: true,
           watchedFolder: true,
+          batteryGuide: true,
         );
         expect(platformServicesFor(TargetPlatform.android), s);
       },
@@ -215,6 +216,16 @@ void main() {
         reason: '$p',
       );
       expect(s.watchedFolder, p == TargetPlatform.android, reason: '$p');
+    }
+  });
+
+  test('the battery guidance is Android only', () {
+    for (final p in TargetPlatform.values) {
+      expect(
+        platformServicesFor(p).batteryGuide,
+        p == TargetPlatform.android,
+        reason: '$p',
+      );
     }
   });
 }

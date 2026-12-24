@@ -8,6 +8,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/speed_sheet.dart';
 import '../theme/bhc_tokens.dart';
+import 'battery_guide_row.dart';
 import 'effects_choices.dart';
 
 /// Settings > Playback: default speed, skip intervals, silence trimming and
@@ -225,6 +226,8 @@ class _PlaybackSettingsSectionState
             store: repository.setHeadsetButtons,
           ),
         ),
+        // Android only; hides itself elsewhere.
+        const BatteryGuideRow(),
       ],
     );
   }
