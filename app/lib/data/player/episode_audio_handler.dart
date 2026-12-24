@@ -776,9 +776,16 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     return _tree(featured: true);
   }
 
-  static String _signature(List<BrowseItem> items) => [
+  /// What makes a node's items differ. The Android Auto browse nodes show the
+  /// release date as the row subtitle ([browseDates]), so a date-only feed
+  /// correction must reload them; the session queue does not show it.
+  static String _signature(
+    List<BrowseItem> items, {
+    bool browseDates = false,
+  }) => [
     for (final i in items)
-      '${i.id}|${i.title}|${i.subtitle}|${i.playbackStatus}',
+      '${i.id}|${i.title}|${i.subtitle}|${i.playbackStatus}'
+          '${browseDates ? '|${i.dateLabel}' : ''}',
   ].join('\n');
 
   void _scheduleBrowseRefresh() {
@@ -806,7 +813,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     for (final entry in _children.entries.toList()) {
       if (!visit(entry.key)) continue;
       final items = tree.children(entry.key) ?? const <BrowseItem>[];
-      final signature = _signature(items);
+      final signature = _signature(items, browseDates: true);
       if (_signatures[entry.key] == signature) continue;
       _signatures[entry.key] = signature;
       if (!entry.value.isClosed) entry.value.add(const <String, dynamic>{});
@@ -821,7 +828,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     final items = (await _tree(featured: parentMediaId == browseFeaturedId))
         ?.children(parentMediaId);
     if (items == null) return const [];
-    _signatures[parentMediaId] = _signature(items);
+    _signatures[parentMediaId] = _signature(items, browseDates: true);
     return [for (final i in items) browseMediaItem(i, dateSubtitle: true)];
   }
 

@@ -43,6 +43,7 @@ final show = Podcast(
 
 void main() {
   late FakeEpisodePlayer player;
+  late FakeBrowseSource source;
   late QueueAdvancer advancer;
   late EpisodeAudioHandler handler;
 
@@ -57,17 +58,18 @@ void main() {
       podcasts: FakePodcastRepository.new,
       states: FakeEpisodeStateRepository.new,
     );
+    source = FakeBrowseSource(
+      BrowseData(
+        subscriptions: [show],
+        queue: [QueueEntry(podcast: show, episode: show.episodes[1])],
+      ),
+    );
     handler = EpisodeAudioHandler(
       player,
       flush: () async {},
       queue: advancer,
       queueInSession: true,
-      browse: FakeBrowseSource(
-        BrowseData(
-          subscriptions: [show],
-          queue: [QueueEntry(podcast: show, episode: show.episodes[1])],
-        ),
-      ),
+      browse: source,
       browseStrings: () => dated,
       browseDebounce: Duration.zero,
     );
@@ -142,5 +144,24 @@ void main() {
       browseStringsFor(const Locale('es')).episodeDate!(date),
       '3 ene 2026',
     );
+  });
+
+  test('a date-only feed correction reloads an open browse node', () async {
+    final id = browsePodcastId(show.feedUrl);
+    final events = <Map<String, dynamic>>[];
+    handler.subscribeToChildren(id).listen(events.add);
+    await handler.getChildren(id);
+    final corrected = Podcast(
+      feedUrl: show.feedUrl,
+      title: show.title,
+      episodes: [
+        show.episodes[0],
+        ep('2', at: DateTime.utc(2026, 1, 3)),
+        show.episodes[2],
+      ],
+    );
+    source.change(BrowseData(subscriptions: [corrected]));
+    await pumpEventQueue();
+    expect(events, hasLength(1));
   });
 }
