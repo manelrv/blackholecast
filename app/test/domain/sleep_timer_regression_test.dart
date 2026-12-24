@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
+import 'package:blackholecast/data/player/playback_engine.dart';
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/radio_station.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -186,4 +188,92 @@ void main() {
       expect(beforeOutro.last, closeTo(0.5, 0.02));
     },
   );
+
+  test('a radio reconnect during the fade is not a Play: the fade goes on', () {
+    fakeAsync((clock) {
+      final engine = FakePlaybackEngine('radio');
+      final player = JustAudioEpisodePlayer(engine: engine);
+      final timer = timerOn(clock, player);
+      try {
+        unawaited(
+          player.playStation(
+            const RadioStation(
+              id: 'a',
+              name: 'A',
+              streamUrl: 'https://radio.test/a',
+            ),
+          ),
+        );
+        clock.flushMicrotasks();
+        engine.statusCtl.add(const EngineStatus(playing: true));
+        clock.flushMicrotasks();
+        // A Play before the timer bumps the counter the reconnect rebuilds.
+        unawaited(player.resume());
+        clock.flushMicrotasks();
+        final loadId = player.state.loadId;
+        timer.start(deadline);
+        clock.elapse(deadline - const Duration(seconds: 15));
+        expect(engine.volumes.last, closeTo(0.5, 0.02));
+
+        // The stream drops and the player reconnects to the same station.
+        engine.statusCtl.add(
+          const EngineStatus(playing: false, completed: true),
+        );
+        clock.elapse(const Duration(seconds: 1));
+        clock.flushMicrotasks();
+        expect(engine.liveLoads, hasLength(2));
+        expect(player.state.loadId, loadId);
+        engine.statusCtl.add(const EngineStatus(playing: true));
+        clock.flushMicrotasks();
+
+        expect(
+          engine.volumes.last,
+          lessThan(0.5),
+          reason: 'the ramp continues, it was not cancelled',
+        );
+        expect(engine.volumes.every((v) => v < 1.0), isTrue);
+      } finally {
+        unawaited(timer.dispose());
+        unawaited(player.dispose());
+        clock.flushMicrotasks();
+      }
+    });
+  });
+
+  test('a hand-over between engines keeps resumeCount and the fade', () {
+    fakeAsync((clock) {
+      final standard = FakePlaybackEngine('standard');
+      final effects = FakePlaybackEngine('effects');
+      final player = JustAudioEpisodePlayer(
+        engine: standard,
+        localFiles: localFile(),
+      );
+      final timer = timerOn(clock, player);
+      try {
+        unawaited(player.play(podcast, episode));
+        clock.flushMicrotasks();
+        unawaited(standard.startedPlaying());
+        clock.elapse(Duration.zero);
+        unawaited(player.resume());
+        clock.flushMicrotasks();
+        final count = player.state.resumeCount;
+        expect(count, 1);
+        timer.start(deadline);
+        clock.elapse(deadline - const Duration(seconds: 15));
+        expect(standard.volumes.last, closeTo(0.5, 0.02));
+
+        unawaited(player.handOver(effects));
+        clock.flushMicrotasks();
+        unawaited(effects.startedPlaying());
+        clock.elapse(const Duration(seconds: 1));
+        expect(player.state.resumeCount, count);
+        expect(effects.volumes.last, lessThan(0.5));
+        expect(effects.volumes.every((v) => v < 1.0), isTrue);
+      } finally {
+        unawaited(timer.dispose());
+        unawaited(player.dispose());
+        clock.flushMicrotasks();
+      }
+    });
+  });
 }

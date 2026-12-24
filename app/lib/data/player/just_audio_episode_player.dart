@@ -1270,6 +1270,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     _set(
       PlaybackState(
         loadId: reconnecting ? _state.loadId : generation,
+        // The same load goes on: a reconnect is not a new Play.
+        resumeCount: reconnecting ? _state.resumeCount : 0,
         podcast: podcast,
         episode: episode,
         station: station,
