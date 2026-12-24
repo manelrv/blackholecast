@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/data/player/browse_media_items.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/domain/browse_tree.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/last_station.dart';
+import 'package:blackholecast/domain/queue_repository.dart' show QueueEntry;
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,6 +39,23 @@ BrowseData _started(List<String> guids) => BrowseData(
   ],
 );
 
+/// A source whose loads from number [holdFrom] (1 based) wait for [release].
+class GatedSource extends FakeBrowseSource {
+  GatedSource(super.data, {this.holdFrom = 1});
+
+  final int holdFrom;
+  final _gate = Completer<void>();
+  var _count = 0;
+
+  void release() => _gate.complete();
+
+  @override
+  Future<BrowseData> load() async {
+    if (++_count >= holdFrom) await _gate.future;
+    return super.load();
+  }
+}
+
 void main() {
   late FakeEpisodePlayer player;
   late FakeBrowseSource source;
@@ -43,9 +63,13 @@ void main() {
   late MemoryLastStationStore store;
   late EpisodeAudioHandler handler;
 
-  void setUpHandler(BrowseData data, {LastStation? last}) {
+  void setUpHandler(
+    BrowseData data, {
+    LastStation? last,
+    FakeBrowseSource Function(BrowseData)? sourceFor,
+  }) {
     player = FakeEpisodePlayer();
-    source = FakeBrowseSource(data);
+    source = (sourceFor ?? FakeBrowseSource.new)(data);
     radio = FakeRadioSource();
     store = MemoryLastStationStore(last);
     handler = EpisodeAudioHandler(
@@ -205,15 +229,27 @@ void main() {
 
     test('the recent root is never notified as changed', () async {
       setUpHandler(_started(['2']));
-      final events = <Map<String, dynamic>>[];
+      final recentEvents = <Map<String, dynamic>>[];
+      final upNextEvents = <Map<String, dynamic>>[];
       handler
           .subscribeToChildren(audio.AudioService.recentRootId)
-          .listen(events.add);
+          .listen(recentEvents.add);
+      final upNext = browseTabId(BrowseTab.upNext);
+      handler.subscribeToChildren(upNext).listen(upNextEvents.add);
       await handler.getChildren(audio.AudioService.recentRootId);
-      await handler.getChildren(browseTabId(BrowseTab.upNext));
-      source.change(_started(['3']));
+      await handler.getChildren(upNext);
+      // Positive control: a change a visited node shows reaches its stream,
+      // so the silence of the recent root is not a dead listener.
+      source.change(
+        BrowseData(
+          subscriptions: [show],
+          queue: [QueueEntry(podcast: show, episode: show.episodes[0])],
+          started: _started(['3']).started,
+        ),
+      );
       await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(events, isEmpty);
+      expect(upNextEvents, isNotEmpty);
+      expect(recentEvents, isEmpty);
     });
   });
 }

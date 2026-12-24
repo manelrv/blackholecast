@@ -12,6 +12,7 @@ import '../../domain/browse_source.dart';
 import '../../domain/browse_tree.dart';
 import '../../domain/episode_list.dart' show displayEpisodeTitle;
 import '../../domain/episode_player.dart';
+import '../../domain/last_station.dart';
 import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
@@ -351,6 +352,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     this._browse,
     this._radio,
     this._lastStation,
+    this._recordLastStation = false,
     this._coverFile,
     BrowseStrings Function()? browseStrings,
     this._browseDebounce = const Duration(seconds: 1),
@@ -363,6 +365,14 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     _publish(_player.state);
     _sub = _player.states.listen(_publish);
     _queueSub = _queue?.hasNextChanges.listen((_) => _publish(_player.state));
+    final store = _lastStation;
+    if (_recordLastStation && store != null) {
+      final observer = LastStationObserver(_player.state);
+      _lastSub = _player.states.listen((s) {
+        final change = observer.observe(s);
+        if (change != null) _recordLast(store, change.station);
+      });
+    }
   }
 
   final EpisodePlayer _player;
@@ -378,11 +388,14 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final BrowseSource? _browse;
   final RadioBrowseSource? _radio;
   final LastStationStore? _lastStation;
+  final bool _recordLastStation;
   final Future<Uri?> Function(Uri remote)? _coverFile;
   final BrowseStrings Function() _browseStrings;
   final Duration _browseDebounce;
   late final StreamSubscription<PlaybackState> _sub;
   StreamSubscription<bool>? _queueSub;
+  StreamSubscription<PlaybackState>? _lastSub;
+  Future<void> _lastWrites = Future<void>.value();
   Timer? _sessionQueueTimer;
   String _sessionQueueSignature = '';
   StreamSubscription<void>? _browseSub;
@@ -538,8 +551,27 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
               a.artUri == b.artUri &&
               a.duration == b.duration));
 
+  /// Keeps [station] as the last item played (null: an episode played after
+  /// it), one write after the other, like the shell tracker does; the tracker
+  /// then only keeps its in-memory state (`playbackRecordsLastStationProvider`).
+  /// A failed write is dropped: the next load tries again.
+  void _recordLast(LastStationStore store, RadioStation? station) {
+    _lastWrites = _lastWrites.then((_) async {
+      try {
+        if (station == null) {
+          await store.clear();
+        } else {
+          await store.write(LastStation(station, DateTime.now()));
+        }
+      } catch (_) {
+        // Nothing to do for a failed save of a convenience.
+      }
+    });
+  }
+
   /// Stops mirroring the player.
   Future<void> dispose() async {
+    await _lastSub?.cancel();
     _browseTimer?.cancel();
     _sessionQueueTimer?.cancel();
     await _sub.cancel();
@@ -573,29 +605,106 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   @override
   Future<void> play() async {
+    final request = ++_selection;
     if (_loaded) {
       await _player.resume();
     } else {
-      await _playRecent();
+      await _playRecent(request);
     }
+  }
+
+  /// The item [prepare] showed: the next [play] with nothing loaded starts it
+  /// instead of the recent one.
+  String? _prepared;
+
+  /// Counts the commands that choose what plays or stop it. A start that
+  /// waits for the browse tree (the recent item) is stale once a later command
+  /// arrived, and then does nothing.
+  int _selection = 0;
+
+  /// A command that chooses what plays: it supersedes every earlier one and
+  /// whatever [prepare] showed.
+  int _choose() {
+    _prepared = null;
+    return ++_selection;
   }
 
   /// Starts the item of the recent root: the system's resume control and a
   /// headset's play button reach [play] with nothing loaded after a restart.
-  Future<void> _playRecent() async {
+  Future<void> _playRecent(int request) async {
     try {
-      final item = (await _tree())?.recent();
-      if (item != null) await playFromMediaId(item.id);
+      var id = _prepared;
+      if (id == null) {
+        id = (await _tree())?.recent()?.id;
+        if (request != _selection) return;
+      }
+      if (id != null) {
+        _prepared = null;
+        await _playMediaId(id, request);
+      }
     } catch (_) {
       // A system command must not throw; nothing started.
     }
   }
 
+  /// Android asks the session to get ready (Android 11+ resumption, a car):
+  /// with nothing loaded, the recent item is shown in the session, paused at
+  /// its saved position. The player loads nothing and no audio or network is
+  /// used until [play]: the player has no paused load of a fresh episode.
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> prepare() => _prepare(_selection, null);
+
+  @override
+  Future<void> prepareFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) => _prepare(_selection, mediaId);
+
+  /// Shows [mediaId] (null: the recent item) in the session unless something
+  /// loaded, or a later command arrived, while the tree was loading.
+  Future<void> _prepare(int request, String? mediaId) async {
+    if (_loaded) return;
+    try {
+      final tree = mediaId == null ? await _tree() : await _treeFor(mediaId);
+      if (tree == null || request != _selection || _loaded) return;
+      final id = mediaId ?? tree.recent()?.id;
+      if (id == null) return;
+      final station = tree.station(id);
+      final PlaybackState shown;
+      if (station != null) {
+        final (podcast, episode) = liveItemOf(station);
+        shown = PlaybackState(
+          podcast: podcast,
+          episode: episode,
+          station: station,
+          streaming: true,
+        );
+      } else {
+        final target = tree.resolve(id);
+        if (target == null) return;
+        shown = PlaybackState(
+          podcast: target.$1,
+          episode: target.$2,
+          position: tree.savedPosition(target.$1, target.$2),
+          duration: target.$2.duration,
+        );
+      }
+      _prepared = id;
+      _publish(shown);
+    } catch (_) {
+      // A system command must not throw; nothing shown.
+    }
+  }
+
+  @override
+  Future<void> pause() {
+    _selection++;
+    return _player.pause();
+  }
 
   @override
   Future<void> stop() async {
+    _selection++;
     await _player.pause();
     await _flush();
   }
@@ -679,8 +788,19 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
       switch (button) {
         audio.MediaButton.next => _headsetNext(),
         audio.MediaButton.previous => _headsetPrevious(),
-        audio.MediaButton.media => super.click(button),
+        audio.MediaButton.media => _toggle(),
       };
+
+  /// The headset or media-key toggle: pauses what plays, resumes what is
+  /// loaded, and does nothing with nothing loaded. Android also sends a Pause
+  /// key here, so only an explicit [play] cold-resumes (I58).
+  Future<void> _toggle() async {
+    if (playbackState.value.playing) {
+      await pause();
+    } else if (_loaded) {
+      await play();
+    }
+  }
 
   @override
   Future<void> skipToPrevious() => _headsetPrevious();
@@ -876,8 +996,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   @override
   ValueStream<Map<String, dynamic>> subscribeToChildren(String parentMediaId) {
     // Watching the database starts with the first visit of the car, not with
-    // the app: a phone that never meets a car pays nothing.
-    if (_browseSub == null && _browse != null) {
+    // the app: a phone that never meets a car pays nothing. The recent root
+    // is no node (nothing to reload), so asking for it starts nothing.
+    if (parentMediaId != audio.AudioService.recentRootId &&
+        _browseSub == null &&
+        _browse != null) {
       _browseSub = _browse.changes.listen((_) {
         _scheduleBrowseRefresh();
         _scheduleSessionQueue();
@@ -947,9 +1070,14 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   Future<void> playFromMediaId(
     String mediaId, [
     Map<String, dynamic>? extras,
-  ]) async {
+  ]) => _playMediaId(mediaId, _choose());
+
+  /// Plays [mediaId] unless a later command ([request] is no longer the
+  /// latest [_selection]) arrived while the tree was loading.
+  Future<void> _playMediaId(String mediaId, int request) async {
     try {
       final tree = await _treeFor(mediaId);
+      if (request != _selection) return;
       final station = tree?.station(mediaId);
       if (station != null) {
         await _playStation(station);
@@ -980,8 +1108,10 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     String query, [
     Map<String, dynamic>? extras,
   ]) async {
+    final request = _choose();
     try {
       final tree = await _tree();
+      if (request != _selection) return;
       if (query.trim().isEmpty) {
         await _resumeUpNext(tree);
         return;

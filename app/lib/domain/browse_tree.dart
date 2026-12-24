@@ -581,6 +581,18 @@ class BrowseTree {
     return children(browseTabId(BrowseTab.continueListening))?.firstOrNull;
   }
 
+  /// Where [episode] of [podcast] was left: its saved state, else the started
+  /// list; zero for a finished or never started one.
+  Duration savedPosition(Podcast podcast, Episode episode) {
+    final ref = EpisodeRef(podcast.feedUrl, episode.guid);
+    final state = data.states[ref];
+    if (state != null) return state.played ? Duration.zero : state.position;
+    for (final s in data.started) {
+      if (s.ref == ref) return s.position;
+    }
+    return Duration.zero;
+  }
+
   BrowseItem _list(BrowseList l) => BrowseItem(
     id: browseListId(l.list.id),
     title: l.list.name,

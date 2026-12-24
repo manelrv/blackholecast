@@ -83,7 +83,10 @@ import '../state/whats_new.dart';
 import '../state/providers.dart';
 import '../state/update_required.dart' show updateRequiredFlagProvider;
 import '../state/radio.dart'
-    show buildRadioBrowseSource, lastStationStoreProvider;
+    show
+        buildRadioBrowseSource,
+        lastStationStoreProvider,
+        playbackRecordsLastStationProvider;
 import '../data/radio/last_station_store.dart';
 import 'app_info.dart';
 import 'platform_services.dart';
@@ -444,6 +447,7 @@ Future<List<Override>> bootstrapAudio({
       ),
       // The recent root offers the station played last (I58).
       lastStation: lastStationStore,
+      recordLastStation: true,
     );
     // Bounded: on Android a background-refresh engine that attached first
     // can leave audio_service's `configure` unanswered, and the app must
@@ -590,5 +594,8 @@ Future<List<Override>> bootstrapAudio({
         MethodChannelWatchedFolder(),
       ),
     if (handler != null) audioHandlerProvider.overrideWithValue(handler),
+    // The handler writes the last station itself (it runs without the UI).
+    if (handler != null)
+      playbackRecordsLastStationProvider.overrideWithValue(true),
   ];
 }
