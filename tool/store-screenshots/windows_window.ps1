@@ -42,6 +42,29 @@ public static class BhcWin {
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint param, out RECT r, uint flags);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
 
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
+  [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, uint rop);
+  [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+  [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr o);
+
+  // The screen rectangle copied into a device-dependent bitmap (SRCCOPY |
+  // CAPTUREBLT). Copying into a DIB (Graphics.CopyFromScreen) turns some exact
+  // pixel values of this VM's display into black with alpha 0.
+  public static IntPtr Capture(int x, int y, int w, int h) {
+    IntPtr screen = GetDC(IntPtr.Zero);
+    IntPtr dc = CreateCompatibleDC(screen);
+    IntPtr bmp = CreateCompatibleBitmap(screen, w, h);
+    IntPtr old = SelectObject(dc, bmp);
+    bool ok = BitBlt(dc, 0, 0, w, h, screen, x, y, 0x40CC0020);
+    SelectObject(dc, old); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen);
+    if (!ok) { DeleteObject(bmp); return IntPtr.Zero; }
+    return bmp;
+  }
+
   public static void DpiAware() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
 
   public static RECT WorkArea() {
@@ -116,15 +139,11 @@ function Save-BhcClient([IntPtr]$Window, [string]$Path) {
   [void][BhcWin]::SetWindowPos($Window, [IntPtr](-1), 0, 0, 0, 0, 0x0003)  # TOPMOST, NOSIZE|NOMOVE
   [void][BhcWin]::SetForegroundWindow($Window)
   Start-Sleep -Milliseconds 400
-  $shot = New-Object System.Drawing.Bitmap $cw, $ch
+  $hbitmap = [BhcWin]::Capture($origin.X, $origin.Y, $cw, $ch)
+  if ($hbitmap -eq [IntPtr]::Zero) { throw "the capture of the window failed" }
+  try { $shot = [System.Drawing.Image]::FromHbitmap($hbitmap) } finally { [void][BhcWin]::DeleteObject($hbitmap) }
   try {
-    $g = [System.Drawing.Graphics]::FromImage($shot)
-    $g.CopyFromScreen($origin.X, $origin.Y, 0, 0, (New-Object System.Drawing.Size $cw, $ch))
-    $g.Dispose()
     if (Test-BhcBlank $shot) { throw "the capture of the window is blank" }
-    # The window's alpha channel is not meaningful: Flutter's frame has alpha 0
-    # on a hairline where a glow fades out, and a PNG viewer would show it
-    # white. The screen is opaque, so the picture is saved as 24-bit RGB.
     $rect = New-Object System.Drawing.Rectangle 0, 0, $cw, $ch
     $opaque = $shot.Clone($rect, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
     try { $opaque.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png) } finally { $opaque.Dispose() }
