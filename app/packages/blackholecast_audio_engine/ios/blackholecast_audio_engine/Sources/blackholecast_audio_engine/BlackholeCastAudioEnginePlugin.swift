@@ -66,6 +66,10 @@ final class NativeAudioEngine: AudioEngineHostApi {
         try await wait(session, seq) { $0.setBoost(enabled, completion: $1) }
     }
 
+    func setVolume(session: Int64, seq: Int64, volume: Double) async throws {
+        try await wait(session, seq) { $0.setVolume(volume, completion: $1) }
+    }
+
     func dispose(session: Int64, seq: Int64) async throws {
         try await wait(session, seq) { $0.dispose(completion: $1) }
     }

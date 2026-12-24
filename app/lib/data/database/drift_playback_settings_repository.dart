@@ -22,6 +22,7 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   static const allowMobileDataKey = 'allow_mobile_data';
   static const notifyNewEpisodesKey = 'notify_new_episodes';
   static const deleteAfterListeningKey = 'delete_after_listening';
+  static const sleepFadeSecondsKey = 'sleep_fade_seconds';
   static const defaultEpisodeSortKey = SyncedSettings.defaultEpisodeSort;
   static const _keys = [
     speedKey,
@@ -35,6 +36,7 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
     deleteAfterListeningKey,
     defaultEpisodeSortKey,
     LocalSettings.podcastSort,
+    sleepFadeSecondsKey,
   ];
 
   @override
@@ -81,6 +83,11 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
           parseEpisodeSort(values[defaultEpisodeSortKey]) ??
           parseEpisodeSort(values[LocalSettings.podcastSort]) ??
           EpisodeSort.newest,
+      sleepFadeSeconds: _skip(
+        values[sleepFadeSecondsKey],
+        sleepFadeOptions,
+        defaultSleepFadeSeconds,
+      ),
     );
   }
 
@@ -193,4 +200,12 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   @override
   Future<void> setDefaultEpisodeSort(EpisodeSort sort) =>
       _put(defaultEpisodeSortKey, sort.name);
+
+  @override
+  Future<void> setSleepFadeSeconds(int seconds) async {
+    if (!sleepFadeOptions.contains(seconds)) {
+      throw ArgumentError.value(seconds, 'seconds', 'not a sleep fade option');
+    }
+    await _put(sleepFadeSecondsKey, '$seconds');
+  }
 }

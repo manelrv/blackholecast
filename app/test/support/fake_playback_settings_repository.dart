@@ -22,6 +22,7 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
   final notifyCalls = <bool>[];
   final deleteAfterListeningCalls = <bool>[];
   final defaultEpisodeSortCalls = <EpisodeSort>[];
+  final sleepFadeCalls = <int>[];
 
   PlaybackSettings get current => _settings;
 
@@ -121,5 +122,12 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
   Future<void> setDefaultEpisodeSort(EpisodeSort sort) async {
     defaultEpisodeSortCalls.add(sort);
     _set(_settings.copyWith(defaultEpisodeSort: sort));
+  }
+
+  @override
+  Future<void> setSleepFadeSeconds(int seconds) async {
+    sleepFadeCalls.add(seconds);
+    if (!sleepFadeOptions.contains(seconds)) throw ArgumentError.value(seconds);
+    _set(_settings.copyWith(sleepFadeSeconds: seconds));
   }
 }

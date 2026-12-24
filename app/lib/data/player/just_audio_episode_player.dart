@@ -250,6 +250,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// The speed each engine was last given (a new engine starts at 1.0).
   final _engineSpeeds = <PlaybackEngine, double>{};
 
+  /// The output volume asked for (see [setVolume]) and what each engine was
+  /// last told, so an engine chosen later gets it too.
+  var _volume = 1.0;
+  final _engineVolumes = <PlaybackEngine, double>{};
+
   /// Keeps the platform's speed writes one at a time, in order.
   Future<void> _speedWrites = Future.value();
 
@@ -886,6 +891,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       unawaited(sub.cancel());
     }
     _engine = next;
+    if (_volume != (_engineVolumes[next] ?? 1.0)) {
+      unawaited(_writeVolume(next));
+    }
     _sourceLoading = false;
     _stopIcy();
     _subscribe();
@@ -1746,6 +1754,25 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     // reconciled); the global one waits for the next episode of a podcast
     // without one.
     return _reconcileSpeed();
+  }
+
+  @override
+  Future<void> setVolume(double volume) {
+    _volume = volume.isNaN ? 1.0 : volume.clamp(0.0, 1.0);
+    return _writeVolume(_engine);
+  }
+
+  /// Tells [engine] the volume asked for. A failing write is not a playback
+  /// error (the volume is a convenience of the sleep timer): it is dropped,
+  /// and the engine is written again the next time it is chosen.
+  Future<void> _writeVolume(PlaybackEngine engine) async {
+    final wanted = _volume;
+    _engineVolumes[engine] = wanted;
+    try {
+      await engine.setVolume(wanted);
+    } catch (_) {
+      _engineVolumes.remove(engine);
+    }
   }
 
   /// Brings the audio player to the latest requested speed

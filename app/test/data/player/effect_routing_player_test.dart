@@ -502,6 +502,18 @@ void main() {
       },
     );
 
+    test('the volume follows the episode to the other engine', () async {
+      final r = await playing();
+      await r.setVolume(0.4);
+      expect(standard.volumes, [0.4]);
+      source.set(trim);
+      await settle();
+      expect(effects.volumes, [0.4]);
+      await r.setVolume(0.2);
+      expect(effects.volumes, [0.4, 0.2]);
+      expect(standard.volumes, [0.4]);
+    });
+
     test('continues on the effects engine at the source position', () async {
       final r = await playing();
       source.set(trim);

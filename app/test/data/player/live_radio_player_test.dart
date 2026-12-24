@@ -824,5 +824,7 @@ class _PlainEngine implements PlaybackEngine {
   @override
   Future<void> setSpeed(double speed) => _inner.setSpeed(speed);
   @override
+  Future<void> setVolume(double volume) => _inner.setVolume(volume);
+  @override
   Future<void> dispose() => _inner.dispose();
 }

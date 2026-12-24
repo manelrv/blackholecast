@@ -161,6 +161,8 @@
   "settingsContinueWithPodcastHint": "Reproduce el siguiente episodio sin escuchar, del más antiguo al más reciente. Requiere la reproducción automática de la cola.",
   "settingsAutoplayQueueHint": "Al terminar un episodio, empieza el siguiente de la cola.",
   "settingsHeadsetButtons": "Botones siguiente/anterior de auriculares y coche",
+  "settingsSleepFade": "Fundido al acabar el temporizador para dormir",
+  "sleepFadeOff": "Desactivado",
   "headsetButtonsSkip": "Saltar segundos",
   "headsetButtonsEpisode": "Cambiar de episodio",
   "settingsTrimSilences": "Recortar silencios",

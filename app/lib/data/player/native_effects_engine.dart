@@ -233,6 +233,10 @@ class NativeEffectsEngine implements LiveEffectsEngine {
     return _channel.setSpeed(speed);
   }
 
+  /// The native mixer keeps the volume across loads; nothing to re-apply.
+  @override
+  Future<void> setVolume(double volume) => _channel.setVolume(volume);
+
   @override
   Future<void> dispose() async {
     if (_disposed) return;

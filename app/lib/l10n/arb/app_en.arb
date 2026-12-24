@@ -789,6 +789,14 @@
   "@settingsHeadsetButtons": {
     "description": "Settings item: what the next and previous buttons of headphones, AirPods and cars do."
   },
+  "settingsSleepFade": "Fade out when the sleep timer ends",
+  "@settingsSleepFade": {
+    "description": "Settings item and dialog title: how long the volume goes down before the sleep timer pauses playback. The value is Off or a number of seconds."
+  },
+  "sleepFadeOff": "Off",
+  "@sleepFadeOff": {
+    "description": "Option of the sleep timer fade-out setting: no fade, playback pauses at once when the timer ends."
+  },
   "headsetButtonsSkip": "Skip seconds",
   "@headsetButtonsSkip": {
     "description": "Option of the headset buttons setting: next and previous skip forward and back by the configured seconds."

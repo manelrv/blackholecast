@@ -67,7 +67,8 @@ void main() {
     );
     expect(find.text('1.0×'), findsOneWidget);
     expect(find.text('15 seconds'), findsOneWidget);
-    expect(find.text('30 seconds'), findsOneWidget);
+    // Skip forward and the sleep timer fade both default to 30.
+    expect(find.text('30 seconds'), findsNWidgets(2));
   });
 
   testWidgets('shows the stored values', (tester) async {
@@ -260,6 +261,53 @@ void main() {
       expect(settings.headsetButtonsCalls, [HeadsetButtonsMode.episode]);
       expect(find.text(l10n.headsetButtonsEpisode), findsOneWidget);
       expect(find.text(l10n.headsetButtonsSkip), findsNothing);
+    });
+
+    testWidgets('the sleep timer fade row shows 30 seconds by default', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      await tester.ensureVisible(find.text(l10n.settingsSleepFade));
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, l10n.settingsSleepFade),
+          matching: find.text(l10n.durationSeconds(30)),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the sleep timer fade offers Off, 10, 30 and 60 s and stores '
+        'the choice', (tester) async {
+      final settings = await openSettings(tester);
+      await tester.ensureVisible(find.text(l10n.settingsSleepFade));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.settingsSleepFade));
+      await tester.pumpAndSettle();
+      Finder inDialog(String text) => find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text(text),
+      );
+      expect(inDialog(l10n.sleepFadeOff), findsOneWidget);
+      expect(inDialog(l10n.durationSeconds(10)), findsOneWidget);
+      expect(inDialog(l10n.durationSeconds(30)), findsOneWidget);
+      expect(inDialog(l10n.durationSeconds(60)), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text(l10n.sleepFadeOff),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(settings.sleepFadeCalls, [0]);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, l10n.settingsSleepFade),
+          matching: find.text(l10n.sleepFadeOff),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the default episode order row shows Newest first by default '

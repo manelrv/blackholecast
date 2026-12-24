@@ -19,6 +19,13 @@ const skipBackOptions = [5, 10, 15, 30, 45, 60];
 /// Seconds the "forward" button can skip.
 const skipForwardOptions = [10, 15, 30, 45, 60, 90];
 
+/// Seconds the volume fades out before the sleep timer pauses playback; 0 is
+/// off (it pauses at once).
+const sleepFadeOptions = [0, 10, 30, 60];
+
+/// The sleep timer fades out over 30 s unless the user changes it.
+const defaultSleepFadeSeconds = 30;
+
 const defaultSpeed = 1.0;
 const defaultSkipBack = 15;
 const defaultSkipForward = 30;
@@ -71,6 +78,7 @@ class PlaybackSettings {
     this.notifyNewEpisodes = defaultNotifyNewEpisodes,
     this.deleteAfterListening = defaultDeleteAfterListening,
     this.defaultEpisodeSort = EpisodeSort.newest,
+    this.sleepFadeSeconds = defaultSleepFadeSeconds,
   });
 
   /// Speed applied to every episode, `0.5..3.0` in 0.1 steps.
@@ -105,6 +113,10 @@ class PlaybackSettings {
   /// (D45, synced); a serial podcast keeps its listening order.
   final EpisodeSort defaultEpisodeSort;
 
+  /// Seconds the sleep timer fades the volume out before it pauses; one of
+  /// [sleepFadeOptions], 0 = off. Device-local.
+  final int sleepFadeSeconds;
+
   Duration get skipBackDuration => Duration(seconds: skipBack);
   Duration get skipForwardDuration => Duration(seconds: skipForward);
 
@@ -119,6 +131,7 @@ class PlaybackSettings {
     bool? notifyNewEpisodes,
     bool? deleteAfterListening,
     EpisodeSort? defaultEpisodeSort,
+    int? sleepFadeSeconds,
   }) => PlaybackSettings(
     speed: speed ?? this.speed,
     skipBack: skipBack ?? this.skipBack,
@@ -130,6 +143,7 @@ class PlaybackSettings {
     notifyNewEpisodes: notifyNewEpisodes ?? this.notifyNewEpisodes,
     deleteAfterListening: deleteAfterListening ?? this.deleteAfterListening,
     defaultEpisodeSort: defaultEpisodeSort ?? this.defaultEpisodeSort,
+    sleepFadeSeconds: sleepFadeSeconds ?? this.sleepFadeSeconds,
   );
 
   @override
@@ -144,7 +158,8 @@ class PlaybackSettings {
       other.allowMobileData == allowMobileData &&
       other.notifyNewEpisodes == notifyNewEpisodes &&
       other.deleteAfterListening == deleteAfterListening &&
-      other.defaultEpisodeSort == defaultEpisodeSort;
+      other.defaultEpisodeSort == defaultEpisodeSort &&
+      other.sleepFadeSeconds == sleepFadeSeconds;
 
   @override
   int get hashCode => Object.hash(
@@ -158,6 +173,7 @@ class PlaybackSettings {
     notifyNewEpisodes,
     deleteAfterListening,
     defaultEpisodeSort,
+    sleepFadeSeconds,
   );
 
   @override
@@ -169,7 +185,8 @@ class PlaybackSettings {
       'allowMobileData: $allowMobileData, '
       'notifyNewEpisodes: $notifyNewEpisodes, '
       'deleteAfterListening: $deleteAfterListening, '
-      'defaultEpisodeSort: ${defaultEpisodeSort.name})';
+      'defaultEpisodeSort: ${defaultEpisodeSort.name}, '
+      'sleepFadeSeconds: $sleepFadeSeconds)';
 }
 
 abstract interface class PlaybackSettingsRepository {
@@ -206,4 +223,8 @@ abstract interface class PlaybackSettingsRepository {
 
   /// Stores the default episode order (D45, synced).
   Future<void> setDefaultEpisodeSort(EpisodeSort sort);
+
+  /// Stores the sleep timer's fade-out length in seconds, device-local.
+  /// Throws [ArgumentError] when [seconds] is not in [sleepFadeOptions].
+  Future<void> setSleepFadeSeconds(int seconds);
 }

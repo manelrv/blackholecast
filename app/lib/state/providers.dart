@@ -1453,6 +1453,7 @@ final sleepTimerProvider = Provider<SleepTimer>((ref) {
   final timer = SleepTimer(
     ref.watch(episodePlayerProvider),
     flush: tracker.flush,
+    settings: ref.watch(playbackSettingsRepositoryProvider),
   );
   ref.onDispose(timer.dispose);
   return timer;

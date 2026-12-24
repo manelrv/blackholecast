@@ -369,6 +369,12 @@ abstract interface class EpisodePlayer {
   /// episode loads, and the global speed is kept for later.
   Future<void> setSpeed(double speed);
 
+  /// Sets the output volume, 0.0 to 1.0 (clamped; 1.0 is the default), for
+  /// what plays now and everything loaded later, whichever engine plays. It
+  /// is not the system volume and is not saved: a new player starts at 1.0.
+  /// The sleep timer drives it to fade out. A failure is not a playback error.
+  Future<void> setVolume(double volume);
+
   Future<void> dispose();
 }
 

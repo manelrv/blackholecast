@@ -96,6 +96,13 @@ abstract interface class PlaybackEngine {
   /// re-apply it itself.
   Future<void> setSpeed(double speed);
 
+  /// Sets the output volume, 0.0 (silent) to 1.0 (full; the default), applied
+  /// to what plays and to every later source. Like the speed it **survives
+  /// loads**: the caller writes it once per engine and the implementation
+  /// keeps it in force. It is not the system volume. The sleep timer steps it
+  /// down to fade out; engines do no fading of their own.
+  Future<void> setVolume(double volume);
+
   Future<void> dispose();
 }
 

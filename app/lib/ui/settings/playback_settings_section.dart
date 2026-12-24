@@ -80,6 +80,36 @@ class _PlaybackSettingsSectionState
     if (picked != null) await store(picked);
   }
 
+  Future<void> _pickSleepFade(
+    BuildContext context, {
+    required int selected,
+    required Future<void> Function(int) store,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l10n.settingsSleepFade),
+        children: [
+          for (final seconds in sleepFadeOptions)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(seconds),
+              child: Row(
+                children: [
+                  Expanded(child: Text(_sleepFadeLabel(l10n, seconds))),
+                  if (seconds == selected) const Icon(Icons.check),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) await store(picked);
+  }
+
+  static String _sleepFadeLabel(AppLocalizations l10n, int seconds) =>
+      seconds == 0 ? l10n.sleepFadeOff : l10n.durationSeconds(seconds);
+
   Future<void> _pickTrimLevel(
     BuildContext context, {
     required TrimLevel selected,
@@ -224,6 +254,15 @@ class _PlaybackSettingsSectionState
             context,
             selected: settings.headsetButtons,
             store: repository.setHeadsetButtons,
+          ),
+        ),
+        ListTile(
+          title: Text(l10n.settingsSleepFade),
+          subtitle: Text(_sleepFadeLabel(l10n, settings.sleepFadeSeconds)),
+          onTap: () => _pickSleepFade(
+            context,
+            selected: settings.sleepFadeSeconds,
+            store: repository.setSleepFadeSeconds,
           ),
         ),
         // Android only; hides itself elsewhere.

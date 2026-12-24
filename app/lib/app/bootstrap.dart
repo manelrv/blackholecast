@@ -362,7 +362,11 @@ Future<List<Override>> bootstrapAudio({
     db,
     FeedFetcher(client: client, userAgent: userAgent),
   );
-  final sleepTimer = SleepTimer(player, flush: tracker.flush);
+  final sleepTimer = SleepTimer(
+    player,
+    flush: tracker.flush,
+    settings: settings,
+  );
   final advancer = QueueAdvancer(
     player: player,
     queue: queue,
