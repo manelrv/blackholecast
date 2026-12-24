@@ -167,6 +167,16 @@ class ControlledAudio implements AudioPlayer {
     }
   }
 
+  final volumes = <double>[];
+  Object? volumeError;
+
+  @override
+  Future<void> setVolume(double volume) async {
+    final e = volumeError;
+    if (e != null) throw e;
+    volumes.add(volume);
+  }
+
   @override
   Future<void> dispose() async => disposed = true;
 

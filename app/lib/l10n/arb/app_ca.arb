@@ -161,6 +161,8 @@
   "settingsContinueWithPodcastHint": "Reprodueix el següent episodi sense escoltar, del més antic al més recent. Requereix la reproducció automàtica de la cua.",
   "settingsAutoplayQueueHint": "Quan acaba un episodi, comença el següent de la cua.",
   "settingsHeadsetButtons": "Botons següent/anterior d'auriculars i cotxe",
+  "settingsSleepFade": "Esvaïment del volum en acabar el temporitzador per dormir",
+  "sleepFadeOff": "Desactivat",
   "headsetButtonsSkip": "Saltar segons",
   "headsetButtonsEpisode": "Canviar d'episodi",
   "settingsTrimSilences": "Retallar silencis",

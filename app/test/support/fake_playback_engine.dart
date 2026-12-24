@@ -34,6 +34,7 @@ class FakePlaybackEngine implements LiveStreamEngine {
   /// Called at the start of every load.
   void Function()? onLoad;
   final speeds = <double>[];
+  final volumes = <double>[];
   final seeks = <Duration>[];
   var playCalls = 0;
   var pauseCalls = 0;
@@ -107,6 +108,9 @@ class FakePlaybackEngine implements LiveStreamEngine {
 
   @override
   Future<void> setSpeed(double speed) async => speeds.add(speed);
+
+  @override
+  Future<void> setVolume(double volume) async => volumes.add(volume);
 
   @override
   Future<void> dispose() async => disposed = true;

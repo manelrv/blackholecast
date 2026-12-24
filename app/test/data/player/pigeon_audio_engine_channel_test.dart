@@ -48,6 +48,10 @@ class _RecordingHost extends AudioEngineHostApi {
       numbers.add(('setBoost', session, seq));
 
   @override
+  Future<void> setVolume(int session, int seq, double volume) async =>
+      numbers.add(('setVolume', session, seq));
+
+  @override
   Future<void> dispose(int session, int seq) async =>
       numbers.add(('dispose', session, seq));
 }
@@ -85,6 +89,7 @@ void main() {
         channel.setSpeed(1.5),
         channel.setTrimLevel(EngineTrimLevel.light),
         channel.setBoost(true),
+        channel.setVolume(0.5),
       ];
       await Future.wait(calls);
       await channel.dispose();
@@ -96,9 +101,10 @@ void main() {
         'setSpeed',
         'setTrimLevel',
         'setBoost',
+        'setVolume',
         'dispose',
       ]);
-      expect(host.numbers.map((n) => n.$3), [0, 1, 2, 3, 4, 5, 6, 7]);
+      expect(host.numbers.map((n) => n.$3), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
       final session = host.numbers.first.$2;
       expect(host.numbers.every((n) => n.$2 == session), isTrue);
 

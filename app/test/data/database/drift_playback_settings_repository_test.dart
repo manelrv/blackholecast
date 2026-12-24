@@ -325,6 +325,52 @@ void main() {
     });
   });
 
+  group('sleep timer fade', () {
+    test('30 s until changed; stored under its own device-local key, '
+        'not synced', () async {
+      expect((await repository.watch().first).sleepFadeSeconds, 30);
+      for (final seconds in sleepFadeOptions) {
+        await repository.setSleepFadeSeconds(seconds);
+        expect((await repository.watch().first).sleepFadeSeconds, seconds);
+        expect(
+          (await DriftPlaybackSettingsRepository(
+            db,
+          ).watch().first).sleepFadeSeconds,
+          seconds,
+        );
+      }
+      final stored = {
+        for (final r in await db.select(db.settings).get()) r.key: r.value,
+      };
+      expect(stored, {'sleep_fade_seconds': '60'});
+      expect(SyncedSettings.syncedKeys, isNot(contains('sleep_fade_seconds')));
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    });
+
+    test(
+      'a value outside the options is rejected and nothing is written',
+      () async {
+        await repository.setSleepFadeSeconds(10);
+        for (final bad in [-1, 5, 15, 45, 90]) {
+          await expectLater(
+            repository.setSleepFadeSeconds(bad),
+            throwsArgumentError,
+          );
+        }
+        expect((await repository.watch().first).sleepFadeSeconds, 10);
+      },
+    );
+
+    test('an unparsable or unoffered stored value reads as 30 s', () async {
+      for (final raw in ['maybe', '45', '-1', '']) {
+        await seed('sleep_fade_seconds', raw);
+        expect((await repository.watch().first).sleepFadeSeconds, 30);
+      }
+      await seed('sleep_fade_seconds', '0');
+      expect((await repository.watch().first).sleepFadeSeconds, 0);
+    });
+  });
+
   group('default episode order (D45)', () {
     test('newest until changed; stored under its own synced key, stamped and '
         'queued', () async {

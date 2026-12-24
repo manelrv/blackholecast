@@ -250,6 +250,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// The speed each engine was last given (a new engine starts at 1.0).
   final _engineSpeeds = <PlaybackEngine, double>{};
 
+  /// The output volume asked for (see [setVolume]) and what each engine was
+  /// last told, so an engine chosen later gets it too.
+  var _volume = 1.0;
+  final _engineVolumes = <PlaybackEngine, double>{};
+
   /// Keeps the platform's speed writes one at a time, in order.
   Future<void> _speedWrites = Future.value();
 
@@ -359,6 +364,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       next = next.copyWith(waitingForNetwork: false);
     }
     next = _trackStall(next);
+    final finish = next.episode == null ? null : _outroPoint;
+    if (finish != next.finishAt) {
+      next = finish == null
+          ? next.copyWith(clearFinishAt: true)
+          : next.copyWith(finishAt: finish);
+    }
     if (next.error == null) _recordedError = null;
     _state = next;
     _changes.add(next);
@@ -886,6 +897,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       unawaited(sub.cancel());
     }
     _engine = next;
+    if (_volume != (_engineVolumes[next] ?? 1.0)) {
+      unawaited(_writeVolume(next));
+    }
     _sourceLoading = false;
     _stopIcy();
     _subscribe();
@@ -1256,6 +1270,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     _set(
       PlaybackState(
         loadId: reconnecting ? _state.loadId : generation,
+        // The same load goes on: a reconnect is not a new Play.
+        resumeCount: reconnecting ? _state.resumeCount : 0,
         podcast: podcast,
         episode: episode,
         station: station,
@@ -1672,6 +1688,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
 
   @override
   Future<void> resume() {
+    // The listener pressed play, whatever the player was doing.
+    _update((s) => s.copyWith(resumeCount: s.resumeCount + 1));
     final station = _station;
     if (station != null) {
       // Already playing (or reconnecting): nothing to do. Otherwise back to
@@ -1746,6 +1764,32 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     // reconciled); the global one waits for the next episode of a podcast
     // without one.
     return _reconcileSpeed();
+  }
+
+  @override
+  Future<void> setVolume(double volume) {
+    _volume = volume.isNaN ? 1.0 : volume.clamp(0.0, 1.0);
+    return _writeVolume(_engine);
+  }
+
+  /// Tells [engine] the volume asked for. A failing write is not a playback
+  /// error (the volume is a convenience of the sleep timer): it is dropped,
+  /// and the engine is written again the next time it is chosen.
+  Future<void> _writeVolume(PlaybackEngine engine) async {
+    final wanted = _volume;
+    _engineVolumes[engine] = wanted;
+    // One retry: a transient failure of the write that restores 100 % would
+    // leave the audio quiet.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await engine.setVolume(wanted);
+        return;
+      } catch (_) {
+        if (wanted != _volume) return; // a newer write owns the engine now
+      }
+    }
+    // Unknown on that engine: written again when it is chosen.
+    _engineVolumes[engine] = -1;
   }
 
   /// Brings the audio player to the latest requested speed

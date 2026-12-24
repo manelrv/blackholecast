@@ -282,6 +282,9 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   Future<void> setSpeed(double speed) => _core.setSpeed(speed);
 
   @override
+  Future<void> setVolume(double volume) => _core.setVolume(volume);
+
+  @override
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;

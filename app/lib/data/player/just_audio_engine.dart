@@ -389,6 +389,11 @@ class JustAudioEngine implements LiveStreamEngine {
   @override
   Future<void> setSpeed(double speed) => _audio.setSpeed(speed);
 
+  /// just_audio keeps the volume across sources and writes it again to a
+  /// platform player it recreates.
+  @override
+  Future<void> setVolume(double volume) => _audio.setVolume(volume);
+
   @override
   Future<void> dispose() async {
     _disposed = true;

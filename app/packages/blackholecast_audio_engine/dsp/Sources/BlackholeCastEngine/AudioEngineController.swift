@@ -118,6 +118,7 @@ public final class AudioEngineController: @unchecked Sendable {
     // Settings; they outlive loads.
     private var trim: TrimLevel = .off
     private var speed = 1.0
+    private var volume: Float = 1
 
     // The current epoch: one analysis/schedule run from `planner.origin`. A
     // seek, a trim change or a route change starts a new one.
@@ -226,6 +227,16 @@ public final class AudioEngineController: @unchecked Sendable {
         submitIgnoringDisposal({ self.dynamics.bypass = !enabled }, completion)
     }
 
+    /// Output volume, `0...1` (clamped), applied at the final mixer so it
+    /// follows whatever plays and outlives loads. The app drives a fade with
+    /// repeated calls.
+    public func setVolume(_ value: Double, completion: @escaping Completion<Void>) {
+        submitIgnoringDisposal({
+            self.volume = Float(min(max(value.isFinite ? value : 1, 0), 1))
+            self.engine.mainMixerNode.outputVolume = self.volume
+        }, completion)
+    }
+
     /// Stops everything and frees the engine; later commands fail.
     public func dispose(completion: @escaping Completion<Void>) {
         submitIgnoringDisposal({ self.disposeLocked() }, completion)
@@ -250,6 +261,8 @@ public final class AudioEngineController: @unchecked Sendable {
     }
 
     public func setBoost(_ enabled: Bool) async throws { try await wait { setBoost(enabled, completion: $0) } }
+
+    public func setVolume(_ value: Double) async throws { try await wait { setVolume(value, completion: $0) } }
 
     public func dispose() async throws { try await wait { dispose(completion: $0) } }
 

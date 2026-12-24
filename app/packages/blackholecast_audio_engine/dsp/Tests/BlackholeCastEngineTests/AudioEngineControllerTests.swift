@@ -278,6 +278,59 @@ final class AudioEngineControllerTests: XCTestCase {
         try await boosted.dispose()
     }
 
+    /// RMS of a 2 s tone played through a fresh controller with `volume` set
+    /// before the load (the volume outlives loads); nil leaves it untouched.
+    private func toneRms(volume: Double?) async throws -> Double {
+        let recorder = Recorder()
+        let c = AudioEngineController(sink: recorder, offline: true)
+        if let volume { try await c.setVolume(volume) }
+        try await c.load(path: try write(tone(2, amplitude: 0.5), name: "v.wav"), startMs: 0)
+        try await c.play()
+        let out = render(c, recorder)
+        try await c.dispose()
+        return rms(out[4_000..<24_000])
+    }
+
+    func testVolumeScalesTheOutputAndIsClamped() async throws {
+        let full = try await toneRms(volume: nil)
+        XCTAssertEqual(full, 0.5 / 2.0.squareRoot(), accuracy: 0.01)
+        let half = try await toneRms(volume: 0.5)
+        XCTAssertEqual(half, full * 0.5, accuracy: full * 0.05)
+        let muted = try await toneRms(volume: 0)
+        XCTAssertEqual(muted, 0, accuracy: 1e-6)
+        // Out of range is clamped to 0...1.
+        let over = try await toneRms(volume: 7)
+        XCTAssertEqual(over, full, accuracy: full * 0.05)
+        let under = try await toneRms(volume: -1)
+        XCTAssertEqual(under, 0, accuracy: 1e-6)
+    }
+
+    /// Plays a tone, optionally sets `volume` while it plays, then loads and
+    /// plays another one; returns the RMS of the first tone before and after
+    /// the change, and of the second.
+    private func levels(volume: Double?) async throws -> (before: Double, after: Double, reloaded: Double) {
+        let recorder = Recorder()
+        let c = AudioEngineController(sink: recorder, offline: true)
+        try await c.load(path: try write(tone(3, amplitude: 0.5), name: "w1.wav"), startMs: 0)
+        try await c.play()
+        let before = render(c, recorder, seconds: 0.5)
+        if let volume { try await c.setVolume(volume) }
+        let after = render(c, recorder, seconds: 1.0)
+        try await c.load(path: try write(tone(2, amplitude: 0.5), name: "w2.wav"), startMs: 0)
+        try await c.play()
+        let reloaded = render(c, recorder, seconds: 1.0)
+        try await c.dispose()
+        return (rms(before[2_000..<6_000]), rms(after[4_000..<12_000]), rms(reloaded[4_000..<12_000]))
+    }
+
+    func testVolumeChangedWhilePlayingTakesEffectAndSurvivesALoad() async throws {
+        let plain = try await levels(volume: nil)
+        let quiet = try await levels(volume: 0.25)
+        XCTAssertEqual(quiet.before, plain.before, accuracy: 0.005)
+        XCTAssertEqual(quiet.after, plain.after * 0.25, accuracy: 0.01)
+        XCTAssertEqual(quiet.reloaded, plain.reloaded * 0.25, accuracy: 0.01)
+    }
+
     func testPauseStopsAndKeepsThePosition() async throws {
         try await load(speech)
         try await controller.play()

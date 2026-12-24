@@ -175,6 +175,8 @@ protocol AudioEngineHostApi {
   /// the current source position.
   func setTrimLevel(session: Int64, seq: Int64, level: EngineTrimLevel) async throws
   func setBoost(session: Int64, seq: Int64, enabled: Bool) async throws
+  /// Output volume, 0.0 to 1.0 (clamped); stays in force across loads.
+  func setVolume(session: Int64, seq: Int64, volume: Double) async throws
   func dispose(session: Int64, seq: Int64) async throws
 }
 
@@ -322,6 +324,26 @@ class AudioEngineHostApiSetup {
       }
     } else {
       setBoostChannel.setMessageHandler(nil)
+    }
+    /// Output volume, 0.0 to 1.0 (clamped); stays in force across loads.
+    let setVolumeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.setVolume\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setVolumeChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionArg = args[0] as! Int64
+        let seqArg = args[1] as! Int64
+        let volumeArg = args[2] as! Double
+        Task { @MainActor in
+          do {
+            try await api.setVolume(session: sessionArg, seq: seqArg, volume: volumeArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setVolumeChannel.setMessageHandler(nil)
     }
     let disposeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.dispose\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

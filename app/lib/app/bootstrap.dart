@@ -362,7 +362,11 @@ Future<List<Override>> bootstrapAudio({
     db,
     FeedFetcher(client: client, userAgent: userAgent),
   );
-  final sleepTimer = SleepTimer(player, flush: tracker.flush);
+  final sleepTimer = SleepTimer(
+    player,
+    flush: tracker.flush,
+    settings: settings,
+  );
   final advancer = QueueAdvancer(
     player: player,
     queue: queue,
@@ -559,7 +563,12 @@ Future<List<Override>> bootstrapAudio({
     listeningStatsAccumulatorProvider.overrideWithValue(statsAccumulator),
     queueRepositoryProvider.overrideWithValue(queue),
     bookmarkRepositoryProvider.overrideWithValue(bookmarks),
-    sleepTimerProvider.overrideWithValue(sleepTimer),
+    // Not overrideWithValue: that never disposes it, and a timer disposed
+    // mid-fade is what puts the volume back at 100 %.
+    sleepTimerProvider.overrideWith((ref) {
+      ref.onDispose(sleepTimer.dispose);
+      return sleepTimer;
+    }),
     queueAdvancerProvider.overrideWithValue(advancer),
     if (currentPlatformServices.quickActions)
       shortcutPlatformProvider.overrideWithValue(

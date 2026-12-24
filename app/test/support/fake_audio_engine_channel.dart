@@ -64,6 +64,10 @@ class FakeAudioEngineChannel implements AudioEngineChannel {
   Future<void> setBoost(bool enabled) async => calls.add('setBoost($enabled)');
 
   @override
+  Future<void> setVolume(double volume) async =>
+      calls.add('setVolume($volume)');
+
+  @override
   Future<void> dispose() async {
     calls.add('dispose');
     disposed = true;

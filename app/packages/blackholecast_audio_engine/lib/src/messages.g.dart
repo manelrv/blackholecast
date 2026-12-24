@@ -252,6 +252,24 @@ class AudioEngineHostApi {
     ;
   }
 
+  /// Output volume, 0.0 to 1.0 (clamped); stays in force across loads.
+  Future<void> setVolume(int session, int seq, double volume) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.setVolume$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, seq, volume]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
   Future<void> dispose(int session, int seq) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.dispose$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(

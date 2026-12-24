@@ -215,6 +215,17 @@ void main() {
     },
   );
 
+  test(
+    'the volume is forwarded, and the native mixer keeps it over loads',
+    () async {
+      await engine.setVolume(0.4);
+      expect(channel.calls, ['setVolume(0.4)']);
+      channel.calls.clear();
+      await engine.loadFile('/b.mp3');
+      expect(channel.calls.any((c) => c.startsWith('setVolume')), isFalse);
+    },
+  );
+
   test('speed 1 is not re-sent after a load', () async {
     await engine.loadFile('/b.mp3');
     expect(channel.calls.any((c) => c.startsWith('setSpeed')), isFalse);

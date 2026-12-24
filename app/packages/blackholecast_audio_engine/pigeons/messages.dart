@@ -61,6 +61,10 @@ abstract class AudioEngineHostApi {
   @async
   void setBoost(int session, int seq, bool enabled);
 
+  /// Output volume, 0.0 to 1.0 (clamped); stays in force across loads.
+  @async
+  void setVolume(int session, int seq, double volume);
+
   @async
   void dispose(int session, int seq);
 }

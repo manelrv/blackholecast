@@ -51,6 +51,9 @@ abstract interface class AudioEngineChannel {
   Future<void> setSpeed(double speed);
   Future<void> setTrimLevel(EngineTrimLevel level);
   Future<void> setBoost(bool enabled);
+
+  /// Output volume, 0.0 to 1.0; stays in force across loads.
+  Future<void> setVolume(double volume);
   Future<void> dispose();
 }
 
@@ -115,6 +118,10 @@ class PigeonAudioEngineChannel implements AudioEngineChannel {
   @override
   Future<void> setBoost(bool enabled) =>
       _host.setBoost(_session, _seq++, enabled);
+
+  @override
+  Future<void> setVolume(double volume) =>
+      _host.setVolume(_session, _seq++, volume);
 
   @override
   Future<void> dispose() async {

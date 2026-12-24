@@ -24,6 +24,12 @@ class FakeEpisodePlayer implements EpisodePlayer {
   final playCalls = <(Podcast, Episode)>[];
   final stationCalls = <RadioStation>[];
   var pauseCalls = 0;
+
+  /// Every volume set, in order.
+  final volumeCalls = <double>[];
+
+  /// `pause` and `volume:<v>` in the order they happened.
+  final log = <String>[];
   var unloadCalls = 0;
   var resumeCalls = 0;
   final seekCalls = <Duration>[];
@@ -91,6 +97,7 @@ class FakeEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> pause() async {
     pauseCalls++;
+    log.add('pause');
     emit(_state.copyWith(playing: false));
   }
 
@@ -106,7 +113,7 @@ class FakeEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> resume() async {
     resumeCalls++;
-    emit(_state.copyWith(playing: true));
+    emit(_state.copyWith(playing: true, resumeCount: _state.resumeCount + 1));
   }
 
   @override
@@ -120,6 +127,12 @@ class FakeEpisodePlayer implements EpisodePlayer {
     speedCalls.add(speed);
     _speed = normalizeSpeed(speed);
     if (_state.episode != null) emit(_state.copyWith(speed: _speed));
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    volumeCalls.add(volume);
+    log.add('volume:$volume');
   }
 
   @override
