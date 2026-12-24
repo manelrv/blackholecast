@@ -1,0 +1,64 @@
+name: Flatpak
+
+# Builds the Linux Flatpak offline (T18, S18 of odd/tasks/launch-fixes.md) from
+# packaging/flatpak/com.blackholecast.app.yml: every source is pinned in the
+# manifest and generated/, no build module has network access. x86_64 on a
+# GitHub-hosted runner, in the Flathub build image for GNOME 50. By hand
+# (Actions > Flatpak > Run workflow) or when something the Flatpak build reads
+# changes. The bundle is uploaded as an artifact (flatpak-builder action).
+# Never pull_request_target: pull request code must not run with secrets. No
+# secrets are used.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - packaging/flatpak/**
+      - app/linux/**
+      - app/pubspec.yaml
+      - app/pubspec.lock
+      - .github/workflows/flatpak.yml
+  pull_request:
+    paths:
+      - packaging/flatpak/**
+      - app/linux/**
+      - app/pubspec.yaml
+      - app/pubspec.lock
+      - .github/workflows/flatpak.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flatpak-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      # flatpak-builder needs a privileged container for its sandbox.
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Flathub's linter on the manifest: errors fail the job.
+      - name: Lint the manifest
+        run: flatpak-builder-lint manifest packaging/flatpak/com.blackholecast.app.yml
+
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          bundle: blackholecast.flatpak
+          manifest-path: packaging/flatpak/com.blackholecast.app.yml
+          repo-dir: repo
+          arch: x86_64
+
+      # Report only until the metainfo has screenshots and a release entry
+      # (packaging/flatpak/README.md, "Before submitting to Flathub").
+      - name: Lint the repository
+        continue-on-error: true
+        run: flatpak-builder-lint repo repo
