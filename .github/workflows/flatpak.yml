@@ -14,6 +14,7 @@ on:
     paths:
       - packaging/flatpak/**
       - app/linux/**
+      - app/packages/**
       - app/pubspec.yaml
       - app/pubspec.lock
       - .github/workflows/flatpak.yml
@@ -21,6 +22,7 @@ on:
     paths:
       - packaging/flatpak/**
       - app/linux/**
+      - app/packages/**
       - app/pubspec.yaml
       - app/pubspec.lock
       - .github/workflows/flatpak.yml
@@ -38,7 +40,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      # Pinned by digest (multi-arch index of the gnome-50 tag, 2026-12-24):
+      # the job is privileged, so the image must not change under us.
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50@sha256:bdafe63f9ef39536acbf997f5d409fd17bb55805c9b4af2730ae85cdfe24d6f0
       # flatpak-builder needs a privileged container for its sandbox.
       options: --privileged
     steps:

@@ -26,7 +26,7 @@ echo "Working in $work (delete it when done)"
 git clone -q "$FF_URL" "$work/ff"
 git -C "$work/ff" checkout -q "$FF_COMMIT"
 python3 -m venv "$work/venv"
-"$work/venv/bin/pip" install -q -r "$work/ff/requirements.txt" certifi
+"$work/venv/bin/pip" install -q --no-cache-dir -r "$work/ff/requirements.txt" certifi
 # python.org builds on macOS ship no CA certificates.
 SSL_CERT_FILE=$("$work/venv/bin/python" -c 'import certifi; print(certifi.where())')
 export SSL_CERT_FILE

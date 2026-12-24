@@ -3,10 +3,11 @@
 Packaging of BlackholeCast for Linux (T5 of `odd/tasks/desktop-windows-linux.md`,
 S3: Flathub; T18 and S18 of `odd/tasks/launch-fixes.md`: the offline build).
 The build is **offline**: no build module has network access, every source is
-pinned by hash in the manifest or in `generated/`. **Not yet built by a full
-run**: the first one is the GitHub Actions job (see CI). A local attempt built
-ffmpeg, libass, libplacebo and mpv and got as far as Flutter's `pub get`
-before the test VM (2 GiB of memory) killed the Flutter tool.
+pinned by hash (SHA-256, or SHA-512 where flatpak-flutter generates it) or by
+git commit in the manifest or in `generated/`. The first full build ran in the
+GitHub Actions job on 2026-12-24 (run 51566251866: every module built offline,
+`flutter build linux --release --no-pub`, bundle uploaded). Running that bundle
+on a Linux desktop (audio, keyring, media keys) is still to be checked.
 
 | File | What |
 |------|------|
@@ -122,10 +123,14 @@ decoder shows as an episode that does not play: add it).
 ## CI
 
 `.github/workflows/flatpak.yml` builds the offline manifest on `ubuntu-latest`
-(x86_64) in Flathub's `flatpak-github-actions:gnome-50` image with
-`flatpak/flatpak-github-actions/flatpak-builder`, both pinned. It runs by hand
-(Actions > Flatpak > Run workflow) and when `packaging/flatpak/**`,
-`app/linux/**`, `app/pubspec.yaml`, `app/pubspec.lock` or the workflow change. It
+(x86_64) in Flathub's `flatpak-github-actions:gnome-50` image (pinned by
+digest) with `flatpak/flatpak-github-actions/flatpak-builder` (pinned by commit).
+It runs by hand (Actions > Flatpak > Run workflow), and on pushes and pull
+requests that change `packaging/flatpak/**`, `app/linux/**`, `app/packages/**`
+(the app's own plugins, such as whisper_engine's Linux build),
+`app/pubspec.yaml`, `app/pubspec.lock` or the workflow. The job is privileged
+(flatpak-builder's sandbox) and has no secrets; a bundle built from a pull
+request is untrusted and is never promoted to a release. It
 lints the manifest with `flatpak-builder-lint` (errors fail the job), builds,
 uploads `blackholecast.flatpak` as an artifact, and lints the repository (report
 only until the metainfo has screenshots and a release entry). No secrets,
