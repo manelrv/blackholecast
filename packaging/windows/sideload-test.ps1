@@ -41,6 +41,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $subject = 'CN=BlackholeCast Test'
+# The test package keeps its own identity (not the Store one in msix_config), so
+# it never replaces the Store package and installs over earlier test builds.
+$identity = 'com.blackholecast.app'
 $app = Join-Path $PSScriptRoot '..\..\app' | Resolve-Path
 $work = Join-Path $app 'build\windows\msix-test'
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -59,7 +62,10 @@ Push-Location $app
 try {
   flutter build windows --release "--dart-define-from-file=$Defines"
   if ($LASTEXITCODE -ne 0) { throw 'flutter build windows failed' }
-  dart run msix:create --architecture $Architecture --publisher $subject --version $Version `
+  # msix 3.18.0 resolves the arm64 build folder twice and exits unless
+  # build\windows\arm64\arm64 exists (see windows-msix.yml).
+  if ($Architecture -eq 'arm64') { New-Item -ItemType Directory -Force 'build\windows\arm64\arm64' | Out-Null }
+  dart run msix:create --architecture $Architecture --identity-name $identity --publisher $subject --version $Version `
     --signtool-options "/v /fd SHA256 /sha1 $($cert.Thumbprint)"
   if ($LASTEXITCODE -ne 0) { throw 'msix:create failed' }
 } finally {
