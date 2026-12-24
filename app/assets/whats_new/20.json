@@ -1,0 +1,26 @@
+{
+  "en": [
+    "Android: streamed episodes keep playing with the screen off, and after a dropped connection the player tries again on its own.",
+    "iPhone: playback starts again reliably after the lock screen, a call or Siri.",
+    "Android Auto: episode lists show each episode's date.",
+    "Android: Settings explains how to stop the phone from closing BlackholeCast to save battery.",
+    "Report a problem now lists the types of the recent errors (never their text or addresses), so we can find what went wrong.",
+    "About has a link to the privacy policy."
+  ],
+  "es": [
+    "Android: los episodios en streaming siguen sonando con la pantalla apagada y, si se corta la conexión, el reproductor vuelve a intentarlo solo.",
+    "iPhone: la reproducción vuelve a arrancar sin fallos después de la pantalla de bloqueo, una llamada o Siri.",
+    "Android Auto: las listas de episodios muestran la fecha de cada uno.",
+    "Android: los ajustes explican cómo evitar que el teléfono cierre BlackholeCast para ahorrar batería.",
+    "Informar de un problema ahora incluye los tipos de los errores recientes (nunca su texto ni direcciones), para que podamos encontrar qué falló.",
+    "Acerca de tiene un enlace a la política de privacidad."
+  ],
+  "ca": [
+    "Android: els episodis en streaming continuen sonant amb la pantalla apagada i, si es talla la connexió, el reproductor torna a provar-ho sol.",
+    "iPhone: la reproducció torna a començar sense errors després de la pantalla de bloqueig, una trucada o Siri.",
+    "Android Auto: les llistes d'episodis mostren la data de cadascun.",
+    "Android: la configuració explica com evitar que el telèfon tanqui BlackholeCast per estalviar bateria.",
+    "Informa d'un problema ara inclou els tipus dels errors recents (mai el text ni adreces), perquè puguem trobar què ha fallat.",
+    "Quant a té un enllaç a la política de privadesa."
+  ]
+}
