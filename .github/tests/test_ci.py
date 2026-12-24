@@ -1281,5 +1281,45 @@ exec /usr/bin/mktemp "$@"
 
 
 
+class MacOSDmgScriptTests(unittest.TestCase):
+    """tool/macos_dmg.sh (T20): a rejected DMG never reaches the release path."""
+
+    def test_rejected_notarization_keeps_the_previous_dmg(self):
+        script_path = os.path.join(
+            os.path.dirname(WORKFLOW), "..", "..", "tool", "macos_dmg.sh")
+        with open(script_path, encoding="utf-8") as f:
+            script = f.read()
+        tail = re.search(r"^build=[^\n]*\n(.*)\Z", script, re.M | re.S)
+        self.assertIsNotNone(tail)
+        self.assertIn('notarize "$candidate"', tail.group(1))
+        with tempfile.TemporaryDirectory() as out:
+            os.mkdir(os.path.join(out, "stage"))
+            final = os.path.join(out, "BlackholeCast-0.1.2-20.dmg")
+            with open(final, "wb") as f:
+                f.write(b"previous validated release")
+            prelude = """
+set -euo pipefail
+out=$PWD
+app=$PWD/BlackholeCast.app
+version=0.1.2
+build=20
+identity=unused
+step() { :; }
+ditto() { :; }
+hdiutil() { printf '%s' 'unvalidated replacement' > "${@: -1}"; }
+codesign() { :; }
+notarize() { echo 'notarization rejected' >&2; return 1; }
+xcrun() { return 99; }
+spctl() { return 99; }
+"""
+            result = subprocess.run(
+                ["bash", "-s"], cwd=out, input=prelude + tail.group(1),
+                capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(result.stderr, "notarization rejected\n")
+            with open(final, "rb") as f:
+                self.assertEqual(f.read(), b"previous validated release")
+
+
 if __name__ == "__main__":
     unittest.main()
