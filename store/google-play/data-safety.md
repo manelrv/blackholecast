@@ -29,10 +29,11 @@ The app also links the policy from Settings > About (in the user's language), wh
 
 Play lists each type with: **collected**, **shared**, **processed ephemerally**, **required or optional**, and **purposes**. Anything not listed below: select **not collected**.
 
-Sharing is **No** for every type, with these reasons:
+Sharing is **No** for every type except **In-app search history**, which is **shared with Apple** (iTunes Search, below). Reasons:
 
 - Our service providers (Oracle Cloud Infrastructure, Cloudflare, Lettermint) process data for us only to run the service. Play excludes transfer to a service provider that processes it on our behalf from "sharing".
-- Direct requests the user starts, from their device, to podcast hosts (feeds, episodes, covers), iTunes Search (asked from the device on every podcast search, alongside our server; policy: "Podcast search"), iVoox, the radio broadcasters' streams and logos, Hugging Face (model download) and GitHub (block status file) are the user-initiated exemption: the user asked the app to fetch from that site, and we receive none of it. They also send no account data.
+- Direct requests the user starts, from their device, to podcast hosts (feeds, episodes, covers), iVoox, the radio broadcasters' streams and logos, Hugging Face (model download) and GitHub (block status file) are the user-initiated exemption: the user asked the app to fetch from that site, and we receive none of it. They also send no account data.
+- **iTunes Search is declared as sharing** (maintainer, 2026-12-24, T22): every podcast search goes from the device to Apple's iTunes Search at the same time as to our server, and Apple receives the search text and the IP address (policy: "Podcast search"). Apple is not our service provider, and the search screen does not name Apple, so we do not rely on the user-initiated exemption for it.
 - Nothing is sold, no ads, no data brokers (policy, "What we never do").
 
 ### Personal info
@@ -47,7 +48,7 @@ Sharing is **No** for every type, with these reasons:
 | Type | Collected | Shared | Ephemeral | Required / optional | Purposes | Why |
 |---|---|---|---|---|---|---|
 | App interactions | **Yes** | **No** | No | **Optional** (synced only with an account) | App functionality | Subscriptions, playback progress and played status, queue, history, listening statistics, archived episodes, playback settings, favourite radio stations and the last station played, synced to the account (policy: "The data you sync"). Without an account none of it leaves the device. |
-| In-app search history | **Yes** | **No** | **Yes** | **Required** to use server-side podcast search and live radio search (the user can use the app without searching, or add a podcast by pasting its address) | App functionality | The search text goes to our server, which keeps recent searches and their results only in memory for a few minutes to answer repeated searches faster; never written to disk or logs, not tied to an account or a device (policy: "Podcast search"). S14. |
+| In-app search history | **Yes** | **Yes** (Apple, iTunes Search) | **No** | **Required** to use podcast search and live radio search (the user can use the app without searching, or add a podcast by pasting its address) | App functionality | Podcast searches also go from the device to Apple's iTunes Search, which receives the search text and the IP address; we do not control how long Apple keeps them, so the type is not declared ephemeral. The search text goes to our server, which keeps recent searches and their results only in memory for a few minutes to answer repeated searches faster; never written to disk or logs, not tied to an account or a device (policy: "Podcast search"). S14. |
 | Other user-generated content | **Yes** | **No** | No | **Optional** (synced only with an account) | App functionality | Bookmark notes, folder and smart-list names and the text of transcripts the user generates (audio never leaves the device), synced to the account. |
 | Web browsing history, installed apps, other actions | Not collected | | | | | |
 
