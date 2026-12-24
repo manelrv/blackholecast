@@ -1,0 +1,8 @@
+Per-podcast speed (0.5× to 3×)
+Chapters, sleep timer and intro skipping
+Up Next queue and bookmarks with notes
+Downloads for listening offline
+Transcripts on your own PC with Whisper
+Folders, smart lists and OPML
+Optional sync with just your email
+Open source, no ads, no trackers

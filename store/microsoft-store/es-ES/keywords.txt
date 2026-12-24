@@ -1,0 +1,7 @@
+podcast
+reproductor de podcasts
+transcripción
+privacidad
+rss
+opml
+sin conexión
