@@ -1,0 +1,8 @@
+Velocitat pròpia per a cada podcast (0,5× a 3×)
+Capítols, temporitzador per dormir i salt d'introduccions
+Cua «Següent» i marcadors amb notes
+Descàrregues per escoltar sense xarxa
+Transcripcions al teu PC amb Whisper
+Carpetes, llistes intel·ligents i OPML
+Sincronització opcional només amb el correu
+Codi obert, sense anuncis ni rastrejadors

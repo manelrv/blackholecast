@@ -1,0 +1,8 @@
+Velocidad propia para cada podcast (0,5× a 3×)
+Capítulos, temporizador de sueño y salto de intros
+Cola «Siguiente» y marcadores con notas
+Descargas para escuchar sin red
+Transcripciones en tu PC con Whisper
+Carpetas, listas inteligentes y OPML
+Sincronización opcional solo con tu correo
+Código abierto, sin anuncios ni rastreadores
