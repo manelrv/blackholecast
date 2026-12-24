@@ -32,7 +32,7 @@ Play lists each type with: **collected**, **shared**, **processed ephemerally**,
 Sharing is **No** for every type, with these reasons:
 
 - Our service providers (Oracle Cloud Infrastructure, Cloudflare, Lettermint) process data for us only to run the service. Play excludes transfer to a service provider that processes it on our behalf from "sharing".
-- Direct requests the user starts, from their device, to podcast hosts (feeds, episodes, covers), iTunes Search (fallback), iVoox, the radio broadcasters' streams and logos, Hugging Face (model download) and GitHub (block status file) are the user-initiated exemption: the user asked the app to fetch from that site, and we receive none of it. They also send no account data.
+- Direct requests the user starts, from their device, to podcast hosts (feeds, episodes, covers), iTunes Search (asked from the device on every podcast search, alongside our server; policy: "Podcast search"), iVoox, the radio broadcasters' streams and logos, Hugging Face (model download) and GitHub (block status file) are the user-initiated exemption: the user asked the app to fetch from that site, and we receive none of it. They also send no account data.
 - Nothing is sold, no ads, no data brokers (policy, "What we never do").
 
 ### Personal info
