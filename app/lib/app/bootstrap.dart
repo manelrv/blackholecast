@@ -407,6 +407,7 @@ Future<List<Override>> bootstrapAudio({
   // Lazy: opening the cache needs the platform's folders, and only a cover
   // lookup or a cover on screen needs it.
   late final coverCache = CoverCacheManager();
+  final lastStationStore = SettingsLastStationStore(db);
   EpisodeAudioHandler? handler;
   try {
     EpisodeAudioHandler build() => EpisodeAudioHandler(
@@ -441,6 +442,8 @@ Future<List<Override>> bootstrapAudio({
         language: () => browseLanguage(PlatformDispatcher.instance.locale),
         updateRequired: updateRequired,
       ),
+      // The recent root offers the station played last (I58).
+      lastStation: lastStationStore,
     );
     // Bounded: on Android a background-refresh engine that attached first
     // can leave audio_service's `configure` unanswered, and the app must
@@ -539,7 +542,7 @@ Future<List<Override>> bootstrapAudio({
     whatsNewRepositoryProvider.overrideWithValue(
       SettingsWhatsNewRepository(db),
     ),
-    lastStationStoreProvider.overrideWithValue(SettingsLastStationStore(db)),
+    lastStationStoreProvider.overrideWithValue(lastStationStore),
     playbackEffectsStoreProvider.overrideWithValue(effects),
     downloadManagerProvider.overrideWithValue(downloads),
     localFileLibraryProvider.overrideWithValue(localFiles),

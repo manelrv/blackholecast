@@ -17,6 +17,7 @@ import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import '../../domain/radio_station.dart';
 import '../../domain/queue_advancer.dart';
+import '../radio/last_station_store.dart';
 import 'browse_media_items.dart';
 import 'radio_browse_source.dart';
 
@@ -328,6 +329,12 @@ audio.PlaybackState playbackStateFor(
 /// live through [playFromMediaId]; changes are coalesced for [browseDebounce] because a
 /// playing episode saves its position every few seconds. [browseStrings] gives
 /// the tree's texts, by default in the device language.
+///
+/// The recent root ([audio.AudioService.recentRootId], which Android asks for
+/// after a car restart and for system playback resumption, I58) answers one
+/// playable item, the last thing played ([BrowseTree.recent]); with nothing
+/// loaded, [play] starts that item. A [lastStation] store tells which station
+/// played last (D49, S4.8).
 class EpisodeAudioHandler extends audio.BaseAudioHandler
     with audio.SeekHandler {
   EpisodeAudioHandler(
@@ -343,6 +350,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     this._onBookmark,
     this._browse,
     this._radio,
+    this._lastStation,
     this._coverFile,
     BrowseStrings Function()? browseStrings,
     this._browseDebounce = const Duration(seconds: 1),
@@ -369,6 +377,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final Future<void> Function()? _onBookmark;
   final BrowseSource? _browse;
   final RadioBrowseSource? _radio;
+  final LastStationStore? _lastStation;
   final Future<Uri?> Function(Uri remote)? _coverFile;
   final BrowseStrings Function() _browseStrings;
   final Duration _browseDebounce;
@@ -564,7 +573,22 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   @override
   Future<void> play() async {
-    if (_loaded) await _player.resume();
+    if (_loaded) {
+      await _player.resume();
+    } else {
+      await _playRecent();
+    }
+  }
+
+  /// Starts the item of the recent root: the system's resume control and a
+  /// headset's play button reach [play] with nothing loaded after a restart.
+  Future<void> _playRecent() async {
+    try {
+      final item = (await _tree())?.recent();
+      if (item != null) await playFromMediaId(item.id);
+    } catch (_) {
+      // A system command must not throw; nothing started.
+    }
   }
 
   @override
@@ -756,8 +780,18 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
           playing: state.station,
           liveTitle: state.liveTitle,
         );
+        data = data.withLastStation(await _lastStationOrNull());
       }
       return BrowseTree(data, _browseStrings());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The station that played last, null when none or unreadable.
+  Future<RadioStation?> _lastStationOrNull() async {
+    try {
+      return (await _lastStation?.read())?.station;
     } catch (_) {
       return null;
     }
@@ -811,7 +845,10 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   void _notifyChanged(BrowseTree tree, bool Function(String id) visit) {
     for (final entry in _children.entries.toList()) {
-      if (!visit(entry.key)) continue;
+      // The recent root is answered by [getChildren] alone, not a tree node.
+      if (entry.key == audio.AudioService.recentRootId || !visit(entry.key)) {
+        continue;
+      }
       final items = tree.children(entry.key) ?? const <BrowseItem>[];
       final signature = _signature(items, browseDates: true);
       if (_signatures[entry.key] == signature) continue;
@@ -825,6 +862,10 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     String parentMediaId, [
     Map<String, dynamic>? options,
   ]) async {
+    if (parentMediaId == audio.AudioService.recentRootId) {
+      final item = (await _tree())?.recent();
+      return [if (item != null) browseMediaItem(item, dateSubtitle: true)];
+    }
     final items = (await _tree(featured: parentMediaId == browseFeaturedId))
         ?.children(parentMediaId);
     if (items == null) return const [];
