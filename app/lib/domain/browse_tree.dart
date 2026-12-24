@@ -140,6 +140,7 @@ class BrowseData {
     this.featured = const [],
     this.playingStation,
     this.liveTitle,
+    this.lastStation,
   });
 
   /// Subscribed podcasts with their episodes.
@@ -171,6 +172,26 @@ class BrowseData {
   final RadioStation? playingStation;
   final String? liveTitle;
 
+  /// The station that played last (D49, S4.8), when a station was the last
+  /// item played; it need not be a favourite.
+  final RadioStation? lastStation;
+
+  /// This data with [lastStation] set.
+  BrowseData withLastStation(RadioStation? lastStation) => BrowseData(
+    subscriptions: subscriptions,
+    queue: queue,
+    started: started,
+    states: states,
+    smartLists: smartLists,
+    nowPlaying: nowPlaying,
+    radio: radio,
+    stations: stations,
+    featured: featured,
+    playingStation: playingStation,
+    liveTitle: liveTitle,
+    lastStation: lastStation,
+  );
+
   /// This data with [nowPlaying] set.
   BrowseData withNowPlaying((Podcast, Episode)? nowPlaying) => BrowseData(
     subscriptions: subscriptions,
@@ -184,6 +205,7 @@ class BrowseData {
     featured: featured,
     playingStation: playingStation,
     liveTitle: liveTitle,
+    lastStation: lastStation,
   );
 
   /// This data with radio on.
@@ -204,6 +226,7 @@ class BrowseData {
     featured: featured,
     playingStation: playing,
     liveTitle: liveTitle,
+    lastStation: lastStation,
   );
 }
 
@@ -536,10 +559,38 @@ class BrowseTree {
       ...data.stations,
       ...data.featured,
       ?data.playingStation,
+      ?data.lastStation,
     ]) {
       if (s.id == ref.stationId) return s;
     }
     return null;
+  }
+
+  /// The one item the recent root offers (Android's playback resumption,
+  /// I58): what played last, as D49's open-ready-to-resume does. A station
+  /// that plays, else the loaded episode, else the station recorded as the
+  /// last item played, else the first Continue listening episode (which holds
+  /// no finished or archived one). Null when nothing was ever played.
+  BrowseItem? recent() {
+    final playing = data.playingStation;
+    if (data.radio && playing != null) return _station(playing);
+    final now = data.nowPlaying;
+    if (now != null) return _episode(now.$1, now.$2);
+    final last = data.lastStation;
+    if (data.radio && last != null) return _station(last);
+    return children(browseTabId(BrowseTab.continueListening))?.firstOrNull;
+  }
+
+  /// Where [episode] of [podcast] was left: its saved state, else the started
+  /// list; zero for a finished or never started one.
+  Duration savedPosition(Podcast podcast, Episode episode) {
+    final ref = EpisodeRef(podcast.feedUrl, episode.guid);
+    final state = data.states[ref];
+    if (state != null) return state.played ? Duration.zero : state.position;
+    for (final s in data.started) {
+      if (s.ref == ref) return s.position;
+    }
+    return Duration.zero;
   }
 
   BrowseItem _list(BrowseList l) => BrowseItem(

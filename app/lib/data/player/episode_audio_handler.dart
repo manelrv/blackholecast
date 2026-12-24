@@ -17,6 +17,7 @@ import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import '../../domain/radio_station.dart';
 import '../../domain/queue_advancer.dart';
+import '../radio/last_station_store.dart';
 import 'browse_media_items.dart';
 import 'radio_browse_source.dart';
 
@@ -328,6 +329,12 @@ audio.PlaybackState playbackStateFor(
 /// live through [playFromMediaId]; changes are coalesced for [browseDebounce] because a
 /// playing episode saves its position every few seconds. [browseStrings] gives
 /// the tree's texts, by default in the device language.
+///
+/// The recent root ([audio.AudioService.recentRootId], which Android asks for
+/// after a car restart and for system playback resumption, I58) answers one
+/// playable item, the last thing played ([BrowseTree.recent]); with nothing
+/// loaded, [play] starts the item the host was last offered. A [lastStation] store tells which station
+/// played last (D49, S4.8).
 class EpisodeAudioHandler extends audio.BaseAudioHandler
     with audio.SeekHandler {
   EpisodeAudioHandler(
@@ -343,6 +350,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     this._onBookmark,
     this._browse,
     this._radio,
+    this._lastStation,
     this._coverFile,
     BrowseStrings Function()? browseStrings,
     this._browseDebounce = const Duration(seconds: 1),
@@ -354,7 +362,10 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
            (() => browseStringsFor(PlatformDispatcher.instance.locale)) {
     _publish(_player.state);
     _sub = _player.states.listen(_publish);
-    _queueSub = _queue?.hasNextChanges.listen((_) => _publish(_player.state));
+    _queueSub = _queue?.hasNextChanges.listen((_) {
+      // A queue change alone must not erase an item [prepare] showed.
+      if (_prepared == null || _loaded) _publish(_player.state);
+    });
   }
 
   final EpisodePlayer _player;
@@ -369,6 +380,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final Future<void> Function()? _onBookmark;
   final BrowseSource? _browse;
   final RadioBrowseSource? _radio;
+  final LastStationStore? _lastStation;
   final Future<Uri?> Function(Uri remote)? _coverFile;
   final BrowseStrings Function() _browseStrings;
   final Duration _browseDebounce;
@@ -399,6 +411,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   bool get _queued => _queue?.hasNext ?? false;
 
   void _publish(PlaybackState state) {
+    _prepared = null;
     final episode = state.episode;
     final key = episode == null
         ? null
@@ -562,9 +575,105 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     return (id: browsePodcastId(podcast.feedUrl), title: podcast.title);
   }
 
+  /// Resumes the loaded item. With nothing loaded it starts the item the car
+  /// or the system was last offered (the recent root, or what [prepare]
+  /// showed), by the very call a tap on that row makes ([playFromMediaId]),
+  /// handed over at once: no wait of its own, so it races exactly as a row tap
+  /// does. With no such item (the host never asked the recent root) it does
+  /// nothing, as before (I58).
   @override
-  Future<void> play() async {
-    if (_loaded) await _player.resume();
+  Future<void> play() {
+    if (_loaded) return _player.resume();
+    final id = _prepared ?? _recent?.id;
+    return id == null ? Future<void>.value() : playFromMediaId(id);
+  }
+
+  /// The recent item the host was last offered, kept so [play] needs no
+  /// lookup: filled by [getChildren] of the recent root and refreshed with the
+  /// browse data the handler loads for the car anyway.
+  ({String id, BrowseItem item, PlaybackState shown})? _recent;
+
+  /// The host asked the recent root at least once: only then is the cache
+  /// refreshed and can [play] use it.
+  bool _recentAsked = false;
+
+  /// The id [prepare] showed in the session; the next [play] starts it.
+  String? _prepared;
+
+  /// The latest prepare request: an older one that was still resolving gives
+  /// way to it.
+  int _prepareRequest = 0;
+
+  /// The recent item of [tree] for the cache, with how the session shows it.
+  ({String id, BrowseItem item, PlaybackState shown})? _recentOf(
+    BrowseTree tree,
+  ) {
+    final item = tree.recent();
+    if (item == null) return null;
+    final shown = _shownFor(tree, item.id);
+    return shown == null ? null : (id: item.id, item: item, shown: shown);
+  }
+
+  /// How the session shows the item [id] while it is prepared: paused at its
+  /// saved position; null for an unknown id.
+  PlaybackState? _shownFor(BrowseTree tree, String id) {
+    final station = tree.station(id);
+    if (station != null) {
+      final (podcast, episode) = liveItemOf(station);
+      return PlaybackState(
+        podcast: podcast,
+        episode: episode,
+        station: station,
+        streaming: true,
+      );
+    }
+    final target = tree.resolve(id);
+    if (target == null) return null;
+    return PlaybackState(
+      podcast: target.$1,
+      episode: target.$2,
+      position: tree.savedPosition(target.$1, target.$2),
+      duration: target.$2.duration,
+    );
+  }
+
+  /// Android asks the session to get ready (Android 11+ resumption, a car):
+  /// with nothing loaded, the cached recent item is shown in the session,
+  /// paused at its saved position, at once. The player loads nothing: it has
+  /// no paused load of a fresh episode.
+  @override
+  Future<void> prepare() {
+    _prepareRequest++;
+    final recent = _recent;
+    if (recent != null) _showPrepared(recent.id, recent.shown);
+    return Future<void>.value();
+  }
+
+  @override
+  Future<void> prepareFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    final request = ++_prepareRequest;
+    final recent = _recent;
+    if (recent != null && recent.id == mediaId) {
+      _showPrepared(mediaId, recent.shown);
+      return;
+    }
+    try {
+      final tree = await _treeFor(mediaId);
+      if (tree == null || request != _prepareRequest) return;
+      final shown = _shownFor(tree, mediaId);
+      if (shown != null) _showPrepared(mediaId, shown);
+    } catch (_) {
+      // A system command must not throw; nothing shown.
+    }
+  }
+
+  void _showPrepared(String id, PlaybackState shown) {
+    if (_loaded) return;
+    _publish(shown);
+    _prepared = id;
   }
 
   @override
@@ -655,8 +764,19 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
       switch (button) {
         audio.MediaButton.next => _headsetNext(),
         audio.MediaButton.previous => _headsetPrevious(),
-        audio.MediaButton.media => super.click(button),
+        audio.MediaButton.media => _toggle(),
       };
+
+  /// The headset or media-key toggle: pauses what plays, resumes what is
+  /// loaded, and does nothing with nothing loaded. Android also sends a Pause
+  /// key here, so only an explicit [play] cold-resumes (I58).
+  Future<void> _toggle() async {
+    if (playbackState.value.playing) {
+      await pause();
+    } else if (_loaded) {
+      await play();
+    }
+  }
 
   @override
   Future<void> skipToPrevious() => _headsetPrevious();
@@ -729,7 +849,12 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   /// The tree for now. [featured] asks for the featured stations too (a
   /// network lookup, so only for the Destacadas node and a station id).
-  Future<BrowseTree?> _tree({bool featured = false}) async {
+  /// [withLast] adds the station that played last (a database read), only
+  /// for what needs it: the recent root and a station id nothing else finds.
+  Future<BrowseTree?> _tree({
+    bool featured = false,
+    bool withLast = false,
+  }) async {
     final source = _browse;
     if (source == null) return null;
     try {
@@ -756,6 +881,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
           playing: state.station,
           liveTitle: state.liveTitle,
         );
+        if (withLast) data = data.withLastStation(await _lastStationOrNull());
       }
       return BrowseTree(data, _browseStrings());
     } catch (_) {
@@ -763,9 +889,20 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     }
   }
 
+  /// The station that played last, null when none or unreadable.
+  Future<RadioStation?> _lastStationOrNull() async {
+    try {
+      return (await _lastStation?.read())?.station;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// The tree for [id]: a station that is not a favourite or the playing one
   /// is looked up among the featured stations (a network lookup, kept for a
-  /// while by the radio source), so the others never ask for them.
+  /// while by the radio source), so the others never ask for them. An episode
+  /// id reads the data once, as a row tap always did; a station id nothing
+  /// else finds also looks at the last station, then at the featured ones.
   Future<BrowseTree?> _treeFor(String id) async {
     final tree = await _tree();
     if (tree == null ||
@@ -773,7 +910,9 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
         tree.station(id) != null) {
       return tree;
     }
-    return _tree(featured: true);
+    final withLast = await _tree(withLast: true);
+    if (withLast == null || withLast.station(id) != null) return withLast;
+    return _tree(featured: true, withLast: true);
   }
 
   /// What makes a node's items differ. The Android Auto browse nodes show the
@@ -798,8 +937,12 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   /// Destacadas node waits for its network lookup; no other node waits for it.
   Future<void> _refreshBrowse() async {
     if (_children.isEmpty) return;
-    final tree = await _tree();
+    // Once the host asked the recent root, keep the item [play] starts
+    // current; a host that never asked it gets no cold play from browsing.
+    final keepRecent = _recentAsked;
+    final tree = await _tree(withLast: keepRecent);
     if (tree == null) return;
+    if (keepRecent) _recent = _recentOf(tree);
     _notifyChanged(tree, (id) => id != browseFeaturedId);
     if (_children.containsKey(browseFeaturedId)) {
       final withFeatured = await _tree(featured: true);
@@ -811,7 +954,10 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   void _notifyChanged(BrowseTree tree, bool Function(String id) visit) {
     for (final entry in _children.entries.toList()) {
-      if (!visit(entry.key)) continue;
+      // The recent root is answered by [getChildren] alone, not a tree node.
+      if (entry.key == audio.AudioService.recentRootId || !visit(entry.key)) {
+        continue;
+      }
       final items = tree.children(entry.key) ?? const <BrowseItem>[];
       final signature = _signature(items, browseDates: true);
       if (_signatures[entry.key] == signature) continue;
@@ -825,6 +971,16 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     String parentMediaId, [
     Map<String, dynamic>? options,
   ]) async {
+    if (parentMediaId == audio.AudioService.recentRootId) {
+      _recentAsked = true;
+      final tree = await _tree(withLast: true);
+      if (tree == null) return const [];
+      final recent = _recentOf(tree);
+      _recent = recent;
+      return [
+        if (recent != null) browseMediaItem(recent.item, dateSubtitle: true),
+      ];
+    }
     final items = (await _tree(featured: parentMediaId == browseFeaturedId))
         ?.children(parentMediaId);
     if (items == null) return const [];
@@ -835,8 +991,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   @override
   ValueStream<Map<String, dynamic>> subscribeToChildren(String parentMediaId) {
     // Watching the database starts with the first visit of the car, not with
-    // the app: a phone that never meets a car pays nothing.
-    if (_browseSub == null && _browse != null) {
+    // the app: a phone that never meets a car pays nothing. The recent root
+    // is no node (nothing to reload), so asking for it starts nothing.
+    if (parentMediaId != audio.AudioService.recentRootId &&
+        _browseSub == null &&
+        _browse != null) {
       _browseSub = _browse.changes.listen((_) {
         _scheduleBrowseRefresh();
         _scheduleSessionQueue();
