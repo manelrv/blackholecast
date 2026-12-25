@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "04-historial-en-el-selector.html",
+  "handoffs": {
+    "04-historial-en-el-selector.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-25T12:07:41.805Z",
+      "startedAt": "2026-12-25T12:08:08.528Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/build-21.md",
+      "note": "Worker implementing in /tmp/bhc-i25 (feat/i25-library-history), build 21 T4"
+    }
+  }
+}
