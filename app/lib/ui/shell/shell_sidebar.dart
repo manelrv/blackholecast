@@ -31,6 +31,7 @@ class ShellSidebar extends ConsumerStatefulWidget {
     required this.onOpenAll,
     required this.onOpenTranscripts,
     required this.onOpenMyFiles,
+    required this.onOpenHistory,
     required this.onOpenFolder,
     required this.onOpenPodcast,
   });
@@ -48,6 +49,9 @@ class ShellSidebar extends ConsumerStatefulWidget {
 
   /// Opens My files (S5), under the folders.
   final VoidCallback onOpenMyFiles;
+
+  /// Opens the listening history (I25), right under My files.
+  final VoidCallback onOpenHistory;
   final ValueChanged<Folder> onOpenFolder;
   final ValueChanged<Podcast> onOpenPodcast;
 
@@ -209,6 +213,12 @@ class _ShellSidebarState extends ConsumerState<ShellSidebar> {
                     label: l10n.myFilesTitle,
                     count: myFilesCount == 0 ? null : myFilesCount,
                     onTap: widget.onOpenMyFiles,
+                  ),
+                  _Item(
+                    key: const ValueKey('sidebar-history'),
+                    icon: Icons.history,
+                    label: l10n.historyTitle,
+                    onTap: widget.onOpenHistory,
                   ),
                   for (final p in layout.loose)
                     _podcast(p, widget.onOpenPodcast),

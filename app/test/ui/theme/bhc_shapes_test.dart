@@ -165,6 +165,7 @@ void main() {
               onOpenAll: () {},
               onOpenTranscripts: () {},
               onOpenMyFiles: () {},
+              onOpenHistory: () {},
               onOpenFolder: (_) {},
               onOpenPodcast: (_) {},
             ),
