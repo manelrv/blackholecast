@@ -1,10 +1,12 @@
 import '../database/app_database.dart';
 
 /// What the Library shows (S4.1 of `odd/tasks/live-radio.md`): the
-/// subscriptions or the radio stations.
-enum LibrarySection { podcasts, radio }
+/// subscriptions, the radio stations or the listening history (I25).
+enum LibrarySection { podcasts, radio, history }
 
-/// The section named [value] (`podcasts`, `radio`); null for anything else.
+/// The section named [value] (`podcasts`, `radio`, `history`); null for
+/// anything else, so a value a newer or older version wrote reads as "none
+/// saved" (the Library then opens on Podcasts).
 LibrarySection? parseLibrarySection(String? value) {
   for (final section in LibrarySection.values) {
     if (section.name == value) return section;

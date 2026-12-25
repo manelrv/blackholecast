@@ -17,6 +17,7 @@ import 'folder_sheets.dart';
 import 'library_section.dart';
 import 'login_unreadable_marker.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../history/history_content.dart';
 import '../my_files/my_files_entry.dart';
 import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
@@ -91,8 +92,9 @@ class RefreshProgressLine extends ConsumerWidget {
   }
 }
 
-/// The Library tab: the user's subscriptions only, as folders or as one
-/// searchable, sortable list (Continue listening and the lists are on Home).
+/// The Library tab: the user's subscriptions, as folders or as one
+/// searchable, sortable list (Continue listening and the lists are on Home),
+/// the radio stations, or the listening history (the switch under the header).
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key, this.now});
 
@@ -177,7 +179,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       date: now?.call() ?? DateTime.now(),
       dateKey: const ValueKey('library-date-line'),
     );
-    // Podcasts or Radio, the one left open (kept on the device); until it is
+    // Podcasts, Radio or History, the one left open (kept on the device); until it is
     // read the tab shows what a loading library shows, so it never flickers.
     final stored = ref.watch(librarySectionProvider);
     final section = stored.value ?? LibrarySection.podcasts;
@@ -193,6 +195,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           SliverToBoxAdapter(child: sectionSwitch),
         ],
       );
+    } else if (section == LibrarySection.history) {
+      // The History screen's content under the same header and switch. No
+      // pull to refresh: that updates the feeds, which this list does not show.
+      body = CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          SliverToBoxAdapter(child: sectionSwitch),
+          HistoryContent(clock: now ?? DateTime.now),
+          const SliverToBoxAdapter(child: SizedBox(height: BhcSpacing.xl)),
+        ],
+      );
     } else if (loading || stored.isLoading) {
       body = Column(
         children: [
@@ -201,12 +214,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ],
       );
     } else if (podcasts.isEmpty && !hasFolders) {
-      body = Column(
-        children: [
-          header,
-          sectionSwitch,
-          const MyFilesEntry(),
-          Expanded(
+      // Scrolls when the stacked switch (large text) leaves no room for the
+      // empty state; otherwise it fills the rest, centered, as before.
+      body = CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          SliverToBoxAdapter(child: sectionSwitch),
+          const SliverToBoxAdapter(child: MyFilesEntry()),
+          SliverFillRemaining(
+            hasScrollBody: false,
             child: EmptyState(
               icon: Icons.library_music_outlined,
               title: l10n.homeEmptyLibrary,

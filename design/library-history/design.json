@@ -1,0 +1,63 @@
+{
+  "title": "Historial en Biblioteca (I25)",
+  "brief": "I25: un tester no encontró el Historial (hoy en Inicio › Tu actividad, en «Ver todo» de Seguir escuchando y en Buscar) y propuso «un apartado en Biblioteca». Estudio del layout actual de Biblioteca y opciones de entrada al Historial. Sistema Event edition, oscuro, móvil 390×844, interfaz en español.",
+  "feature": "odd/tasks/build-21.md",
+  "artboards": [
+    {
+      "file": "00-actual.html",
+      "title": "00 · Actual (referencia)",
+      "tradeoff": "Cómo está hoy: Biblioteca no tiene entrada al Historial; está al final de Inicio («Tu actividad»), en la tarjeta «Ver todo» al final de Seguir escuchando y en las acciones de Buscar",
+      "width": 1320,
+      "height": 1150
+    },
+    {
+      "file": "01-fila-como-mis-archivos.html",
+      "title": "01 · Fila debajo de «Mis archivos»",
+      "tradeoff": "La más clara: nombre + resumen + flecha, igual que Mis archivos, y aparece también con la biblioteca vacía. Cuesta ~76 px más antes de las suscripciones",
+      "width": 1320,
+      "height": 1150
+    },
+    {
+      "file": "02-pareja-de-accesos.html",
+      "title": "02 · Pareja: Mis archivos | Historial",
+      "tradeoff": "Lo tuyo en una sola banda, pero ahorra poco: ~118 px frente a 144 de dos filas (hoy 68). El texto se parte en 3–4 líneas en media anchura y con letra grande vuelve a ser la 01",
+      "width": 1320,
+      "height": 1150
+    },
+    {
+      "file": "03-icono-en-la-cabecera.html",
+      "title": "03 · Icono de Historial en la cabecera",
+      "tradeoff": "Lo más ligero: un icono de reloj junto a la fecha, en Biblioteca (y opcionalmente en Inicio). Solo icono: se descubre peor, que es justo el problema de I25",
+      "width": 1320,
+      "height": 1150
+    },
+    {
+      "file": "04-historial-en-el-selector.html",
+      "title": "04 · «Historial» como tercer segmento",
+      "tradeoff": "Sin altura extra y el Historial vive dentro de Biblioteca, pero el selector deja de separar solo tipos de contenido y, al elegirlo, Mis archivos y las suscripciones desaparecen de la vista",
+      "width": 1320,
+      "height": 1150
+    },
+    {
+      "file": "05-escuchado-hace-poco.html",
+      "title": "05 · Franja «Escuchado hace poco»",
+      "tradeoff": "Enseña contenido (lo último que escuchaste, también lo terminado) y el enlace «Historial ›» sale de ahí, pero no es una entrada de menú, desaparece con el historial vacío y empuja las suscripciones hacia abajo",
+      "width": 1320,
+      "height": 1150
+    },
+    {
+      "file": "06-pastillas-lo-tuyo.html",
+      "title": "06 · Pastillas «lo tuyo» bajo el selector",
+      "tradeoff": "Biblioteca como sitio de «lo tuyo» y 28 px menos alta que hoy (56 frente a 84 con margen), pero la pastilla sustituye a la fila de Mis archivos (D54: pierde su resumen y «1 se borrará pronto»), duplica «Tu actividad» de Inicio y en 390 px solo se ven dos y media de las cuatro",
+      "width": 1320,
+      "height": 1150
+    },
+    {
+      "file": "07-historial-en-tu.html",
+      "title": "07 · Historial en la pestaña «Tú»",
+      "tradeoff": "Agrupa toda tu actividad (Historial, Descargas, Marcadores, Estadísticas) y es un sitio habitual en otras apps de podcasts, pero no es lo que pidió el tester (Biblioteca), Biblioteca queda sin entrada y la pantalla Tú crece ~270 px hasta quedar llena",
+      "width": 1320,
+      "height": 1150
+    }
+  ]
+}

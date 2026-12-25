@@ -38,6 +38,21 @@ void main() {
     );
   });
 
+  test('reads the stored Historial section', () async {
+    final c = containerWith(MemoryLibrarySectionStore('history'));
+    expect(await c.read(librarySectionProvider.future), LibrarySection.history);
+  });
+
+  test('parse keeps the three sections and nothing else', () {
+    expect(parseLibrarySection('podcasts'), LibrarySection.podcasts);
+    expect(parseLibrarySection('radio'), LibrarySection.radio);
+    expect(parseLibrarySection('history'), LibrarySection.history);
+    expect(parseLibrarySection('History'), isNull);
+    expect(parseLibrarySection('archive'), isNull);
+    expect(parseLibrarySection(''), isNull);
+    expect(parseLibrarySection(null), isNull);
+  });
+
   test('choose updates the state and writes', () async {
     final store = MemoryLibrarySectionStore();
     final c = containerWith(store);

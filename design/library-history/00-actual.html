@@ -1,0 +1,114 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=1320"><title>BlackholeCast — Historial en Biblioteca (I25): 00 · Actual (referencia)</title><style>
+:root{--void:#05060a;--surface:#0c0e15;--raised:#131724;--hair:#2a3043;--text:#eef0f6;--muted:#a3abc0;--corona:#ffb454;--on-corona:#1a1004;--glow:255,150,60;
+--track:color-mix(in srgb,var(--muted) 40%,transparent);
+--display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--void);color:var(--text);font-family:var(--sans)}
+body{width:1320px;height:1150px;overflow:hidden}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+button,a{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:none}
+h1,h2,h3,p,figure,ul{margin:0;padding:0}
+ul{list-style:none}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.kick{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.board-h{padding:16px 40px 0;height:118px}
+.board-h h1{font:700 26px/1.1 var(--display);letter-spacing:-.01em;margin-top:4px}
+.board-h p{font:400 13.5px/1.45 var(--sans);color:var(--muted);margin:6px 0 0;max-width:1180px}
+.frames{display:flex;gap:24px;padding:0 40px;align-items:flex-start}
+figure{width:390px;flex:none}
+.cap{margin:0 0 8px 6px;font-size:12.5px;color:var(--muted)}.cap b{color:var(--text)}
+figcaption{margin:10px 6px 0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+figcaption b{color:var(--text);font-weight:600}
+.phone{width:390px;height:844px;border-radius:46px;border:1px solid var(--hair);background:var(--void);position:relative;overflow:hidden}
+.sb{height:36px;display:flex;justify-content:space-between;align-items:center;padding:4px 28px 0;font-size:14px;font-weight:600}
+.scr{position:absolute;inset:36px 0 134px 0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;background:radial-gradient(80% 22% at 18% 0,rgba(var(--glow),.13),transparent 70%);padding-bottom:16px}
+.scr.flex{display:flex;flex-direction:column;overflow:hidden}
+.hdr{display:flex;align-items:baseline;gap:8px;padding:8px 24px 6px;min-height:56px}
+.hdr h1{font:500 30px/34px var(--display);letter-spacing:-.01em;flex:1}
+.hdr .date{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.hdr.withicon{align-items:center;padding-right:12px}
+.ico{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:50%;color:var(--text)}
+.ico:hover{background:var(--raised)}
+.seg{display:flex;margin:6px 24px 0;border:1px solid var(--hair);border-radius:999px;overflow:hidden;height:46px}
+.seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;font:600 14px/1 var(--sans)}
+.seg button[aria-pressed=true]{background:var(--raised)}
+.seg button+button{border-left:1px solid var(--hair)}
+.seg svg.i{width:18px;height:18px}
+/* entry row (My files pattern) */
+.entry{display:flex;align-items:center;gap:12px;margin:12px 24px 0;padding:8px 8px 8px 12px;min-height:68px;background:var(--raised);border:1px solid var(--hair);border-radius:16px;width:calc(100% - 48px)}
+.entry:hover{background:#171c2b}
+.entry .box{width:48px;height:48px;border-radius:10px;background:var(--surface);border:1px solid var(--hair);display:flex;align-items:center;justify-content:center;flex:none}
+.entry .t{flex:1;min-width:0}
+.entry .n{display:block;font:500 16px/20px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entry .s{display:block;font-size:12.5px;line-height:17px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entry .s.strong{color:var(--text);font-weight:600}
+.entry .chev{color:var(--muted)}
+.entry+.entry{margin-top:8px}
+/* pair of entries */
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 24px 0}
+.pair .entry{margin:0;width:auto;display:grid;grid-template-columns:28px 1fr;column-gap:8px;align-items:start;min-height:72px;padding:10px 26px 10px 10px;position:relative}
+.pair .entry .box{width:28px;height:28px;border-radius:8px}
+.pair .entry .box svg.i{width:16px;height:16px}
+.pair .entry .n{font-size:15px;line-height:28px}
+.pair .entry .chev{position:absolute;right:4px;top:14px;width:20px;height:20px}
+.pair .entry .s{white-space:normal}
+.pair.stacked{grid-template-columns:1fr}
+.pair.stacked .entry{grid-template-columns:48px 1fr;column-gap:12px;align-items:center;min-height:68px;padding:8px 32px 8px 12px}.pair.stacked .entry .box{width:48px;height:48px;border-radius:10px}.pair.stacked .entry .box svg.i{width:24px;height:24px}.pair.stacked .entry .n{line-height:25px}
+.pair.stacked .entry .chev{top:50%;margin-top:-10px;right:10px}
+/* section header */
+.sec{display:flex;align-items:center;padding:20px 8px 4px 24px}
+.sec h2{flex:1;font:500 19px/23px var(--display);letter-spacing:-.2px}
+.sec .ico svg.i{width:22px;height:22px}
+.sec2{padding:20px 24px 12px}
+.sec2 h2{font:500 19px/23px var(--display);letter-spacing:-.2px}
+/* folder cards */
+.folders{display:grid;grid-template-columns:1fr 1fr;gap:16px 12px;padding:4px 24px 0}
+.fold .mos{display:grid;grid-template-columns:1fr 1fr;gap:3px;border-radius:15px;overflow:hidden;aspect-ratio:1}
+.fold .mos span:not(.cv){background:var(--raised)}.fold .mos>*{min-width:0;min-height:0;overflow:hidden}.fold .mos{grid-template-rows:1fr 1fr;aspect-ratio:auto;height:165px}
+.fold .fn{display:flex;align-items:center;gap:6px;margin-top:8px;font:500 15px/19px var(--display)}
+.fold .fn svg.i{width:18px;height:18px;color:var(--muted)}
+.fold .fm{font-size:12.5px;color:var(--muted);margin-top:2px}.fold .fm b{color:var(--text);font-weight:600;margin-left:6px}
+.cv{display:flex;align-items:flex-end;padding:8px;font:700 12px/1.05 var(--display);color:#fff;background:linear-gradient(135deg,hsl(var(--h) 45% 42%),hsl(var(--h) 40% 22%))}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px;padding:0 24px}
+.cell .cv{aspect-ratio:1;border-radius:15px;font-size:12px}
+.cell .ct{font:500 14px/1.2 var(--display);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* empty state */
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 40px;gap:10px}
+.empty svg.i{width:44px;height:44px;color:var(--muted);stroke-width:1.3}
+.empty h2{font:500 19px/24px var(--display)}
+.empty p{font-size:14px;line-height:20px;color:var(--muted)}
+.empty .btn{margin-top:8px;border:1px solid var(--hair);border-radius:999px;padding:0 20px;min-height:44px;display:inline-flex;align-items:center;font-weight:600;font-size:14px}
+/* radio */
+.st{display:flex;align-items:center;gap:12px;padding:6px 24px;min-height:64px}
+.st .cv{width:52px;height:52px;border-radius:10px;font-size:11px;align-items:center;justify-content:center;padding:0}
+.st .n{font:500 15px/19px var(--display)}.st .m{font-size:12.5px;color:var(--muted)}
+/* home activity */
+.hero{display:flex;gap:14px;padding:4px 24px 0}
+.hero .cv{width:128px;height:128px;border-radius:15px;flex:none;font-size:13px}
+.hero .ht{font:500 18px/22px var(--display)}.hero .hp{font-size:13px;color:var(--muted);margin-top:4px}
+.bar{height:3px;border-radius:2px;background:var(--track);margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--corona)}
+.rowe{display:flex;gap:12px;align-items:center;padding:6px 24px;min-height:64px}
+.rowe .cv{width:48px;height:48px;border-radius:10px;font-size:10px}
+.rowe .n{font:500 15px/19px var(--display)}.rowe .m{font-size:12.5px;color:var(--muted)}
+.act{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 24px}
+.tile{background:var(--raised);border-radius:14px;padding:14px;min-height:104px;display:flex;flex-direction:column;gap:6px}
+.tile .tn{font:500 15px/19px var(--display)}.tile .ts{font-size:12.5px;color:var(--muted)}
+.lists{display:flex;gap:12px;padding:0 24px;overflow:hidden}
+.lc{flex:none;width:164px;border:1px solid var(--hair);border-radius:14px;padding:12px}
+.lc .ln{font:500 15px/19px var(--display)}.lc .lm{font-size:12.5px;color:var(--muted);margin-top:4px}
+/* chrome */
+.mini{position:absolute;left:0;right:0;bottom:72px;height:62px;background:var(--raised);border-top:1px solid var(--hair);display:flex;align-items:center;gap:12px;padding:0 12px}
+.mini .cv{width:42px;height:42px;border-radius:10px;font-size:8px;padding:4px}
+.mini .mt{flex:1;min-width:0}.mini .mn{font:500 15px/19px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mini .mp{font-size:12.5px;color:var(--muted)}
+.mini .prog{position:absolute;left:0;bottom:-1px;height:2px;width:38%;background:var(--corona)}
+.nav{position:absolute;left:0;right:0;bottom:0;height:72px;display:flex;border-top:1px solid var(--hair);background:var(--void)}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;color:var(--muted)}
+.nav a[aria-current=page]{color:var(--text);font-weight:600}
+/* annotation */
+.new{outline:1.5px dashed var(--muted);outline-offset:4px}
+.tag{display:inline-block;font:600 10px/14px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--void);background:var(--muted);border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:2px}
+.big{font-size:125%}
+.big .entry .n{font-size:20px;line-height:25px}.big .entry .s{font-size:16px;line-height:21px}
+.note{margin:14px 24px 0;font-size:12.5px;color:var(--muted);line-height:1.45}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body><div class="board-h"><span class="kick">I25 · Historial en Biblioteca</span><h1>00 · Actual (referencia)</h1><p>Biblioteca hoy (código en main): cabecera, Podcasts | Radio, la fila «Mis archivos», «Suscripciones · N» con vista y nueva carpeta, y las carpetas. El Historial solo se llega desde Inicio. El tester (LexAenima) no encontró ninguna de esas entradas y propuso «un apartado en Biblioteca».</p></div><div class="frames"><figure><div class="cap"><b>Biblioteca</b> · con suscripciones</div><div class="phone"><div><div class="sb"><span>09:41</span><span aria-hidden="true">●●● 5G ▮</span></div></div><main class="scr "><header class="hdr"><h1>Biblioteca</h1><span class="date">VIE, 25 DIC</span></header><div class="seg" role="group" aria-label="Sección"><button aria-pressed="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2.5"/><path d="M12 13.5V21"/><path d="M7.1 15.6a6.5 6.5 0 1 1 9.8 0"/></svg>Podcasts</button><button aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="m7 8 9-4.5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M7 12.5h3.5M7 15.5h3.5"/></svg>Radio</button></div><a href="#" class="entry"><span class="box"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><circle cx="10.5" cy="16" r="1.8"/><path d="M12.3 16v-4.5l2.7 1"/></svg></span><span class="t"><span class="n">Mis archivos</span><span class="s">12 archivos · 486 MB</span><span class="s strong">1 se borrará pronto</span></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a><div class="sec"><h2>Suscripciones · 24</h2><button class="ico" aria-label="Vista: Carpetas"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg></button><button class="ico" aria-label="Nueva carpeta"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/></svg></button></div><div class="folders"><div class="fold"><div class="mos"><span class="cv" style="--h:168">Small Signals</span><span class="cv" style="--h:8">Tinta y Ceniza</span><span class="cv" style="--h:210">Ágora</span><span class="cv" style="--h:280">Bit a bit</span></div><div class="fn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 9 9-4.5L21 9l-9 4.5z"/><path d="M7 11.2v4.3c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4.3"/></svg>Aprender</div><div class="fm">9 podcasts<b>3 nuevos</b></div></div><div class="fold"><div class="mos"><span class="cv" style="--h:16">Frecuencias</span><span class="cv" style="--h:120">Hedgerow Hours</span><span></span><span></span></div><div class="fn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>Escucha lenta</div><div class="fm">2 podcasts<b>1 nuevo</b></div></div></div><div class="sec2"><h2>Sin carpeta · 13</h2></div><div class="grid3"><div class="cell"><span class="cv" style="--h:48">Traç i Mida</span><div class="ct">Traç i Mida</div></div><div class="cell"><span class="cv" style="--h:330">La hora azul</span><div class="ct">La hora azul</div></div><div class="cell"><span class="cv" style="--h:190">Mar de fondo</span><div class="ct">Mar de fondo</div></div></div></main><div class="mini" role="region" aria-label="Reproduciendo"><span class="cv" style="--h:16">Frecuencias</span><div class="mt"><div class="mn">Cómo suena una ciudad dormida</div><div class="mp">Frecuencias</div></div><button class="ico" aria-label="Siguiente"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M17 13v6.5"/><circle cx="15.3" cy="19.5" r="1.8"/><path d="M17 13h3"/></svg></button><button class="ico" aria-label="Reproducir"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg></button><i class="prog"></i></div><nav class="nav" aria-label="Pestañas"><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></a><a href="#" aria-current=page><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/><path d="M15 7v5.5"/><circle cx="13" cy="12.5" r="2"/><path d="M15 7h2.5"/></svg><span>Biblioteca</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M17 13v6.5"/><circle cx="15.3" cy="19.5" r="1.8"/><path d="M17 13h3"/></svg><span>Siguiente</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><span>Buscar</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span>Tú</span></a></nav></div><figcaption><b>Mis archivos</b> ya rompió la regla de D25 «Biblioteca es solo podcasts» (D54): es una fila con el mismo aspecto que podría tener el Historial.</figcaption></figure><figure><div class="cap"><b>Biblioteca</b> · vacía</div><div class="phone"><div><div class="sb"><span>09:41</span><span aria-hidden="true">●●● 5G ▮</span></div></div><main class="scr flex "><header class="hdr"><h1>Biblioteca</h1><span class="date">VIE, 25 DIC</span></header><div class="seg" role="group" aria-label="Sección"><button aria-pressed="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2.5"/><path d="M12 13.5V21"/><path d="M7.1 15.6a6.5 6.5 0 1 1 9.8 0"/></svg>Podcasts</button><button aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="m7 8 9-4.5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M7 12.5h3.5M7 15.5h3.5"/></svg>Radio</button></div><a href="#" class="entry"><span class="box"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><circle cx="10.5" cy="16" r="1.8"/><path d="M12.3 16v-4.5l2.7 1"/></svg></span><span class="t"><span class="n">Mis archivos</span><span class="s">Tus propios archivos de audio</span></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a><div class="empty"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/><circle cx="13" cy="12.5" r="2"/><path d="M15 12.5V6l3 1"/></svg><h2>Tus podcasts aparecerán aquí.</h2><p>Busca un podcast o pega la URL de su feed en la pestaña Buscar.</p><a href="#" class="btn">Importar OPML</a></div></main><div class="mini" role="region" aria-label="Reproduciendo"><span class="cv" style="--h:16">Frecuencias</span><div class="mt"><div class="mn">Cómo suena una ciudad dormida</div><div class="mp">Frecuencias</div></div><button class="ico" aria-label="Siguiente"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M17 13v6.5"/><circle cx="15.3" cy="19.5" r="1.8"/><path d="M17 13h3"/></svg></button><button class="ico" aria-label="Reproducir"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg></button><i class="prog"></i></div><nav class="nav" aria-label="Pestañas"><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></a><a href="#" aria-current=page><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/><path d="M15 7v5.5"/><circle cx="13" cy="12.5" r="2"/><path d="M15 7h2.5"/></svg><span>Biblioteca</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M17 13v6.5"/><circle cx="15.3" cy="19.5" r="1.8"/><path d="M17 13h3"/></svg><span>Siguiente</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><span>Buscar</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span>Tú</span></a></nav></div><figcaption>Biblioteca vacía: sin entrada al Historial, aunque se puede escuchar sin seguir (vista previa, D46) y tener historial.</figcaption></figure><figure><div class="cap"><b>Inicio</b> · desplazado al final</div><div class="phone"><div><div class="sb"><span>09:41</span><span aria-hidden="true">●●● 5G ▮</span></div></div><main class="scr "><header class="hdr"><h1>Inicio</h1><span class="date">VIE, 25 DIC</span></header><div class="sec2" style="padding-top:4px"><h2>Listas</h2></div><div class="lists"><div class="lc"><div class="ln">Para el coche</div><div class="lm">12 episodios · 8 h 40 min</div></div><div class="lc"><div class="ln">Nueva lista</div><div class="lm">&nbsp;</div></div></div><div class="sec2"><h2>Tu actividad</h2></div><div class="act"><div class="tile new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/><path d="M12 7.5V12l3 2"/></svg><div class="tn">Historial</div><div class="ts">128 episodios</div></div><div class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></svg><div class="tn">Descargas</div><div class="ts">7 episodios</div></div><div class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg><div class="tn">Marcadores</div><div class="ts">4 marcadores</div></div><div class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M10 20V5M15 20v-7M20 20V9"/></svg><div class="tn">Estadísticas</div><div class="ts">5 h 20 min esta semana</div></div></div><p class="note">Vista tras desplazar Inicio hasta el final: arriba quedan Seguir escuchando, Nuevos episodios (5 podcasts) y Listas. Con una biblioteca normal, «Tu actividad» queda a unas 2–3 pantallas del principio.</p></main><div class="mini" role="region" aria-label="Reproduciendo"><span class="cv" style="--h:16">Frecuencias</span><div class="mt"><div class="mn">Cómo suena una ciudad dormida</div><div class="mp">Frecuencias</div></div><button class="ico" aria-label="Siguiente"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M17 13v6.5"/><circle cx="15.3" cy="19.5" r="1.8"/><path d="M17 13h3"/></svg></button><button class="ico" aria-label="Reproducir"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg></button><i class="prog"></i></div><nav class="nav" aria-label="Pestañas"><a href="#" aria-current=page><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/><path d="M15 7v5.5"/><circle cx="13" cy="12.5" r="2"/><path d="M15 7h2.5"/></svg><span>Biblioteca</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M17 13v6.5"/><circle cx="15.3" cy="19.5" r="1.8"/><path d="M17 13h3"/></svg><span>Siguiente</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><span>Buscar</span></a><a href="#" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span>Tú</span></a></nav></div><figcaption>Recorrido actual: Inicio → bajar hasta «Tu actividad» → Historial (marcado con línea discontinua). También: «Ver todo» al final de la fila horizontal de Seguir escuchando.</figcaption></figure></div></body></html>
