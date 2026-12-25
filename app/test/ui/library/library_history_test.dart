@@ -387,6 +387,19 @@ void main() {
       expect(tops, hasLength(1));
     });
 
+    testWidgets('the empty Library scrolls when the stacked switch leaves no '
+        'room for its empty state', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 480);
+      addTearDown(tester.view.reset);
+      await openLibrary(tester, stored: null, locale: 'es');
+      expect(tester.takeException(), isNull);
+      expect(find.text(lang('es').homeEmptyLibrary), findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('with room, the icons stay', (tester) async {
       phone(tester, 700);
       tester.platformDispatcher.textScaleFactorTestValue = 1;

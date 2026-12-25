@@ -214,12 +214,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ],
       );
     } else if (podcasts.isEmpty && !hasFolders) {
-      body = Column(
-        children: [
-          header,
-          sectionSwitch,
-          const MyFilesEntry(),
-          Expanded(
+      // Scrolls when the stacked switch (large text) leaves no room for the
+      // empty state; otherwise it fills the rest, centered, as before.
+      body = CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          SliverToBoxAdapter(child: sectionSwitch),
+          const SliverToBoxAdapter(child: MyFilesEntry()),
+          SliverFillRemaining(
+            hasScrollBody: false,
             child: EmptyState(
               icon: Icons.library_music_outlined,
               title: l10n.homeEmptyLibrary,
