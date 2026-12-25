@@ -25,6 +25,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:blackholecast/app/app.dart';
+import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/images/cover_cache_manager.dart';
@@ -35,6 +36,7 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/state/first_run.dart';
 import 'package:blackholecast/state/opml_import_controller.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/state/whats_new.dart';
 import 'package:blackholecast/ui/library/library_screen.dart';
 import 'package:blackholecast/ui/opml/opml_import_screen.dart';
 import 'package:drift_flutter/drift_flutter.dart';
@@ -182,6 +184,10 @@ void main() {
         ),
       );
       await SettingsWelcomeRepository(db).markSeen();
+      // This build's What's new counts as seen: with the welcome seen, a fresh
+      // database reads as an updated install and the sheet would cover the
+      // navigation bar.
+      await SettingsWhatsNewRepository(db).record(appBuild);
 
       // Own cover cache (folder and metadata), emptied now.
       final covers = CoverCacheManager(
