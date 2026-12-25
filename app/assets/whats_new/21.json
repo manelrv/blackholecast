@@ -1,0 +1,17 @@
+{
+  "en": [
+    "Sleep timer: the volume now fades out before playback pauses. Choose 10, 30 or 60 seconds, or turn it off, in Settings › Playback.",
+    "Library: History is now a section next to Podcasts and Radio. On desktop it is also in the sidebar, under My files.",
+    "Android Auto: after you restart the car, BlackholeCast offers the last episode or station you were listening to, and an episode resumes where you left it."
+  ],
+  "es": [
+    "Temporizador para dormir: ahora el volumen baja poco a poco antes de pausar. Elige 10, 30 o 60 segundos, o desactívalo, en Ajustes › Reproducción.",
+    "Biblioteca: el Historial es ahora una sección junto a Podcasts y Radio. En el escritorio también está en la barra lateral, bajo Mis archivos.",
+    "Android Auto: al volver a arrancar el coche, BlackholeCast ofrece el último episodio o emisora que escuchabas, y un episodio sigue donde lo dejaste."
+  ],
+  "ca": [
+    "Temporitzador per dormir: ara el volum baixa a poc a poc abans de posar en pausa. Tria 10, 30 o 60 segons, o desactiva-ho, a Configuració › Reproducció.",
+    "Biblioteca: l'Historial ara és una secció al costat de Podcasts i Ràdio. A l'escriptori també és a la barra lateral, sota Els meus fitxers.",
+    "Android Auto: quan tornes a engegar el cotxe, BlackholeCast ofereix l'últim episodi o emissora que escoltaves, i un episodi continua on el vas deixar."
+  ]
+}
