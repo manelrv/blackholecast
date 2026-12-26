@@ -495,6 +495,7 @@
   "aboutVersion": "Versió {version} ({build})",
   "aboutLicenses": "Llicències de codi obert",
   "aboutPrivacyPolicy": "Política de privadesa",
+  "aboutSupport": "Donar suport al projecte",
   "aboutPrivacy": "Sense anuncis, rastrejadors ni analítiques. Les teves dades es queden en aquest dispositiu tret que iniciïs sessió per sincronitzar.",
   "smartListsHeader": "Llistes",
   "carListsEmpty": "Encara no tens llistes",

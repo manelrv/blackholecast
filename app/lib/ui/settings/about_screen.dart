@@ -5,12 +5,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_info.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../state/providers.dart' show externalLinkOpenerProvider;
+import '../../state/providers.dart'
+    show externalLinkOpenerProvider, platformServicesProvider;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../welcome/welcome_flow.dart';
 import '../widgets/screen_header.dart';
 import '../widgets/readable_width.dart';
+
+/// The Ko-fi page of the project (donations; nothing is unlocked by them).
+const supportUrl = 'https://ko-fi.com/blackholecast';
 
 /// The privacy policy page in the app's language (T14: both stores want a
 /// link inside the app). English for any other language.
@@ -20,8 +24,8 @@ String privacyPolicyUrl(Locale locale) => switch (locale.languageCode) {
   _ => 'https://blackholecast.com/privacy/',
 };
 
-/// Version, the open-source licenses page, the privacy policy link and the
-/// privacy line: the body of the About screen and of the About section of
+/// Version, the open-source licenses page, the privacy policy link, the
+/// support link (Windows and Linux only) and the privacy line: the body of the About screen and of the About section of
 /// Settings.
 class AboutRows extends ConsumerWidget {
   const AboutRows({super.key});
@@ -63,6 +67,17 @@ class AboutRows extends ConsumerWidget {
                 .open(privacyPolicyUrl(Localizations.localeOf(context))),
           ),
         ),
+        if (ref.watch(platformServicesProvider).supportLink)
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: BhcSpacing.edge,
+            ),
+            title: Text(l10n.aboutSupport),
+            trailing: Icon(Icons.open_in_new, color: muted),
+            onTap: () => unawaited(
+              ref.read(externalLinkOpenerProvider).open(supportUrl),
+            ),
+          ),
         ListTile(
           contentPadding: const EdgeInsets.symmetric(
             horizontal: BhcSpacing.edge,

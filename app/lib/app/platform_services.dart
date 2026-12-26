@@ -34,6 +34,7 @@ class PlatformServices {
     this.watchedFolder = false,
     this.carPlay = false,
     this.batteryGuide = false,
+    this.supportLink = false,
   });
 
   /// The local Swift audio engine (iOS): effects on downloaded episodes.
@@ -135,6 +136,11 @@ class PlatformServices {
   /// Android only: iOS and the desktop have no such behaviour to work around.
   final bool batteryGuide;
 
+  /// The About row "Support the project" that opens the Ko-fi page in the
+  /// browser (donations, S5 of `odd/tasks/donations.md`). Windows and Linux
+  /// only: hidden on Android for the launch, and on iOS and macOS.
+  final bool supportLink;
+
   /// Whether an audio engine applies silence trimming and voice boost (iOS
   /// and Android); elsewhere the rows that set them are not shown.
   bool get hasAudioEffects => nativeAudioEngine || androidEffects;
@@ -163,7 +169,8 @@ class PlatformServices {
       other.shareIntake == shareIntake &&
       other.watchedFolder == watchedFolder &&
       other.carPlay == carPlay &&
-      other.batteryGuide == batteryGuide;
+      other.batteryGuide == batteryGuide &&
+      other.supportLink == supportLink;
 
   @override
   int get hashCode => Object.hashAll([
@@ -189,6 +196,7 @@ class PlatformServices {
     watchedFolder,
     carPlay,
     batteryGuide,
+    supportLink,
   ]);
 }
 
@@ -224,6 +232,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     watchedFolder: android,
     carPlay: ios,
     batteryGuide: android,
+    supportLink: pcDesktop,
   );
 }
 
