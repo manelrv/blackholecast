@@ -199,6 +199,24 @@ void main() {
     expect(state.categories, isEmpty, reason: 'expired and not reachable');
   });
 
+  test('after an empty or failed categories answer, opening again asks '
+      'again and shows the chips', () async {
+    api.categoryList = [];
+    var state = await opened(container());
+    expect(state.categories, isEmpty);
+
+    api.failure = const SearchException(SearchErrorKind.network, 'down');
+    state = await opened(container());
+    expect(state.categories, isEmpty);
+    expect(api.categoryCalls, 2);
+
+    api.failure = null;
+    api.categoryList = [history, science];
+    state = await opened(container());
+    expect(api.categoryCalls, 3);
+    expect(state.categories.map((c) => c.name), ['History', 'Science']);
+  });
+
   test('choosing a language or a category asks that trending; the choice '
       'keeps across open', () async {
     subscriptions = [followed('A', language: 'ca')];

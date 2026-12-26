@@ -326,7 +326,9 @@ class DiscoverRepository {
     final entry = await _read(_categoriesKey);
     if (entry == null || age(entry.at) > discoverCategoriesTtl) return null;
     final data = entry.data;
-    if (data is! List) return null;
+    // An empty list is absent: builds 20/21 stored empty answers as fresh,
+    // which kept the chips out for 7 days.
+    if (data is! List || data.isEmpty) return null;
     return Cached([
       for (final c in data) ?DiscoverCategory.fromJson(c),
     ], entry.at);
@@ -335,7 +337,13 @@ class DiscoverRepository {
   Future<Cached<List<DiscoverCategory>>> fetchCategories() async {
     final categories = await _api.categories();
     final at = _now();
-    await _write(_categoriesKey, at, [for (final c in categories) c.toJson()]);
+    // An empty answer is more likely a glitch than the truth: not stored, so
+    // the next open asks again.
+    if (categories.isNotEmpty) {
+      await _write(_categoriesKey, at, [
+        for (final c in categories) c.toJson(),
+      ]);
+    }
     return Cached(categories, at);
   }
 
