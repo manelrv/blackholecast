@@ -1,27 +1,31 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/discover.dart';
+import '../../domain/discover_categories.dart';
 import '../../domain/discover_ranking.dart';
 import '../../domain/network_status.dart';
-import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/discover.dart';
 import '../../state/providers.dart';
+import '../../state/radio.dart';
 import '../add_podcast/search_result_row.dart';
 import '../discovery/person_widgets.dart' show DiscoverySectionHeader;
-import '../discovery/soundbite_section.dart';
-import '../episode/episode_actions_menu.dart';
-import '../episode/episode_detail_screen.dart';
+import '../library/library_section.dart' show LibrarySection;
+import '../shell/shell_open.dart';
 import '../theme/bhc_colors.dart';
-import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
+import '../theme/bhc_tokens.dart';
+import '../theme/bhc_typography.dart';
 import '../widgets/cover_image.dart';
-import '../widgets/format_duration.dart';
+import 'discover_card.dart';
+import 'discover_category_screen.dart';
 import 'discover_labels.dart';
+import 'discover_language_menu.dart';
 
 /// Builds the row of a directory podcast: [reason] says why it is suggested
 /// ("For you"), null elsewhere. The host owns what a tap and Follow do.
@@ -30,20 +34,37 @@ typedef DiscoverRowBuilder = Widget Function(
   ForYouReason? reason,
 );
 
-/// Width from which the shelves sit side by side (the Mac window).
+/// Width from which the body is two columns: the grid at the start, the
+/// directory's lists at the end (the Mac window).
 const discoverWideWidth = 840.0;
 
-/// Rows a shelf shows before "See all".
-const discoverShelfRows = 4;
+/// Rows a list shows before "See all".
+const discoverShelfRows = 3;
 
-/// The Search tab before typing (D22 phase 4, design `04-mezcla`): language
-/// and category choices, then "For you", "Trending", "New shows", "Featured
-/// clips" and "Trailers". Everything remote shows from the device cache at once and is
-/// refreshed after; nothing here waits for, or slows down, the local search.
+/// Covers in the "For you" strip, on a phone and on a wide window.
+const _stripCovers = 4;
+const _stripCoversWide = 8;
+
+/// Width of the grid from which it has three columns instead of two.
+const _threeColumns = 440.0;
+
+/// The Search tab before typing (design `02-explorar-primero`): "For you" as a
+/// strip of covers, then "Explore": Radio and the category grid, which come
+/// with the app and never wait for the directory; then Trending and New shows
+/// in three rows each. Clips and trailers are not here. Everything remote
+/// shows from the device cache at once and is refreshed after; nothing here
+/// waits for, or slows down, the local search.
 class DiscoverShelves extends ConsumerStatefulWidget {
-  const DiscoverShelves({super.key, required this.rowBuilder});
+  const DiscoverShelves({
+    super.key,
+    required this.rowBuilder,
+    required this.onOpenPodcast,
+  });
 
   final DiscoverRowBuilder rowBuilder;
+
+  /// Opens the preview of a directory podcast (a cover of the strip).
+  final ValueChanged<DiscoverPodcast> onOpenPodcast;
 
   @override
   ConsumerState<DiscoverShelves> createState() => _DiscoverShelvesState();
@@ -66,6 +87,24 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     if (!_unfolded.remove(shelf)) _unfolded.add(shelf);
   });
 
+  /// The quiet "See all" / "See less" button at the end of a heading.
+  Widget _seeAll(String id) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        end: BhcSpacing.sm,
+        top: BhcSpacing.xl,
+      ),
+      child: TextButton(
+        key: ValueKey('discover-see-all-$id'),
+        onPressed: () => _toggle(id),
+        child: Text(
+          _unfolded.contains(id) ? l10n.discoverSeeLess : l10n.discoverSeeAll,
+        ),
+      ),
+    );
+  }
+
   /// [rows] under a heading, the first [limit] unless unfolded.
   Widget _shelf(
     String id,
@@ -73,7 +112,6 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     String? subtitle,
     List<Widget> rows, {
     int limit = discoverShelfRows,
-    Widget? belowTitle,
     bool loading = false,
   }) {
     final l10n = AppLocalizations.of(context);
@@ -102,59 +140,11 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
                   ),
                 ),
               ),
-            if (more)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  end: BhcSpacing.sm,
-                  top: BhcSpacing.xl,
-                ),
-                child: TextButton(
-                  key: ValueKey('discover-see-all-$id'),
-                  onPressed: () => _toggle(id),
-                  child: Text(
-                    open ? l10n.discoverSeeLess : l10n.discoverSeeAll,
-                  ),
-                ),
-              ),
+            if (more) _seeAll(id),
           ],
         ),
-        ?belowTitle,
         ...(more && !open ? rows.take(limit) : rows),
       ],
-    );
-  }
-
-  Widget _card(String key, String title, String body, {Widget? action}) {
-    final theme = Theme.of(context);
-    final colors = BhcColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        BhcSpacing.edge,
-        BhcSpacing.lg,
-        BhcSpacing.edge,
-        0,
-      ),
-      child: Container(
-        key: ValueKey(key),
-        padding: const EdgeInsets.all(BhcSpacing.lg),
-        decoration: BhcShapes.of(context).decoration(
-          BhcShapes.of(context).card,
-          color: theme.colorScheme.surfaceContainerLow,
-          side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: theme.textTheme.titleMedium),
-            const SizedBox(height: BhcSpacing.xs),
-            Text(
-              body,
-              style: theme.textTheme.bodyMedium?.copyWith(color: colors.muted),
-            ),
-            ?action,
-          ],
-        ),
-      ),
     );
   }
 
@@ -168,80 +158,8 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     ),
   );
 
-  Widget _choices(DiscoverState state) {
-    final l10n = AppLocalizations.of(context);
-    final controller = ref.read(discoverControllerProvider.notifier);
-    if (state.languages.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        BhcSpacing.edge,
-        BhcSpacing.md,
-        BhcSpacing.edge,
-        0,
-      ),
-      child: Semantics(
-        container: true,
-        label: l10n.discoverLanguageLabel,
-        child: SegmentedButton<String>(
-          key: const ValueKey('discover-languages'),
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(
-              value: '',
-              label: Text(
-                l10n.discoverLanguageAll,
-                key: const ValueKey('discover-language-all'),
-              ),
-            ),
-            for (final code in state.languages)
-              ButtonSegment(
-                value: code,
-                label: Text(
-                  discoverLanguageName(code),
-                  key: ValueKey('discover-language-$code'),
-                ),
-              ),
-          ],
-          selected: {state.language ?? ''},
-          onSelectionChanged: (v) => unawaited(
-            controller.selectLanguage(v.single.isEmpty ? null : v.single),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// The category chips (the library's own categories first), null when the
-  /// directory has none to offer. They filter Trending only, so they live in
-  /// its shelf.
-  Widget? _categoryChips(DiscoverState state) {
-    final mine = <String>{
-      for (final names
-          in (ref.watch(feedCategoriesProvider).value ?? const {}).values)
-        for (final n in names) n.toLowerCase(),
-    };
-    bool relevant(DiscoverCategory c) => {
-      c.name.toLowerCase(),
-      ...c.name.toLowerCase().split('-'),
-    }.any(mine.contains);
-    final categories = [
-      ...state.categories.where(relevant),
-      ...state.categories.where((c) => !relevant(c)),
-    ].take(24).toList();
-    if (categories.isEmpty) return null;
-    return _CategoryChips(
-      categories: categories,
-      selected: state.category,
-      onSelected: (id) => unawaited(
-        ref.read(discoverControllerProvider.notifier).selectCategory(id),
-      ),
-    );
-  }
-
   Widget _status(DiscoverState state, {required bool offline}) {
     final l10n = AppLocalizations.of(context);
-    final muted = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: BhcColors.of(context).muted);
     final trending = state.trending;
     final String text;
     var retry = false;
@@ -264,77 +182,206 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     } else {
       return const SizedBox.shrink();
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: BhcSpacing.edge,
-        vertical: BhcSpacing.sm,
-      ),
-      child: Semantics(
-        liveRegion: true,
-        label: state.refreshing ? l10n.discoverUpdatingSemantics : null,
-        child: Row(
-          children: [
-            if (state.refreshing) ...[
-              const SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
+    return DiscoverStatusLine(
+      text: text,
+      textKey: const ValueKey('discover-status'),
+      refreshing: state.refreshing,
+      semanticsLabel: l10n.discoverUpdatingSemantics,
+      retry: retry
+          ? TextButton(
+              key: const ValueKey('discover-retry'),
+              onPressed: () => unawaited(
+                ref.read(discoverControllerProvider.notifier).retry(),
               ),
-              const SizedBox(width: BhcSpacing.md),
-            ],
+              child: Text(l10n.searchRetry),
+            )
+          : null,
+    );
+  }
+
+  /// "For you": a strip of covers; "See all" turns it into the rows with the
+  /// reason of each (the strip has no room for it).
+  Widget _forYou(DiscoverState state, Set<Uri> followed, bool wide) {
+    final l10n = AppLocalizations.of(context);
+    final entries = unfollowedForYou(state.forYou, followed);
+    if (entries.isEmpty) return const SizedBox.shrink();
+    final open = _unfolded.contains('for-you');
+    return Column(
+      key: const ValueKey('discover-for-you'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
             Expanded(
-              child: Text(
-                text,
-                key: const ValueKey('discover-status'),
-                style: muted,
+              child: DiscoverySectionHeader(
+                l10n.discoverForYou,
+                subtitle: l10n.discoverForYouSubtitle,
               ),
             ),
-            if (retry)
-              TextButton(
-                key: const ValueKey('discover-retry'),
-                onPressed: () => unawaited(
-                  ref.read(discoverControllerProvider.notifier).retry(),
-                ),
-                child: Text(l10n.searchRetry),
-              ),
+            _seeAll('for-you'),
           ],
         ),
+        if (open)
+          for (final e in entries)
+            KeyedSubtree(
+              key: ValueKey('discover-for-you-${e.podcast.feedUrl}'),
+              child: widget.rowBuilder(e.podcast, e.reason),
+            )
+        else
+          _strip(entries, wide ? _stripCoversWide : _stripCovers),
+      ],
+    );
+  }
+
+  Widget _strip(List<ForYouEntry> entries, int slots) {
+    const gap = BhcSpacing.md;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final width = (box.maxWidth - gap * (slots - 1)) / slots;
+          return Row(
+            key: const ValueKey('discover-for-you-strip'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, e) in entries.take(slots).indexed) ...[
+                if (i > 0) const SizedBox(width: gap),
+                SizedBox(
+                  width: width,
+                  child: _StripTile(
+                    key: ValueKey('discover-for-you-tile-${e.podcast.feedUrl}'),
+                    podcast: e.podcast,
+                    size: width,
+                    onTap: () => widget.onOpenPodcast(e.podcast),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _forYou(DiscoverState state, Set<Uri> followed) {
+  /// Radio and the bundled categories (the user's own first): they depend on
+  /// nothing remote.
+  Widget _explore() {
     final l10n = AppLocalizations.of(context);
-    final entries = unfollowedForYou(state.forYou, followed);
-    if (entries.isEmpty) return const SizedBox.shrink();
-    return _shelf('for-you', l10n.discoverForYou, null, [
-      for (final e in entries)
-        KeyedSubtree(
-          key: ValueKey('discover-for-you-${e.podcast.feedUrl}'),
-          child: widget.rowBuilder(e.podcast, e.reason),
+    final byFeed = ref.watch(feedCategoriesProvider).value ?? const {};
+    final categories = discoverRootCategoriesFor(byFeed.values);
+    final open = _unfolded.contains('categories');
+    return Column(
+      key: const ValueKey('discover-explore'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: DiscoverySectionHeader(
+                l10n.discoverExploreTitle,
+                subtitle: l10n.discoverExploreSubtitle,
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsetsDirectional.only(
+                end: BhcSpacing.edge,
+                top: BhcSpacing.xl,
+              ),
+              child: DiscoverLanguageMenu(),
+            ),
+          ],
         ),
-    ]);
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              const gap = BhcSpacing.sm;
+              final columns = box.maxWidth >= _threeColumns ? 3 : 2;
+              final shown = open
+                  ? categories.length
+                  : math.min(columns * 4, categories.length);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _RadioCard(
+                    key: const ValueKey('discover-radio'),
+                    onTap: _openRadio,
+                  ),
+                  const SizedBox(height: gap),
+                  // Rows of equal tiles (a Wrap could drop a tile to the next
+                  // line on a rounding error).
+                  for (var i = 0; i < shown; i += columns) ...[
+                    if (i > 0) const SizedBox(height: gap),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var j = 0; j < columns; j++) ...[
+                            if (j > 0) const SizedBox(width: gap),
+                            Expanded(
+                              child: i + j < shown
+                                  ? _CategoryTile(
+                                      key: ValueKey(
+                                        'discover-root-${categories[i + j].id}',
+                                      ),
+                                      category: categories[i + j],
+                                      followed: byFeed.values.any(
+                                        categories[i + j].matchesAny,
+                                      ),
+                                      onTap: () => unawaited(
+                                        openDiscoverCategory(
+                                          context,
+                                          categories[i + j],
+                                        ),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (categories.length > columns * 4)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        key: const ValueKey('discover-see-all-categories'),
+                        onPressed: () => _toggle('categories'),
+                        child: Text(
+                          open
+                              ? l10n.discoverSeeLess
+                              : l10n.discoverSeeAllCategories(
+                                  categories.length,
+                                ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Radio is a section of the Library: show it there.
+  void _openRadio() {
+    unawaited(
+      ref.read(librarySectionProvider.notifier).choose(LibrarySection.radio),
+    );
+    ref.read(shellOpenProvider.notifier).show(ShellOpenTab.library);
   }
 
   Widget _trending(DiscoverState state, Set<Uri> followed) {
     final l10n = AppLocalizations.of(context);
     final trending = state.trending;
-    final chips = _categoryChips(state);
-    // With a category chosen the shelf stays even without a copy (a failed
-    // ask), so the chips can bring the user back.
     final loading = state.refreshing && state.inline;
-    if (trending == null &&
-        (chips == null ||
-            (state.category == null && !loading && state.error == null))) {
-      return const SizedBox.shrink();
-    }
-    final selected = state.categories
-        .where((c) => c.id == state.category)
-        .firstOrNull;
+    if (trending == null && !loading) return const SizedBox.shrink();
     final title = [
       l10n.discoverTrending,
       if (state.language != null) discoverLanguageName(state.language!),
-      if (selected != null)
-        discoverCategoryName(selected.name, l10n.localeName),
     ].join(' · ');
     String? subtitle;
     // An empty answer has no age worth showing: the muted line says it.
@@ -372,7 +419,7 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
         ),
       if (trending != null)
         for (final p in unfollowedPodcasts(trending.value, followed))
-          // The rows of the previous selection stay, dimmed and inert, until
+          // The rows of the previous language stay, dimmed and inert, until
           // the answer replaces them in place (no animation: nothing to
           // reduce for reduced motion).
           IgnorePointer(
@@ -386,16 +433,8 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
             ),
           ),
     ];
-    // An empty shelf is hidden, unless its chips are the way out of it.
-    if (rows.isEmpty && chips == null) return const SizedBox.shrink();
-    return _shelf(
-      'trending',
-      title,
-      subtitle,
-      rows,
-      belowTitle: chips,
-      loading: loading,
-    );
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return _shelf('trending', title, subtitle, rows, loading: loading);
   }
 
   /// Podcasts just added to the directory, in the chosen (else the device's)
@@ -420,137 +459,14 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     );
   }
 
-  Widget _highlights(List<Podcast> subscriptions) {
-    final l10n = AppLocalizations.of(context);
-    final entries = ref.watch(recentSoundbitesProvider).value ?? const [];
-    final cards = <Widget>[];
-    for (final entry in entries) {
-      final podcast = followedPodcast(subscriptions, entry.feedUrl);
-      final episode = podcast?.episodes
-          .where((e) => e.guid == entry.guid)
-          .firstOrNull;
-      if (podcast == null || episode == null) continue;
-      cards.add(
-        Padding(
-          key: ValueKey('discover-clip-${podcast.feedUrl}-${episode.guid}'),
-          padding: const EdgeInsets.fromLTRB(
-            BhcSpacing.edge,
-            0,
-            BhcSpacing.edge,
-            BhcSpacing.md,
-          ),
-          child: SoundbiteCard(
-            index: cards.length,
-            podcast: podcast,
-            episode: episode,
-            clip: entry.soundbite,
-            // A clip without a title is named after its episode.
-            source: entry.soundbite.title == null
-                ? podcast.title
-                : '${podcast.title} · ${episode.title}',
-            onOpen: () =>
-                unawaited(openEpisodeDetail(context, podcast, episode)),
-          ),
-        ),
-      );
-    }
-    if (cards.isEmpty) return const SizedBox.shrink();
-    return _shelf(
-      'highlights',
-      l10n.discoverHighlights,
-      l10n.discoverHighlightsSubtitle,
-      cards,
-      limit: 2,
-    );
-  }
-
-  Widget _trailers(List<Podcast> subscriptions) {
-    final l10n = AppLocalizations.of(context);
-    final trailers =
-        <({Podcast podcast, Episode episode})>[
-          for (final p in subscriptions)
-            for (final e in p.episodes)
-              if (e.type == EpisodeType.trailer) (podcast: p, episode: e),
-        ]..sort((a, b) {
-          final x = a.episode.publishedAt;
-          final y = b.episode.publishedAt;
-          return x == null && y == null
-              ? 0
-              : x == null
-              ? 1
-              : y == null
-              ? -1
-              : y.compareTo(x);
-        });
-    if (trailers.isEmpty) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final muted = BhcColors.of(context).muted;
-    return _shelf(
-      'trailers',
-      l10n.discoverTrailers,
-      l10n.discoverTrailersSubtitle,
-      [
-        for (final t in trailers.take(10))
-          EpisodeMenuRegion(
-            key: ValueKey(
-              'discover-trailer-${t.podcast.feedUrl}-${t.episode.guid}',
-            ),
-            podcast: t.podcast,
-            episode: t.episode,
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: BhcSpacing.edge,
-              ),
-              leading: CoverImage(
-                url: t.episode.imageUrl ?? t.podcast.imageUrl,
-                size: 48,
-                radius: BhcShapes.of(context).row,
-              ),
-              title: Text(
-                t.episode.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                [
-                  l10n.discoverTrailerOf(t.podcast.title),
-                  if (t.episode.duration != null &&
-                      t.episode.duration! > Duration.zero)
-                    formatDuration(t.episode.duration!),
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(color: muted),
-              ),
-              onTap: () =>
-                  unawaited(openEpisodeDetail(context, t.podcast, t.episode)),
-            ),
-          ),
-      ],
-      limit: 3,
-    );
-  }
-
-  /// [left] and [right] side by side when the window is wide, else stacked.
-  Widget _pair(bool wide, Widget left, Widget right) {
-    if (!wide) return Column(children: [left, right]);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: left),
-        Expanded(child: right),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(discoverControllerProvider);
     if (!state.opened) return const SizedBox.shrink();
-    final subscriptions = ref.watch(subscriptionsProvider).value ?? const [];
     final followed = {
-      for (final p in subscriptions) normalizeFeedUrl(p.feedUrl),
+      for (final p in ref.watch(subscriptionsProvider).value ?? const [])
+        normalizeFeedUrl(p.feedUrl),
     };
     final offline = ref.watch(networkTypeProvider).value == NetworkType.none;
     final remote = state.available;
@@ -558,42 +474,56 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= discoverWideWidth;
+        final directory = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (noCopy && state.refreshing && !state.inline)
+              const SearchSkeleton(
+                key: ValueKey('discover-skeleton'),
+                rows: discoverShelfRows,
+              )
+            else if (noCopy && state.error != null)
+              DiscoverCard(
+                key: const ValueKey('discover-unavailable'),
+                title: offline
+                    ? l10n.discoverUnavailableTitle
+                    : l10n.discoverDownTitle,
+                body: l10n.discoverUnavailableBody,
+                actions: [_retry()],
+              ),
+            _trending(state, followed),
+            _newShows(state, followed),
+          ],
+        );
+        final explore = _explore();
         return Column(
           key: const ValueKey('discover-shelves'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (remote) ...[
-              _choices(state),
               _status(state, offline: offline),
               if (!state.hasSubscriptions)
-                _card(
-                  'discover-no-subs',
-                  l10n.discoverNoSubsTitle,
-                  l10n.discoverNoSubsBody,
-                ),
-              if (noCopy && state.refreshing && !state.inline)
-                const SearchSkeleton(
-                  key: ValueKey('discover-skeleton'),
-                  rows: 3,
+                DiscoverCard(
+                  key: const ValueKey('discover-no-subs'),
+                  title: l10n.discoverNoSubsTitle,
+                  body: l10n.discoverNoSubsBody,
                 )
-              else if (noCopy && state.error != null)
-                _card(
-                  'discover-unavailable',
-                  offline
-                      ? l10n.discoverUnavailableTitle
-                      : l10n.discoverDownTitle,
-                  l10n.discoverUnavailableBody,
-                  action: _retry(),
-                ),
-              _pair(wide, _forYou(state, followed), _trending(state, followed)),
-              _pair(
-                wide,
-                _newShows(state, followed),
-                _highlights(subscriptions),
-              ),
+              else
+                _forYou(state, followed, wide),
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: explore),
+                    Expanded(child: directory),
+                  ],
+                )
+              else ...[
+                explore,
+                directory,
+              ],
             ] else
-              _highlights(subscriptions),
-            _trailers(subscriptions),
+              explore,
           ],
         );
       },
@@ -601,77 +531,183 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
   }
 }
 
-/// The row of category chips: one choice, All first. The selected chip is
-/// kept in view when the selection changes.
-class _CategoryChips extends StatefulWidget {
-  const _CategoryChips({
-    required this.categories,
-    required this.selected,
-    required this.onSelected,
+/// A cover of the "For you" strip: cover, title (two lines) and author.
+class _StripTile extends StatelessWidget {
+  const _StripTile({
+    super.key,
+    required this.podcast,
+    required this.size,
+    required this.onTap,
   });
 
-  final List<DiscoverCategory> categories;
-  final int? selected;
-  final ValueChanged<int?> onSelected;
+  final DiscoverPodcast podcast;
+  final double size;
+  final VoidCallback onTap;
 
   @override
-  State<_CategoryChips> createState() => _CategoryChipsState();
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final author = podcast.author?.trim();
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CoverImage(
+            url: podcast.imageUrl,
+            size: size,
+            radius: BhcShapes.of(context).row,
+          ),
+          const SizedBox(height: BhcSpacing.sm - 2),
+          Text(
+            podcast.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontFamily: BhcTypography.of(context).display,
+              fontWeight: BhcType.medium,
+              fontSize: 14,
+              height: 1.2,
+            ),
+          ),
+          if (author != null && author.isNotEmpty)
+            Text(
+              author,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: BhcColors.of(context).muted,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
-class _CategoryChipsState extends State<_CategoryChips> {
-  final _keys = <int?, GlobalKey>{};
+/// A raised card with a hairline: the shape of the Radio card and the tiles.
+Widget _raised(
+  BuildContext context, {
+  required VoidCallback onTap,
+  required double minHeight,
+  required Widget child,
+}) {
+  final colors = BhcColors.of(context);
+  final shape = BhcShapes.of(context).border(
+    BhcShapes.of(context).card,
+    side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
+  );
+  return Material(
+    color: colors.raised,
+    shape: shape,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minHeight),
+        child: child,
+      ),
+    ),
+  );
+}
 
-  GlobalKey _keyOf(int? id) => _keys.putIfAbsent(id, GlobalKey.new);
+/// Radio, the first and full-width card of the grid: opens Library > Radio.
+class _RadioCard extends StatelessWidget {
+  const _RadioCard({super.key, required this.onTap});
 
-  @override
-  void didUpdateWidget(_CategoryChips old) {
-    super.didUpdateWidget(old);
-    if (old.selected == widget.selected) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final chip = _keys[widget.selected]?.currentContext;
-      if (chip == null || !chip.mounted) return;
-      // The chips' own list only: the page itself never moves.
-      final render = chip.findRenderObject();
-      if (render == null) return;
-      unawaited(
-        Scrollable.of(chip).position.ensureVisible(
-          render,
-          alignment: 0.5,
-          duration: BhcMotion.of(context).scroll,
-        ),
-      );
-    });
-  }
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Semantics(
-      container: true,
-      label: l10n.discoverCategoryLabel,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+    final theme = Theme.of(context);
+    final muted = BhcColors.of(context).muted;
+    return _raised(
+      context,
+      onTap: onTap,
+      minHeight: 60,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: BhcSpacing.md + 2,
+          vertical: BhcSpacing.sm,
+        ),
         child: Row(
           children: [
-            for (final c in [null, ...widget.categories]) ...[
-              KeyedSubtree(
-                key: _keyOf(c?.id),
-                child: ChoiceChip(
-                  key: ValueKey('discover-category-${c?.id ?? 'all'}'),
-                  label: Text(
-                    c == null
-                        ? l10n.discoverCategoryAll
-                        : discoverCategoryName(c.name, l10n.localeName),
+            const Icon(Icons.radio_outlined, size: 22),
+            const SizedBox(width: BhcSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.librarySectionRadio,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontFamily: BhcTypography.of(context).display,
+                      fontWeight: BhcType.medium,
+                    ),
                   ),
-                  selected: widget.selected == c?.id,
-                  showCheckmark: false,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) => widget.onSelected(c?.id),
+                  Text(
+                    l10n.discoverRadioSubtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A category of the grid: icon (in the text colour for the ones the user's
+/// own podcasts are in, muted for the rest) and name; opens its screen.
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({
+    super.key,
+    required this.category,
+    required this.followed,
+    required this.onTap,
+  });
+
+  final DiscoverRootCategory category;
+  final bool followed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
+    return _raised(
+      context,
+      onTap: onTap,
+      minHeight: 52,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: BhcSpacing.md,
+          vertical: BhcSpacing.sm - 2,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              discoverRootIcon(category),
+              size: 22,
+              color: followed ? colors.text : colors.muted,
+            ),
+            const SizedBox(width: BhcSpacing.md - 2),
+            Expanded(
+              child: Text(
+                discoverRootName(l10n, category),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontFamily: BhcTypography.of(context).display,
+                  fontWeight: BhcType.medium,
                 ),
               ),
-              const SizedBox(width: BhcSpacing.sm),
-            ],
+            ),
           ],
         ),
       ),

@@ -75,36 +75,56 @@ void main() {
       );
     });
 
-    testWidgets('shows the title, the hint and the help, with no OPML action', (
-      tester,
-    ) async {
-      await open(tester);
+    testWidgets(
+      'shows the title, the field hint and Explore, with no help lines '
+      'and no OPML action',
+      (tester) async {
+        await open(tester);
 
-      expect(
-        tester.widget<Text>(find.byKey(const ValueKey('search-title'))).data,
-        l10n.navSearch,
-      );
-      expect(find.text(l10n.searchFieldHint), findsOneWidget);
-      expect(
-        find.descendant(of: field, matching: find.byIcon(Icons.search)),
-        findsOneWidget,
-      );
-      expect(find.text(l10n.searchHint), findsOneWidget);
-      expect(find.text(l10n.searchHelpPrivate), findsOneWidget);
-      expect(find.byKey(const ValueKey('search-opml')), findsNothing);
-      expect(find.text(l10n.searchRecentTitle.toUpperCase()), findsNothing);
-      expect(find.byType(AppBar), findsNothing);
-    });
+        expect(
+          tester.widget<Text>(find.byKey(const ValueKey('search-title'))).data,
+          l10n.navSearch,
+        );
+        expect(find.text(l10n.searchFieldHint), findsOneWidget);
+        expect(
+          find.descendant(of: field, matching: find.byIcon(Icons.search)),
+          findsOneWidget,
+        );
+        // The artboard drops the two help lines: the field says it all.
+        expect(find.text(l10n.searchHint), findsNothing);
+        expect(find.text(l10n.searchHelpPrivate), findsNothing);
+        expect(find.byKey(const ValueKey('discover-explore')), findsOneWidget);
+        expect(find.byKey(const ValueKey('search-opml')), findsNothing);
+        expect(find.text(l10n.searchRecentTitle.toUpperCase()), findsNothing);
+        expect(find.byType(AppBar), findsNothing);
+      },
+    );
 
-    testWidgets('the recent searches show, most recent first', (tester) async {
+    testWidgets('the recent searches show as chips under the field, most '
+        'recent first, with no kicker', (tester) async {
       await open(tester, recents: FakeRecentSearchesRepository(['b', 'a']));
 
-      expect(find.text(l10n.searchRecentTitle.toUpperCase()), findsOneWidget);
+      expect(find.text(l10n.searchRecentTitle.toUpperCase()), findsNothing);
+      expect(find.byType(InputChip), findsNWidgets(2));
+      expect(
+        tester.getTopLeft(recent('b')).dx,
+        lessThan(tester.getTopLeft(recent('a')).dx),
+      );
       expect(
         tester.getTopLeft(recent('b')).dy,
-        lessThan(tester.getTopLeft(recent('a')).dy),
+        tester.getTopLeft(recent('a')).dy,
       );
-      expect(find.text(l10n.searchHint), findsOneWidget);
+      expect(
+        tester.getTopLeft(recent('b')).dy,
+        greaterThan(tester.getBottomLeft(field).dy),
+      );
+      expect(
+        tester.getBottomLeft(recent('b')).dy,
+        lessThanOrEqualTo(
+          tester.getTopLeft(find.byKey(const ValueKey('discover-explore'))).dy,
+        ),
+      );
+      expect(find.byKey(const ValueKey('discover-explore')), findsOneWidget);
     });
 
     testWidgets('tapping a recent search runs it again', (tester) async {
@@ -119,7 +139,7 @@ void main() {
 
       expect(search.queries, ['batman']);
       expect(find.text('Batman'), findsOneWidget);
-      expect(find.text(l10n.searchRecentTitle.toUpperCase()), findsNothing);
+      expect(recent('batman'), findsNothing);
       expect(tester.widget<TextField>(field).controller?.text, 'batman');
     });
 
@@ -141,7 +161,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(store.items, isEmpty);
-      expect(find.text(l10n.searchRecentTitle.toUpperCase()), findsNothing);
+      expect(recent('b'), findsNothing);
+      expect(recent('a'), findsNothing);
+      expect(find.byKey(const ValueKey('recent-clear')), findsNothing);
     });
   });
 
@@ -416,7 +438,7 @@ void main() {
 
       expect(find.text('Alpha'), findsNothing);
       expect(tester.widget<TextField>(field).controller?.text, isEmpty);
-      expect(find.text(l10n.searchHint), findsOneWidget);
+      expect(find.byKey(const ValueKey('discover-explore')), findsOneWidget);
     });
   });
 

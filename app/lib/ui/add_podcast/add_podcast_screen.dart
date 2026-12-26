@@ -783,13 +783,10 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     );
   }
 
-  /// Before typing: what to type and the recent searches (OPML import is in
+  /// Before typing (design `02-explorar-primero`): the recent searches as a
+  /// row of chips under the field, then the Discover body (OPML import is in
   /// Settings and on the empty Library).
   Widget _start(BuildContext context, AppLocalizations l10n) {
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodyMedium?.copyWith(
-      color: BhcColors.of(context).muted,
-    );
     final recents = ref.watch(recentSearchesProvider).value ?? const [];
     final subscribed = {
       for (final p
@@ -799,98 +796,69 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            BhcSpacing.edge,
-            BhcSpacing.lg,
-            BhcSpacing.edge,
-            0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l10n.searchHint, style: muted),
-              const SizedBox(height: BhcSpacing.xs),
-              Text(l10n.searchHelpPrivate, style: muted),
-            ],
-          ),
-        ),
+        if (recents.isNotEmpty) _recentChips(context, l10n, recents),
         DiscoverShelves(
           rowBuilder: (podcast, reason) =>
               _discoverShelfRow(podcast, reason, subscribed),
-        ),
-        if (recents.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              BhcSpacing.edge,
-              BhcSpacing.lg,
-              BhcSpacing.sm,
-              0,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.searchRecentTitle.toUpperCase(),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: BhcColors.of(context).muted,
-                        letterSpacing: 1.8,
-                      ),
-                    ),
-                  ),
-                ),
-                TextButton(
-                  key: const ValueKey('recent-clear'),
-                  onPressed: () => unawaited(
-                    ref.read(recentSearchesRepositoryProvider).clear(),
-                  ),
-                  child: Text(l10n.searchRecentClear),
-                ),
-              ],
+          onOpenPodcast: (podcast) => unawaited(
+            _openResult(
+              discoverResult(podcast),
+              subscribed[normalizeFeedUrl(podcast.feedUrl)],
             ),
           ),
-          for (final query in recents)
-            InkWell(
-              key: ValueKey('recent-$query'),
-              onTap: () => _runRecent(query),
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: BhcSpacing.edge,
-                  end: BhcSpacing.sm,
+        ),
+      ],
+    );
+  }
+
+  /// The recent searches, most recent first: a chip each (a tap runs it
+  /// again, its x removes it) and a quiet Clear at the end.
+  Widget _recentChips(
+    BuildContext context,
+    AppLocalizations l10n,
+    List<String> recents,
+  ) {
+    return Semantics(
+      container: true,
+      label: l10n.searchRecentTitle,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(
+          BhcSpacing.edge,
+          BhcSpacing.md,
+          BhcSpacing.edge,
+          0,
+        ),
+        child: Row(
+          children: [
+            for (final query in recents) ...[
+              InputChip(
+                key: ValueKey('recent-$query'),
+                avatar: const Icon(Icons.history, size: 18),
+                label: Text(query),
+                deleteIcon: Icon(
+                  Icons.close,
+                  size: 16,
+                  key: ValueKey('recent-remove-$query'),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.history,
-                      size: 20,
-                      color: BhcColors.of(context).muted,
-                    ),
-                    const SizedBox(width: BhcSpacing.md),
-                    Expanded(
-                      child: Text(
-                        query,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    IconButton(
-                      key: ValueKey('recent-remove-$query'),
-                      icon: const Icon(Icons.close, size: 18),
-                      tooltip: l10n.searchRecentRemove(query),
-                      onPressed: () => unawaited(
-                        ref
-                            .read(recentSearchesRepositoryProvider)
-                            .remove(query),
-                      ),
-                    ),
-                  ],
+                deleteButtonTooltipMessage: l10n.searchRecentRemove(query),
+                showCheckmark: false,
+                onPressed: () => _runRecent(query),
+                onDeleted: () => unawaited(
+                  ref.read(recentSearchesRepositoryProvider).remove(query),
                 ),
               ),
+              const SizedBox(width: BhcSpacing.sm),
+            ],
+            TextButton(
+              key: const ValueKey('recent-clear'),
+              onPressed: () =>
+                  unawaited(ref.read(recentSearchesRepositoryProvider).clear()),
+              child: Text(l10n.searchRecentClear),
             ),
-        ],
-      ],
+          ],
+        ),
+      ),
     );
   }
 

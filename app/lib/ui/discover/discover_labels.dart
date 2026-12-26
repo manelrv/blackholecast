@@ -1,8 +1,12 @@
 import '../../domain/discover.dart';
+import '../../domain/discover_categories.dart';
 import '../../domain/discover_ranking.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/search_repository.dart';
+
+import 'package:material_ui/material_ui.dart' show IconData, Icons;
+
 import '../../l10n/generated/app_localizations.dart';
 import '../widgets/language_names.dart';
 import 'category_names.dart';
@@ -97,3 +101,46 @@ Podcast? followedPodcast(Iterable<Podcast> subscriptions, Uri feedUrl) {
   }
   return null;
 }
+
+/// The name of a bundled top-level category in the app's language.
+String discoverRootName(AppLocalizations l10n, DiscoverRootCategory category) =>
+    switch (category) {
+      DiscoverRootCategory.history => l10n.discoverRootHistory,
+      DiscoverRootCategory.science => l10n.discoverRootScience,
+      DiscoverRootCategory.society => l10n.discoverRootSociety,
+      DiscoverRootCategory.technology => l10n.discoverRootTechnology,
+      DiscoverRootCategory.arts => l10n.discoverRootArts,
+      DiscoverRootCategory.comedy => l10n.discoverRootComedy,
+      DiscoverRootCategory.sports => l10n.discoverRootSports,
+      DiscoverRootCategory.education => l10n.discoverRootEducation,
+      DiscoverRootCategory.fiction => l10n.discoverRootFiction,
+      DiscoverRootCategory.government => l10n.discoverRootGovernment,
+      DiscoverRootCategory.music => l10n.discoverRootMusic,
+      DiscoverRootCategory.business => l10n.discoverRootBusiness,
+      DiscoverRootCategory.health => l10n.discoverRootHealth,
+      DiscoverRootCategory.leisure => l10n.discoverRootLeisure,
+      DiscoverRootCategory.news => l10n.discoverRootNews,
+      DiscoverRootCategory.trueCrime => l10n.discoverRootTrueCrime,
+      DiscoverRootCategory.tvFilm => l10n.discoverRootTvFilm,
+    };
+
+/// The icon of a bundled category tile.
+IconData discoverRootIcon(DiscoverRootCategory category) => switch (category) {
+  DiscoverRootCategory.history => Icons.account_balance_outlined,
+  DiscoverRootCategory.science => Icons.science_outlined,
+  DiscoverRootCategory.society => Icons.groups_outlined,
+  DiscoverRootCategory.technology => Icons.memory_outlined,
+  DiscoverRootCategory.arts => Icons.palette_outlined,
+  DiscoverRootCategory.comedy => Icons.sentiment_very_satisfied_outlined,
+  DiscoverRootCategory.sports => Icons.sports_soccer_outlined,
+  DiscoverRootCategory.education => Icons.school_outlined,
+  DiscoverRootCategory.fiction => Icons.auto_stories_outlined,
+  DiscoverRootCategory.government => Icons.gavel_outlined,
+  DiscoverRootCategory.music => Icons.music_note_outlined,
+  DiscoverRootCategory.business => Icons.work_outline,
+  DiscoverRootCategory.health => Icons.favorite_border,
+  DiscoverRootCategory.leisure => Icons.beach_access_outlined,
+  DiscoverRootCategory.news => Icons.newspaper_outlined,
+  DiscoverRootCategory.trueCrime => Icons.search,
+  DiscoverRootCategory.tvFilm => Icons.movie_outlined,
+};
