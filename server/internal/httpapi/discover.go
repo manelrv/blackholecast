@@ -41,8 +41,8 @@ const (
 	personMax          = 30
 
 	trendingCacheTTL = time.Hour
-	// trendingEmptyTTL: an empty trending answer is more likely a glitch than
-	// the truth, so it is asked again soon.
+	// trendingEmptyTTL: an empty trending or categories answer is more likely
+	// a glitch than the truth, so it is asked again soon.
 	trendingEmptyTTL   = 5 * time.Minute
 	categoriesCacheTTL = 24 * time.Hour
 	newShowsCacheTTL   = time.Hour
@@ -688,7 +688,11 @@ func (h *discoverHandler) serveCategories(w http.ResponseWriter, r *http.Request
 		for _, c := range found {
 			out = append(out, discoverCategory{ID: c.ID, Name: c.Name})
 		}
-		return out, categoriesCacheTTL, err
+		ttl := categoriesCacheTTL
+		if len(out) == 0 {
+			ttl = trendingEmptyTTL
+		}
+		return out, ttl, err
 	})
 	respond(h, w, r, v, stale, err, func(v []discoverCategory) any { return categoriesResponse{Categories: v} })
 }

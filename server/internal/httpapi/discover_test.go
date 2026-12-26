@@ -938,3 +938,45 @@ func TestTrendingNonEmptyAnswerIsCachedAnHour(t *testing.T) {
 		t.Errorf("calls = %d, X-Cache = %q", f.count("trending"), rec.Header().Get("X-Cache"))
 	}
 }
+
+// An empty categories answer is cached only briefly, like trending: a provider
+// glitch must not leave the chips out for a day.
+func TestCategoriesEmptyAnswerIsCachedBriefly(t *testing.T) {
+	f := &fakeDiscoverer{}
+	clock := &testClock{t: t0}
+	h := newDiscoverHandler(f, clock, httpapi.WithRateLimit(1000, time.Minute))
+	rec := do(h, categoriesURL, "")
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"categories":[]}` {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+	clock.advance(4 * time.Minute)
+	do(h, categoriesURL, "")
+	if f.count("categories") != 1 {
+		t.Fatalf("upstream calls = %d after 4 min, want the empty answer still cached", f.count("categories"))
+	}
+	f.mu.Lock()
+	f.cats = []podcastindex.Category{{ID: 1, Name: "Arts"}}
+	f.mu.Unlock()
+	clock.advance(2 * time.Minute) // 6 min: far short of the day
+	do(h, categoriesURL, "")
+	eventually(t, "refresh of the empty answer", func() bool {
+		rec := do(h, categoriesURL, "")
+		return rec.Header().Get("X-Cache") == "" && strings.Contains(rec.Body.String(), "Arts")
+	})
+	if f.count("categories") != 2 {
+		t.Errorf("upstream calls = %d, want 2", f.count("categories"))
+	}
+}
+
+// A non-empty answer keeps its day.
+func TestCategoriesNonEmptyAnswerIsCachedADay(t *testing.T) {
+	f := &fakeDiscoverer{cats: []podcastindex.Category{{ID: 1, Name: "Arts"}}}
+	clock := &testClock{t: t0}
+	h := newDiscoverHandler(f, clock, httpapi.WithRateLimit(1000, time.Minute))
+	do(h, categoriesURL, "")
+	clock.advance(23 * time.Hour)
+	rec := do(h, categoriesURL, "")
+	if f.count("categories") != 1 || rec.Header().Get("X-Cache") != "" {
+		t.Errorf("calls = %d, X-Cache = %q", f.count("categories"), rec.Header().Get("X-Cache"))
+	}
+}

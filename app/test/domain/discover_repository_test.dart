@@ -6,7 +6,7 @@ import '../support/fake_discover.dart';
 
 /// The device cache of Discover (D22 phase 4, T5): trending per language and
 /// category for 24 h (refreshed on opening when older than 1 h), categories 7
-/// days, podcasts by GUID 7 days. A failure never loses what is cached.
+/// days (never an empty list), podcasts by GUID 7 days. A failure never loses what is cached.
 void main() {
   late FakeDiscoverApi api;
   late MemoryDiscoverCache cache;
@@ -276,6 +276,19 @@ void main() {
       expect([for (final c in cached!.value) c.name], ['History', 'Science']);
       expect(cached.value.first.id, 62);
       now = now.add(const Duration(hours: 2));
+      expect(await repository.cachedCategories(), isNull);
+    });
+
+    test('an empty answer is returned but not stored', () async {
+      api.categoryList = [];
+      expect((await repository.fetchCategories()).value, isEmpty);
+      expect(cache.values, isEmpty);
+      expect(await repository.cachedCategories(), isNull);
+    });
+
+    test('an empty list stored by builds 20/21 reads as missing', () async {
+      cache.values['categories'] =
+          '{"at":"${now.toIso8601String()}","data":[]}';
       expect(await repository.cachedCategories(), isNull);
     });
   });
