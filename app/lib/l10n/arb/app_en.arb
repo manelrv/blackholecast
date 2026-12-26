@@ -2436,6 +2436,12 @@
     }
   },
   "youGroupApp": "App",
+  "youSupportTitle": "BlackholeCast is free and ad-free",
+  "@youSupportTitle": {"description": "Title of the support card in You (Windows and Linux only)."},
+  "youSupportBody": "It is kept going by the people who use it. If it is useful to you, you can support it; it unlocks nothing.",
+  "@youSupportBody": {"description": "Body of the support card in You: support, never a purchase; nothing is unlocked."},
+  "youSupportButton": "Support on Ko-fi",
+  "@youSupportButton": {"description": "Button of the support card in You that opens the Ko-fi page in the browser."},
   "@youGroupApp": {
     "description": "Group label on the You tab: Settings and About."
   },

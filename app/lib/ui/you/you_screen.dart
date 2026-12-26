@@ -97,6 +97,8 @@ class _YouScreenState extends ConsumerState<YouScreen> {
                 clock: _clock,
                 onOpen: () => _open(StatsScreen(clock: _clock)),
               ),
+              if (ref.watch(platformServicesProvider).supportLink)
+                const _SupportCard(),
               const HairlineRule(indent: BhcSpacing.edge),
               GroupLabel(l10n.youGroupApp),
               _entry(
@@ -286,6 +288,88 @@ class _WeekStrip extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The support card (Windows and Linux only, donations S5 and S6): outlined,
+/// no fill and no amber; support wording, never a purchase. The button opens
+/// the Ko-fi page; on a narrow width it wraps under the text.
+class _SupportCard extends ConsumerWidget {
+  const _SupportCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
+    final shapes = BhcShapes.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        BhcSpacing.edge,
+        BhcSpacing.md,
+        BhcSpacing.edge,
+        BhcSpacing.md,
+      ),
+      child: DecoratedBox(
+        key: const ValueKey('you-support-card'),
+        decoration: ShapeDecoration(
+          shape: shapes.border(
+            shapes.card,
+            side: BorderSide(color: colors.hairline),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(BhcSpacing.lg),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.favorite_border, color: colors.text),
+              const SizedBox(width: BhcSpacing.md),
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: BhcSpacing.lg,
+                  runSpacing: BhcSpacing.md,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.youSupportTitle,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontFamily: BhcTypography.of(context).display,
+                              fontWeight: BhcType.medium,
+                              color: colors.text,
+                            ),
+                          ),
+                          const SizedBox(height: BhcSpacing.xs),
+                          Text(
+                            l10n.youSupportBody,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => unawaited(
+                        ref.read(externalLinkOpenerProvider).open(supportUrl),
+                      ),
+                      icon: const Icon(Icons.open_in_new),
+                      label: Text(l10n.youSupportButton),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
