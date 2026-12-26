@@ -129,6 +129,7 @@ void main() {
         autoTranscription: true,
         clientDecorations: true,
         ctrlShortcuts: true,
+        supportLink: true,
       );
       expect(platformServicesFor(TargetPlatform.linux), s);
     });
@@ -151,6 +152,7 @@ void main() {
         autoTranscription: true,
         clientDecorations: true,
         ctrlShortcuts: true,
+        supportLink: true,
       );
       expect(platformServicesFor(TargetPlatform.windows), s);
     });
@@ -224,6 +226,16 @@ void main() {
       expect(
         platformServicesFor(p).batteryGuide,
         p == TargetPlatform.android,
+        reason: '$p',
+      );
+    }
+  });
+
+  test('the support link (donations, S5) is Windows and Linux only', () {
+    for (final p in TargetPlatform.values) {
+      expect(
+        platformServicesFor(p).supportLink,
+        p == TargetPlatform.windows || p == TargetPlatform.linux,
         reason: '$p',
       );
     }

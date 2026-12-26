@@ -2461,6 +2461,8 @@
   },
   "aboutPrivacyPolicy": "Privacy policy",
   "@aboutPrivacyPolicy": {"description": "Row in About that opens the privacy policy web page in the user's language."},
+  "aboutSupport": "Support the project",
+  "@aboutSupport": {"description": "Row in About that opens the Ko-fi donation page in the browser (Windows and Linux only). Nothing is unlocked by donating."},
   "aboutPrivacy": "No ads, no trackers, no analytics. Your data stays on this device unless you sign in to sync.",
   "@aboutPrivacy": {
     "description": "Privacy note line in About."
