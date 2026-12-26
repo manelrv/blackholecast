@@ -490,3 +490,96 @@ class DiscoverController extends Notifier<DiscoverState> {
 
 final discoverControllerProvider =
     NotifierProvider<DiscoverController, DiscoverState>(DiscoverController.new);
+
+/// What the screen of one category shows: its trending in the language chosen
+/// on Discover.
+class DiscoverCategoryState {
+  const DiscoverCategoryState({
+    this.language,
+    this.trending,
+    this.refreshing = true,
+    this.error,
+  });
+
+  /// The language the list is for; null is "All" (the library's languages).
+  final String? language;
+
+  /// The podcasts (trending, in the directory's order); null while there is
+  /// no copy.
+  final Cached<List<DiscoverPodcast>>? trending;
+
+  /// The directory is being asked.
+  final bool refreshing;
+
+  /// Why the last ask failed (the copy, if any, is still in [trending]).
+  final SearchErrorKind? error;
+}
+
+/// Loads the trending of one category (a Podcast Index id): the cached copy
+/// first, the directory when there is none or it is older than an hour. The
+/// language is Discover's own choice: choosing another one there or here
+/// (through [DiscoverController.selectLanguage]) loads the list again.
+class DiscoverCategoryController extends Notifier<DiscoverCategoryState> {
+  DiscoverCategoryController(this.category);
+
+  final int category;
+  var _run = 0;
+
+  DiscoverRepository get _repo => ref.read(discoverRepositoryProvider);
+
+  @override
+  DiscoverCategoryState build() {
+    final language = ref.watch(
+      discoverControllerProvider.select((s) => s.language),
+    );
+    final run = ++_run;
+    unawaited(Future.microtask(() => _load(run, language)));
+    return DiscoverCategoryState(language: language);
+  }
+
+  /// Asks the directory again (Retry).
+  Future<void> retry() => _load(++_run, state.language, force: true);
+
+  Future<void> _load(int run, String? language, {bool force = false}) async {
+    final languages = language == null
+        ? ref.read(discoverControllerProvider).languages
+        : [language];
+    final cached = await _repo.cachedTrending(
+      languages: languages,
+      category: category,
+    );
+    if (!ref.mounted || run != _run) return;
+    final stale = cached == null || force || _repo.trendingNeedsRefresh(cached);
+    state = DiscoverCategoryState(
+      language: language,
+      trending: cached,
+      refreshing: stale,
+    );
+    if (!stale) return;
+    try {
+      final fresh = await _repo.fetchTrending(
+        languages: languages,
+        category: category,
+      );
+      if (!ref.mounted || run != _run) return;
+      state = DiscoverCategoryState(
+        language: language,
+        trending: fresh,
+        refreshing: false,
+      );
+    } on SearchException catch (e) {
+      if (!ref.mounted || run != _run) return;
+      state = DiscoverCategoryState(
+        language: language,
+        trending: cached,
+        refreshing: false,
+        error: e.kind,
+      );
+    }
+  }
+}
+
+final discoverCategoryControllerProvider = NotifierProvider.autoDispose
+    .family<DiscoverCategoryController, DiscoverCategoryState, int>(
+      DiscoverCategoryController.new,
+    );

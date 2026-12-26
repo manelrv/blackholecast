@@ -140,7 +140,7 @@ void main() {
       expect(field.textInputAction, TextInputAction.search);
       expect(field.textCapitalization, TextCapitalization.none);
       expect(field.autocorrect, isFalse);
-      expect(find.text(l10n.searchHint), findsOneWidget);
+      expect(find.byKey(const ValueKey('discover-explore')), findsOneWidget);
       expect(find.text(l10n.privateFeedLabel), findsNothing);
       expect(
         find.widgetWithText(FilledButton, l10n.searchAddButton),
@@ -149,7 +149,7 @@ void main() {
 
       await typeUrl(tester, 'example.com/feed.xml');
       await tester.pump();
-      expect(find.text(l10n.searchHint), findsNothing);
+      expect(find.byKey(const ValueKey('discover-explore')), findsNothing);
       expect(find.text(l10n.privateFeedLabel), findsOneWidget);
       expect(find.widgetWithText(TextField, l10n.usernameLabel), findsNothing);
       expect(find.widgetWithText(TextField, l10n.passwordLabel), findsNothing);
@@ -239,7 +239,7 @@ void main() {
         find.widgetWithText(FilledButton, l10n.searchAddButton),
         findsNothing,
       );
-      expect(find.text(l10n.searchHint), findsNothing);
+      expect(find.byKey(const ValueKey('discover-explore')), findsNothing);
       expect(repo.subscribeCalls, isEmpty);
     });
 

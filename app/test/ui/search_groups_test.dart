@@ -524,11 +524,11 @@ void main() {
   });
 
   group('states', () {
-    testWidgets('an empty query keeps the start state: help and recents', (
+    testWidgets('an empty query keeps the start state: Explore and recents', (
       tester,
     ) async {
       await open(tester, serviceOf(), recents: ['zeta']);
-      expect(find.text(l10n.searchHint), findsOneWidget);
+      expect(find.byKey(const ValueKey('discover-explore')), findsOneWidget);
       expect(find.byKey(const ValueKey('recent-zeta')), findsOneWidget);
       expect(find.byKey(const ValueKey('search-filter-all')), findsNothing);
     });
