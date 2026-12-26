@@ -291,6 +291,9 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
             ),
           ],
         ),
+        // The language menu is taller than the header: without this gap the
+        // Radio card touches it.
+        const SizedBox(height: BhcSpacing.md),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
           child: LayoutBuilder(

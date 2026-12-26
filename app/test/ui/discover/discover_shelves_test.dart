@@ -197,6 +197,7 @@ void main() {
       expect(find.text(l10n.discoverSeeAllCategories(17)), findsOneWidget);
 
       await tester.ensureVisible(key('discover-see-all-categories'));
+      await tester.pumpAndSettle();
       await tester.tap(key('discover-see-all-categories'));
       await tester.pumpAndSettle();
       for (final c in DiscoverRootCategory.values) {
