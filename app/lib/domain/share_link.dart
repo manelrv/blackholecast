@@ -191,13 +191,25 @@ ShareLink? parseShareLink(String? text) {
     _ => false,
   };
   if (!ours) return null;
-  final segments = uri.pathSegments;
+  // A malformed percent escape makes Uri throw when it decodes: not ours.
+  final List<String> segments;
+  try {
+    segments = uri.pathSegments;
+  } on Object {
+    return null;
+  }
   // A trailing slash leaves one empty segment.
   final parts = segments.isNotEmpty && segments.last.isEmpty
       ? segments.sublist(0, segments.length - 1)
       : segments;
   if (parts.length != 1 || !_codePattern.hasMatch(parts.single)) return null;
-  final t = uri.queryParameters['t'];
+  String? t;
+  try {
+    t = uri.queryParameters['t'];
+  } on Object {
+    // A bad query does not stop the link from opening (no start time).
+    t = null;
+  }
   final seconds = t != null && _secondsPattern.hasMatch(t) ? int.parse(t) : 0;
   return ShareLink(
     parts.single,

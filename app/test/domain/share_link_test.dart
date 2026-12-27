@@ -25,6 +25,21 @@ Episode episode({String? description, Uri? image, Duration? duration}) =>
     );
 
 void main() {
+  test('parseShareLink: malformed percent-decoding is not a link and never '
+      'throws; a bad t only drops the start time', () {
+    for (final text in [
+      'blackholecast://share/%zz',
+      'https://share.blackholecast.com/%',
+      'https://share.blackholecast.com/abcd%2',
+    ]) {
+      expect(parseShareLink(text), isNull, reason: text);
+    }
+    expect(
+      parseShareLink('https://share.blackholecast.com/abcd2345x?t=%zz'),
+      const ShareLink('abcd2345x'),
+    );
+  });
+
   test('feed-only path rules do not drop public artwork (T11 S7)', () {
     const logo = 'https://cdn.example.org/premium/members/logo.jpg';
     const station = RadioStation(

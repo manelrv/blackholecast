@@ -42,6 +42,47 @@ void main() {
       );
     });
 
+    test('a string with a scheme is a URL, never a path: only share links '
+        'and local file: URLs are taken', () {
+      for (final arg in [
+        'blackholecast://other/export.opml',
+        'https://example.com/export.zip',
+        'ftp://host/a.opml',
+        'file://server/share/a.opml',
+        'file:///home/ana/a.opml?x=1',
+        'file:///home/ana/a.mp3',
+        'x-scheme:a.opml',
+      ]) {
+        expect(classifyDesktopOpen(arg), isNull, reason: arg);
+      }
+    });
+
+    test('a local file: URL becomes its path', () {
+      for (final (url, path) in [
+        ('file:///home/ana/My%20Podcasts.opml', '/home/ana/My Podcasts.opml'),
+        ('file://localhost/home/ana/a.zip', '/home/ana/a.zip'),
+        ('FILE:///home/ana/a.OPML', '/home/ana/a.OPML'),
+        ('file:///C:/Users/Ana/a.opml', 'C:/Users/Ana/a.opml'),
+      ]) {
+        final item = classifyDesktopOpen(url);
+        expect(item, isA<DesktopOpenFile>(), reason: url);
+        expect((item as DesktopOpenFile).path, path, reason: url);
+      }
+    });
+
+    test('a malformed file: URL is ignored, not thrown', () {
+      expect(classifyDesktopOpen('file:///home/%zz/a.opml'), isNull);
+      expect(classifyDesktopOpen('blackholecast://share/%zz'), isNull);
+    });
+
+    test('a Windows drive path is a path, not a URL', () {
+      expect(
+        classifyDesktopOpen(r'C:\Users\Ana\a.opml'),
+        isA<DesktopOpenFile>(),
+      );
+      expect(classifyDesktopOpen('d:/x/a.zip'), isA<DesktopOpenFile>());
+    });
+
     test('anything else is ignored: flags, other files, other hosts, an '
         'empty argument', () {
       for (final arg in [

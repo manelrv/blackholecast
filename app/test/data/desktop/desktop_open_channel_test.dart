@@ -135,4 +135,35 @@ void main() {
       expect(links, [const ShareLink('abcd2345x')]);
     },
   );
+
+  test('URLs never reach the reader through their extension: only the local '
+      '.opml is read and opened', () async {
+    pending = [
+      'blackholecast://other/export.opml',
+      'https://example.com/export.zip',
+      '/home/ana/Podcasts.opml',
+    ];
+    final channel = make();
+    final files = <OpenedOpmlFile>[];
+    channel.opml.listen(files.add);
+    await pumpEventQueue();
+    expect(read, ['/home/ana/Podcasts.opml']);
+    expect(files.map((f) => f.fileName), ['Podcasts.opml']);
+  });
+
+  test('one malformed link does not stop the ones after it', () async {
+    pending = [
+      'blackholecast://share/%zz',
+      'https://share.blackholecast.com/abcd2345x?t=%zz',
+      '/home/ana/a.opml',
+    ];
+    final channel = make();
+    final files = <OpenedOpmlFile>[];
+    final links = <ShareLink>[];
+    channel.opml.listen(files.add);
+    channel.share.listen(links.add);
+    await pumpEventQueue();
+    expect(files.map((f) => f.fileName), ['a.opml']);
+    expect(links, [const ShareLink('abcd2345x')]);
+  });
 }

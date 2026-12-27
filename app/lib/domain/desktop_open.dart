@@ -36,10 +36,54 @@ final class DesktopOpenShare extends DesktopOpenItem {
 /// What [classifyDesktopOpen] makes of one command-line argument: a share
 /// link, a file to import, or null for anything else (flags, other files,
 /// other links), which is ignored.
+///
+/// A URL and a path are never mixed up. A string with a URI scheme is a URL
+/// (a Windows drive, `C:\`, is a path): only a share link that
+/// [parseShareLink] accepts is taken, and a `file:` URL (empty or `localhost`
+/// authority, no query or fragment) is converted to the path it names;
+/// anything else, a rejected share link included, is dropped without its
+/// extension being looked at.
 DesktopOpenItem? classifyDesktopOpen(String arg) {
+  if (!_hasScheme(arg)) {
+    return _isArchivePath(arg) ? DesktopOpenFile(arg) : null;
+  }
   final link = parseShareLink(arg);
   if (link != null) return DesktopOpenShare(link);
-  return _isArchivePath(arg) ? DesktopOpenFile(arg) : null;
+  final path = _localFilePath(arg);
+  if (path != null && _isArchivePath(path)) return DesktopOpenFile(path);
+  return null;
+}
+
+final _schemePattern = RegExp(r'^[A-Za-z][A-Za-z0-9+.\-]*:');
+final _driveLetter = RegExp(r'^[A-Za-z]:[\\/]');
+
+bool _hasScheme(String arg) =>
+    _schemePattern.hasMatch(arg) && !_driveLetter.hasMatch(arg);
+
+String? _localFilePath(String arg) {
+  try {
+    final uri = Uri.parse(arg);
+    if (uri.scheme.toLowerCase() != 'file' ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        (uri.host.isNotEmpty && uri.host.toLowerCase() != 'localhost')) {
+      return null;
+    }
+    // Always the POSIX form of the path part: no host, so no UNC path, and
+    // a drive path (`/C:/x`) is turned into `C:/x`.
+    // A malformed percent escape is not a path (Uri.parse would quietly turn it into a literal %).
+    if (RegExp(r'%(?![0-9A-Fa-f]{2})').hasMatch(arg)) return null;
+    var path = Uri.decodeComponent(uri.path);
+    if (path.isEmpty || path.contains('\u0000')) return null;
+    if (RegExp(r'^/[A-Za-z]:[\\/]').hasMatch(path)) path = path.substring(1);
+    return path;
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
 }
 
 bool _isArchivePath(String path) {
