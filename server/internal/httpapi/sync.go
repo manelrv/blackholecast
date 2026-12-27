@@ -9,7 +9,6 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -1211,18 +1210,13 @@ func validGUID(s string) bool {
 	return s != "" && len(s) <= maxGUIDBytes && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 }
 
-// guidHasUserInfoRE is an http(s) URL with `user@` or `user:password@` in its
-// authority. The app uses the audio URL as the episode identifier for a feed
-// without GUIDs, so a private feed's login can be inside it. Same rule as the
-// app's `guidHasUserInfo` (`app/lib/domain/guid_credentials.dart`).
-var guidHasUserInfoRE = regexp.MustCompile(`(?i)^https?://[^/?#]*@`)
-
-// guidHasUserInfo says whether a GUID embeds credentials. Such an item is
-// valid on the wire but is never stored or echoed: the sync write skips it
-// silently (200), so a build that still sends it never gets stuck retrying,
-// and a queue is stored without its entry. Never refuse: the rest of the
-// request goes on.
-func guidHasUserInfo(s string) bool { return guidHasUserInfoRE.MatchString(s) }
+// guidHasUserInfo says whether a GUID embeds credentials (see
+// store.GUIDHasUserInfo; same rule as the app's `guidHasUserInfo`,
+// `app/lib/domain/guid_credentials.dart`). Such an item is valid on the wire
+// but is never stored or echoed: the sync write skips it silently (200), so a
+// build that still sends it never gets stuck retrying, and a queue is stored
+// without its entry. Never refuse: the rest of the request goes on.
+func guidHasUserInfo(s string) bool { return store.GUIDHasUserInfo(s) }
 
 func validTitle(s string) bool {
 	return utf8.RuneCountInString(s) <= maxTitleRunes && utf8.ValidString(s) && !strings.ContainsRune(s, 0)

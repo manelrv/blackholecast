@@ -32,4 +32,31 @@ void main() {
       expect(guidHasUserInfo(guid), isFalse, reason: guid);
     }
   });
+
+  // The same table is in `server/internal/httpapi/guid_credentials_test.go`:
+  // Dart and Go must agree on every input.
+  final long = 'u' * 65536;
+  final cases = <String, (String, bool)>{
+    'user-token': ('https://token@media.example/e', true),
+    'ipv6-port': ('HTTPS://u:p%40x@[2001:db8::1]:8443/e', true),
+    'ipv6-clean': ('https://[2001:db8::1]:8443/e', false),
+    'encoded-username': ('http://a%40b:pw@media.example:8080/e', true),
+    'encoded-delimiter': ('https://a%40media.example/e', false),
+    'path-at': ('https://media.example:8080/a@b', false),
+    'query-at': ('https://media.example?email=a@b', false),
+    'fragment-at': ('https://media.example#id@here', false),
+    'lead-space-raw': (' https://u:p@media.example/e', false),
+    'authority-space-raw': ('https://u:some password@media.example/e', true),
+    'empty-userinfo-raw': ('https://@media.example/e', true),
+    'plain-id': ('a@b', false),
+    'empty': ('', false),
+    'long-auth': ('https://$long@media.example/e', true),
+    'long-no-auth': ('https://media.example/$long', false),
+    'unicode-non-http': ('http\u017f://u:p@media.example/e', false),
+    'unicode-non-https': ('https\u017f://u:p@media.example/e', false),
+    'unicode-kelvin': ('ht\u212atp://u:p@media.example/e', false),
+  };
+  for (final MapEntry(:key, value: (guid, want)) in cases.entries) {
+    test('table: $key', () => expect(guidHasUserInfo(guid), want));
+  }
 }

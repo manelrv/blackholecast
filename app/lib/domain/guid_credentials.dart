@@ -7,5 +7,8 @@
 /// server (sync) or shared (links), and the data export replaces its GUID with
 /// an opaque marker. The server has the same rule in Go
 /// (`guidHasUserInfo` in `server/internal/httpapi`).
-bool guidHasUserInfo(String guid) =>
-    RegExp(r'^https?://[^/?#]*@', caseSensitive: false).hasMatch(guid);
+bool guidHasUserInfo(String guid) => _userInfo.hasMatch(guid);
+
+/// The scheme is matched in ASCII only (no Unicode case folding): `httpſ://`
+/// is not http, here or in Go.
+final _userInfo = RegExp(r'^[Hh][Tt][Tt][Pp][Ss]?://[^/?#]*@');
