@@ -39,6 +39,14 @@ class FlutterWindow : public Win32Window {
   // Dart asks (lib/data/desktop/desktop_open_channel.dart).
   void OpenArguments(const std::vector<std::string>& arguments);
 
+  // The data of a WM_COPYDATA message from another process (main.cpp), which
+  // is not trusted: it must be exactly one or more non-empty, valid UTF-8
+  // arguments each followed by a NUL, at most 64 KiB in all. Returns true only
+  // when every argument was accepted (the sender takes it as the
+  // acknowledgment); a malformed message, or one that would overflow the queue
+  // of arguments waiting for Dart, is refused whole and nothing is kept.
+  bool AcceptForwardedArguments(const char* data, DWORD size);
+
   // Files dropped on the window (WM_DROPFILES): to Dart over
   // `blackholecast/file_drop`, as the macOS window does.
   void HandleDrop(HDROP drop);
@@ -59,6 +67,7 @@ class FlutterWindow : public Win32Window {
   void SetPlayerOnly(bool on);
   void SetFullScreen(bool on);
   void NotifyMaximized();
+  bool QueueOpen(const std::vector<std::string>& arguments);
   void HandleOpenCall(
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
@@ -80,6 +89,7 @@ class FlutterWindow : public Win32Window {
   // `takePending` wait here; afterwards they go out at once.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> open_channel_;
   std::vector<std::string> pending_open_;
+  size_t pending_open_bytes_ = 0;
   bool open_ready_ = false;
 
   // `blackholecast/file_drop`: the same for drops (each a list of paths).

@@ -31,6 +31,20 @@ constexpr int kTopResizeStrip = 4;
 // Bounds for what other processes and the user hand the window: a forwarded
 // command line, and a drop.
 constexpr DWORD kMaxForwardedBytes = 64 * 1024;
+constexpr size_t kMaxForwardedArguments = 64;
+
+// What may wait for Dart before it calls `takePending`: count and bytes.
+constexpr size_t kMaxPendingOpen = 64;
+constexpr size_t kMaxPendingOpenBytes = 256 * 1024;
+
+// True when |text| is well-formed UTF-8 (the system's strict check).
+bool IsValidUtf8(const std::string& text) {
+  if (text.empty()) {
+    return true;
+  }
+  return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+                             static_cast<int>(text.size()), nullptr, 0) > 0;
+}
 constexpr UINT kMaxDroppedFiles = 256;
 constexpr size_t kMaxPendingDrops = 32;
 
@@ -163,22 +177,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     // The command line of a second launch, forwarded by main.cpp.
     case WM_COPYDATA: {
+      // TRUE only when the arguments were accepted: the sender waits for it.
       const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
-      if (data == nullptr || data->dwData != kForwardedArgumentsId ||
-          data->lpData == nullptr || data->cbData > kMaxForwardedBytes) {
+      if (data == nullptr || data->dwData != kForwardedArgumentsId) {
         break;
       }
-      const char* text = static_cast<const char*>(data->lpData);
-      std::vector<std::string> arguments;
-      size_t start = 0;
-      for (size_t i = 0; i < data->cbData; ++i) {
-        if (text[i] == '\0') {
-          arguments.emplace_back(text + start, i - start);
-          start = i + 1;
-        }
-      }
-      OpenArguments(arguments);
-      return TRUE;
+      return AcceptForwardedArguments(static_cast<const char*>(data->lpData),
+                                      data->cbData)
+                 ? TRUE
+                 : FALSE;
     }
 
     case WM_DROPFILES:
@@ -401,17 +408,61 @@ void FlutterWindow::HandleWindowCall(
 }
 
 void FlutterWindow::OpenArguments(const std::vector<std::string>& arguments) {
+  std::vector<std::string> accepted;
   for (const std::string& argument : arguments) {
-    if (argument.empty()) {
-      continue;
-    }
-    if (open_ready_ && open_channel_) {
-      open_channel_->InvokeMethod(
-          "open", std::make_unique<flutter::EncodableValue>(argument));
-    } else {
-      pending_open_.push_back(argument);
+    if (!argument.empty()) {
+      accepted.push_back(argument);
     }
   }
+  QueueOpen(accepted);
+}
+
+bool FlutterWindow::AcceptForwardedArguments(const char* data, DWORD size) {
+  if (data == nullptr || size == 0 || size > kMaxForwardedBytes ||
+      data[size - 1] != '\0') {
+    return false;
+  }
+  std::vector<std::string> arguments;
+  size_t start = 0;
+  for (DWORD i = 0; i < size; ++i) {
+    if (data[i] != '\0') {
+      continue;
+    }
+    if (i == start || arguments.size() >= kMaxForwardedArguments) {
+      return false;  // an empty argument, or too many
+    }
+    std::string argument(data + start, i - start);
+    if (!IsValidUtf8(argument)) {
+      return false;
+    }
+    arguments.push_back(std::move(argument));
+    start = i + 1;
+  }
+  return QueueOpen(arguments);
+}
+
+// Sends the arguments to Dart, or keeps them (all or none) until Dart asks.
+// Returns false, keeping nothing, when they would not fit.
+bool FlutterWindow::QueueOpen(const std::vector<std::string>& arguments) {
+  if (open_ready_ && open_channel_) {
+    for (const std::string& argument : arguments) {
+      open_channel_->InvokeMethod(
+          "open", std::make_unique<flutter::EncodableValue>(argument));
+    }
+    return true;
+  }
+  size_t bytes = pending_open_bytes_;
+  for (const std::string& argument : arguments) {
+    bytes += argument.size();
+  }
+  if (pending_open_.size() + arguments.size() > kMaxPendingOpen ||
+      bytes > kMaxPendingOpenBytes) {
+    return false;
+  }
+  pending_open_.insert(pending_open_.end(), arguments.begin(),
+                       arguments.end());
+  pending_open_bytes_ = bytes;
+  return true;
 }
 
 // `takePending` returns, once, what arrived before Dart was ready and marks
@@ -428,6 +479,7 @@ void FlutterWindow::HandleOpenCall(
     pending.push_back(flutter::EncodableValue(argument));
   }
   pending_open_.clear();
+  pending_open_bytes_ = 0;
   open_ready_ = true;
   result->Success(flutter::EncodableValue(pending));
 }
