@@ -1,7 +1,7 @@
 # blackholecast_audio_engine
 
 Local Flutter plugin: the native audio engine that trims silence and boosts
-voice (listen-better, S2/S3/S5). iOS now; macOS later from the same sources.
+voice (listen-better, S2/S3/S5). iOS and macOS, from the same sources.
 
 - `pigeons/messages.dart`: the API (commands, events) in **source time**.
 - `lib/src/channel.dart`: Dart wrapper, `AudioEngineChannel`.
@@ -14,6 +14,11 @@ voice (listen-better, S2/S3/S5). iOS now; macOS later from the same sources.
   `.../BlackholeCastEngine`.
 - `ios/blackholecast_audio_engine/`: Swift Package (Flutter SwiftPM plugin).
   The plugin target is only the Pigeon adapter over `AudioEngineController`.
+- `macos/blackholecast_audio_engine/`: the same package for macOS. Its three
+  source folders are symlinks: the two `dsp/Sources` ones as above, and the
+  adapter folder of the iOS package (the adapter and `Messages.g.swift` pick
+  `Flutter` or `FlutterMacOS` with `#if os(...)`). Nothing is duplicated, and
+  the Pigeon output stays the one file under `ios/`.
 
 ## Regenerate the Pigeon output
 

@@ -1,5 +1,8 @@
 import AVFoundation
 import BlackholeCastDSP
+#if os(macOS)
+import AppKit
+#endif
 
 /// What the engine is doing, as reported to the app.
 public enum EnginePhase: Equatable {
@@ -87,6 +90,13 @@ enum Tuning {
 /// It never touches the audio session (the app sets its category) nor the
 /// now playing info. A route change (`AVAudioEngineConfigurationChange`)
 /// rebuilds the schedule at the same source position and goes on.
+///
+/// macOS has no `AVAudioSession`: the output device the system default points
+/// at is followed by the engine, and a change of it (headphones plugged or
+/// unplugged, AirPlay, a display with speakers) only arrives as the
+/// configuration change, which pauses at the same position (the old output
+/// cannot be told apart from a new one). Going to sleep pauses too, so
+/// waking up never starts audio by itself.
 public final class AudioEngineController: @unchecked Sendable {
     public typealias Completion<T> = (Result<T, EngineFailure>) -> Void
 
@@ -105,6 +115,7 @@ public final class AudioEngineController: @unchecked Sendable {
     private var graphAttached = false
     private var configObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
+    private var sleepObserver: NSObjectProtocol?
     private var timer: DispatchSourceTimer?
     private var disposed = false
 
@@ -175,6 +186,13 @@ public final class AudioEngineController: @unchecked Sendable {
                 let reason: RouteChangeReason =
                     raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue ? .oldDeviceUnavailable : .other
                 self?.queue.async { self?.handleRouteChange(reason) }
+            }
+            #endif
+            #if os(macOS)
+            sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.willSleepNotification, object: nil, queue: nil
+            ) { [weak self] _ in
+                self?.queue.async { self?.handleSystemSleep() }
             }
             #endif
         }
@@ -430,6 +448,10 @@ public final class AudioEngineController: @unchecked Sendable {
         configObserver = nil
         if let observer = routeObserver { NotificationCenter.default.removeObserver(observer) }
         routeObserver = nil
+        #if os(macOS)
+        if let observer = sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        #endif
+        sleepObserver = nil
         reader = nil
         playback = nil
         planner = nil
@@ -466,6 +488,14 @@ public final class AudioEngineController: @unchecked Sendable {
     /// configuration change never resumes either).
     func handleRouteChange(_ reason: RouteChangeReason) {
         guard !disposed, !reason.allowsResume else { return }
+        if wantsPlay { pauseLocked() }
+    }
+
+    /// The Mac is going to sleep (macOS only; nothing posts it on iOS): pause
+    /// where playback is, so the output hardware coming back at wake-up finds
+    /// a paused player and an explicit `play` resumes it.
+    func handleSystemSleep() {
+        guard !disposed else { return }
         if wantsPlay { pauseLocked() }
     }
 
@@ -777,6 +807,7 @@ public final class AudioEngineController: @unchecked Sendable {
 
     /// What the system's route-change notification triggers (tests).
     func simulateRouteChange(_ reason: RouteChangeReason) { queue.sync { handleRouteChange(reason) } }
+    func simulateSystemSleep() { queue.sync { handleSystemSleep() } }
 
     /// Test seam: make every `schedule` fail as a read error would.
     var failScheduling = false

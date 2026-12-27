@@ -1,5 +1,5 @@
 name: blackholecast_audio_engine
-description: Native audio engine with silence trimming and voice boost (iOS now, macOS later).
+description: Native audio engine with silence trimming and voice boost (iOS and macOS).
 version: 0.0.1
 publish_to: none
 
@@ -19,4 +19,6 @@ flutter:
   plugin:
     platforms:
       ios:
+        pluginClass: BlackholeCastAudioEnginePlugin
+      macos:
         pluginClass: BlackholeCastAudioEnginePlugin

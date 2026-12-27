@@ -7,6 +7,7 @@ import Foundation
 
 import audio_session
 import audio_service
+import blackholecast_audio_engine
 import connectivity_plus
 import file_picker_darwin
 import flutter_local_notifications
@@ -20,6 +21,7 @@ import workmanager_apple
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
   AudioSessionPlugin.register(with: registry.registrar(forPlugin: "AudioSessionPlugin"))
   AudioServicePlugin.register(with: registry.registrar(forPlugin: "AudioServicePlugin"))
+  BlackholeCastAudioEnginePlugin.register(with: registry.registrar(forPlugin: "BlackholeCastAudioEnginePlugin"))
   ConnectivityPlusPlugin.register(with: registry.registrar(forPlugin: "ConnectivityPlusPlugin"))
   FilePickerPlugin.register(with: registry.registrar(forPlugin: "FilePickerPlugin"))
   FlutterLocalNotificationsPlugin.register(with: registry.registrar(forPlugin: "FlutterLocalNotificationsPlugin"))

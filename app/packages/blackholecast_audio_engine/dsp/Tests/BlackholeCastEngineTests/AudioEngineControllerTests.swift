@@ -506,6 +506,34 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(sink.positions.filter { $0 >= at }.count, 1)
     }
 
+    // MARK: Sleep (macOS)
+
+    func testSleepPausesAtTheSamePositionAndPlayResumesAfterWaking() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateSystemSleep()
+        XCTAssertEqual(sink.phases.last, .paused)
+        let at = sink.positions.last!
+        XCTAssertGreaterThan(at, 0)
+        let silent = controller.renderOffline(frames: 4_096)
+        XCTAssertTrue(silent.allSatisfy { $0 == 0 }, "nothing plays while asleep")
+        // Waking up changes nothing by itself; the app's play resumes.
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertGreaterThanOrEqual(sink.positions.last!, at)
+    }
+
+    func testSleepWhilePausedReportsNothing() async throws {
+        try await load(speech)
+        let before = sink.events
+        controller.simulateSystemSleep()
+        XCTAssertEqual(sink.events, before)
+    }
+
     func testOnlyAVanishedOutputBlocksResume() {
         XCTAssertFalse(RouteChangeReason.oldDeviceUnavailable.allowsResume)
         XCTAssertTrue(RouteChangeReason.other.allowsResume)
