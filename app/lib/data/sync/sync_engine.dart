@@ -992,7 +992,7 @@ class SyncEngine implements SyncRunner {
     return QueueProjection.of(
       rows,
       removedFeeds: removed,
-      syncable: _syncableEntry,
+      syncable: syncableQueueEntry,
     );
   }
 
@@ -1031,7 +1031,9 @@ class SyncEngine implements SyncRunner {
     updates: {_db.syncQueueRetained},
   );
 
-  static bool _syncableEntry(String feedUrl, String guid) =>
+  /// Whether a queue entry can be sent at all (public: the queue repository
+  /// stamps the queue only when what it sends changes).
+  static bool syncableQueueEntry(String feedUrl, String guid) =>
       _validFeedUrl(feedUrl) && _validGuid(feedUrl, guid);
 
   Future<Object?> _settingOf(String name, String deviceId) async {
