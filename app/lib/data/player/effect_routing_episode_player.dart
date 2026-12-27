@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../app/platform_services.dart';
 import '../../domain/download_manager.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/local_files.dart' show isLocalFeedUrl;
@@ -15,8 +16,9 @@ import 'playback_engine.dart';
 
 /// [EpisodePlayer] that picks the audio engine per episode.
 ///
-/// The effects engine plays an episode when the platform is iOS (the only
-/// one whose standard engine cannot process audio), the episode is downloaded
+/// The effects engine plays an episode when the platform has the native
+/// engine (iOS and macOS: their standard engine cannot process audio), the
+/// episode is downloaded
 /// (a local file) and an effect is on (a trim level, or boost). Everything
 /// else plays on the standard engine, exactly as without this class.
 ///
@@ -41,11 +43,14 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     required PlaybackEffectsSource effectsSource,
     this._localFiles,
     this._follower,
-    bool Function()? isIos,
+    bool Function()? nativeEngine,
   }) : _core = core,
        _standard = core.engine,
        _source = effectsSource,
-       _isIos = isIos ?? (() => defaultTargetPlatform == TargetPlatform.iOS) {
+       _nativeEngine =
+           nativeEngine ??
+           (() =>
+               platformServicesFor(defaultTargetPlatform).nativeAudioEngine) {
     _sub = _source.changes.listen(_onEffects);
     _stateSub = _core.states.listen(_onState);
   }
@@ -58,7 +63,7 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer, ReloadsPaused {
 
   /// Told which podcast is chosen for, so [_source] has its own effects.
   final PodcastEffectsFollower? _follower;
-  final bool Function() _isIos;
+  final bool Function() _nativeEngine;
   late final StreamSubscription<PlaybackEffects> _sub;
   late final StreamSubscription<PlaybackState> _stateSub;
   var _disposed = false;
@@ -88,7 +93,10 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       '${episode?.guid}';
 
   bool _wantsEffects(bool local, String episode) =>
-      _isIos() && local && _source.current.active && episode != _failedEpisode;
+      _nativeEngine() &&
+      local &&
+      _source.current.active &&
+      episode != _failedEpisode;
 
   PlaybackEngine _engineFor(bool local, String episode) =>
       _wantsEffects(local, episode) ? _effects : _standard;

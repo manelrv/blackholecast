@@ -41,7 +41,7 @@ void main() {
       effects: FakePlaybackEngine('effects')..appliesEffects = true,
       effectsSource: InMemoryPlaybackEffects(),
       localFiles: files,
-      isIos: () => true,
+      nativeEngine: () => true,
     );
     addTearDown(router.dispose);
   });
@@ -100,7 +100,7 @@ void main() {
       effects: FakePlaybackEngine('effects')..appliesEffects = true,
       effectsSource: InMemoryPlaybackEffects(),
       localFiles: other,
-      isIos: () => true,
+      nativeEngine: () => true,
     );
     addTearDown(r.dispose);
     final podcast = Podcast(feedUrl: feed, title: 'A');
@@ -132,7 +132,7 @@ void main() {
       effectsSource: effects,
       follower: effects,
       localFiles: files,
-      isIos: () => true,
+      nativeEngine: () => true,
     );
     addTearDown(r.dispose);
     final other = Podcast(

@@ -170,6 +170,8 @@ EpisodePlayer _createPlayer(
     network: ConnectivityNetworkStatus(),
     recentErrors: recentErrors,
   );
+  // iOS and macOS: downloaded episodes with effects on play on the native
+  // engine; streamed ones stay on the core's engine.
   if (!services.nativeAudioEngine) return core;
   return EffectRoutingEpisodePlayer(
     core: core,

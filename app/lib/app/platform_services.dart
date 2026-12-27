@@ -141,8 +141,8 @@ class PlatformServices {
   /// only: hidden on Android for the launch, and on iOS and macOS.
   final bool supportLink;
 
-  /// Whether an audio engine applies silence trimming and voice boost (iOS
-  /// and Android); elsewhere the rows that set them are not shown.
+  /// Whether an audio engine applies silence trimming and voice boost (iOS,
+  /// macOS and Android); elsewhere the rows that set them are not shown.
   bool get hasAudioEffects => nativeAudioEngine || androidEffects;
 
   @override
@@ -209,7 +209,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
       platform == TargetPlatform.linux || platform == TargetPlatform.windows;
   final desktop = pcDesktop || platform == TargetPlatform.macOS;
   return PlatformServices(
-    nativeAudioEngine: ios,
+    nativeAudioEngine: ios || platform == TargetPlatform.macOS,
     androidEffects: android,
     backgroundRefresh: ios || android,
     quickActions: ios || android,
