@@ -217,11 +217,10 @@ void main() {
     expect(state.categories.map((c) => c.name), ['History', 'Science']);
   });
 
-  test('choosing a language or a category asks that trending; the choice '
-      'keeps across open', () async {
+  test('choosing a language asks that trending; the choice keeps across '
+      'open', () async {
     subscriptions = [followed('A', language: 'ca')];
     api.trendingBy['ca|'] = [discoverPodcastOf('Cat')];
-    api.trendingBy['ca|62'] = [discoverPodcastOf('CatHistory')];
     final c = container();
     await opened(c);
     final controller = c.read(discoverControllerProvider.notifier);
@@ -230,17 +229,9 @@ void main() {
       c.read(discoverControllerProvider).trending!.value.single.title,
       'Cat',
     );
-    await controller.selectCategory(62);
-    var state = c.read(discoverControllerProvider);
-    expect(state.category, 62);
-    expect(state.trending!.value.single.title, 'CatHistory');
 
     await controller.open();
-    state = c.read(discoverControllerProvider);
-    expect(state.language, 'ca');
-    expect(state.category, 62);
-    await controller.selectCategory(null);
-    expect(c.read(discoverControllerProvider).category, isNull);
+    expect(c.read(discoverControllerProvider).language, 'ca');
   });
 
   test('Para ti ranks trending by what the subscriptions share, never a '
@@ -379,7 +370,6 @@ void main() {
     final c = container();
     final controller = c.read(discoverControllerProvider.notifier);
     await controller.open();
-    await controller.selectCategory(99);
     final state = c.read(discoverControllerProvider);
 
     expect(state.forYou.map((e) => e.podcast.title).toSet(), {
@@ -392,10 +382,9 @@ void main() {
     expect(why.categories, ['Comedy']);
     expect(why.language, 'es');
     // The three top categories (Comedy, TV & Film, Arts) and nothing else;
-    // the chips (All, then Books) only feed Trending.
+    // Trending asks for all of them.
     final asked = api.trendingCalls.toSet();
-    expect(asked, {'es|12', 'es|10', 'es|11', 'es|15', 'es|', 'es|99'});
-    expect(state.trending!.value.single.title, 'Libros');
+    expect(asked, {'es|12', 'es|10', 'es|11', 'es|15', 'es|'});
   });
 
   test('the trending behind Para ti is cached and served offline', () async {
