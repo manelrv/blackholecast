@@ -1,7 +1,7 @@
 BlackholeCast is an open-source podcast player that respects your privacy: no ads, no trackers, no analytics. The whole app works without an account.
 
 Listen better
-• Each podcast remembers its own speed (0.5× to 3×)
+• Trim silences and boost voices on downloaded episodes; each podcast remembers its own speed (0.5× to 3×)
 • Chapters, sleep timer, skip intros and outros, and skip sponsor chapters
 • Up Next queue and bookmarks with notes
 • Downloads for listening offline
