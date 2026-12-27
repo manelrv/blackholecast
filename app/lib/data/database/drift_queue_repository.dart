@@ -150,8 +150,9 @@ class DriftQueueRepository implements QueueRepository {
   }
 
   /// Whether an entry never leaves the device: a file of My files, or one the
-  /// server is never given (see [SyncEngine.syncableQueueEntry]).
-  static bool _staysHere(String feedUrl, String guid) =>
+  /// server is never given (see [SyncEngine.syncableQueueEntry]). Public so
+  /// that unsubscribing applies the same rule.
+  static bool staysOnDevice(String feedUrl, String guid) =>
       isLocalFeedUrl(feedUrl) || !SyncEngine.syncableQueueEntry(feedUrl, guid);
 
   /// The entries of the queue that go to the server, in order
@@ -180,7 +181,7 @@ class DriftQueueRepository implements QueueRepository {
   Future<void> _add(Podcast podcast, Episode episode, {required bool first}) =>
       _write((subject) async {
         final feedUrl = _key(podcast);
-        subject.localOnly = _staysHere(feedUrl, episode.guid);
+        subject.localOnly = staysOnDevice(feedUrl, episode.guid);
         if (isLocalFeedUrl(feedUrl)) {
           // A file that was deleted meanwhile (a stale tap) cannot be queued.
           final file = await (_db.select(
@@ -250,7 +251,7 @@ class DriftQueueRepository implements QueueRepository {
     RangeError.checkValidIndex(newIndex, visible, 'newIndex');
     if (oldIndex == newIndex) return (null, false);
     final moved = visible[oldIndex];
-    subject.localOnly = _staysHere(moved.feedUrl, moved.guid);
+    subject.localOnly = staysOnDevice(moved.feedUrl, moved.guid);
     final order = [...visible]..removeAt(oldIndex);
     order.insert(newIndex, moved);
     var next = 0;
@@ -268,7 +269,7 @@ class DriftQueueRepository implements QueueRepository {
   Future<void> remove(Podcast podcast, Episode episode) =>
       _write((subject) async {
         final feedUrl = _key(podcast);
-        subject.localOnly = _staysHere(feedUrl, episode.guid);
+        subject.localOnly = staysOnDevice(feedUrl, episode.guid);
         final removed =
             await (_db.delete(_db.queueItems)..where(
                   (t) =>
@@ -283,7 +284,7 @@ class DriftQueueRepository implements QueueRepository {
   @override
   Future<void> clear() => _write((subject) async {
     subject.localOnly = (await _rows()).every(
-      (r) => _staysHere(r.feedUrl, r.guid),
+      (r) => staysOnDevice(r.feedUrl, r.guid),
     );
     final removed = await _db.delete(_db.queueItems).go();
     return (null, removed > 0);
@@ -295,7 +296,7 @@ class DriftQueueRepository implements QueueRepository {
     if (entries.isEmpty) return (null, false);
     final first = entries.first;
     final feedUrl = normalizeFeedUrl(first.podcast.feedUrl).toString();
-    subject.localOnly = _staysHere(feedUrl, first.episode.guid);
+    subject.localOnly = staysOnDevice(feedUrl, first.episode.guid);
     await (_db.delete(_db.queueItems)..where(
           (t) => t.feedUrl.equals(feedUrl) & t.guid.equals(first.episode.guid),
         ))
