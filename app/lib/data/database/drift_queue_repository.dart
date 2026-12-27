@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 import '../../domain/local_files.dart';
 import '../../domain/podcast.dart';
@@ -8,6 +9,8 @@ import '../../domain/podcast_repository.dart';
 import '../../domain/queue_repository.dart';
 import '../local_files/drift_local_file_library.dart'
     show defaultLocalFilesDirectory, localFileFromRow;
+import '../sync/queue_projection.dart';
+import '../sync/sync_engine.dart' show SyncEngine;
 import 'app_database.dart';
 import 'row_mapping.dart';
 
@@ -110,13 +113,17 @@ class DriftQueueRepository implements QueueRepository {
   /// The stamp (and the `queue` outbox entry it records) follows the subject
   /// of the action, not the outcome: a write whose subject is a normal
   /// episode stamps whatever the order ends up as, as before My files; a write
-  /// whose subject is only files of My files ([_Subject.localOnly]) never does
-  /// (S4: they never leave the device), unless it also dropped orphaned rows
-  /// of normal episodes.
+  /// whose subject is only entries that never leave the device
+  /// ([_Subject.localOnly]: files of My files, S4, and episodes whose guid
+  /// carries credentials, S8 of build 22) never does, unless it also dropped
+  /// orphaned rows that were part of what is sent ([_shared]). Otherwise a
+  /// private-only edit would push this device's older view of the shared queue
+  /// over another device's newer one.
   Future<T> _write<T>(Future<(T, bool)> Function(_Subject subject) body) async {
     final deviceId = await _db.deviceId();
     final now = _clock();
     return _db.transaction(() async {
+      final before = await _shared();
       final dropped = await _db.customUpdate(
         // Rows of a removed podcast go whether or not the episode is stored;
         // others only when their feed was fetched here and lacks the episode.
@@ -132,13 +139,39 @@ class DriftQueueRepository implements QueueRepository {
       );
       // Dropping orphans is a change of the queue like any other.
       if (dropped > 0) await _db.renumberQueue();
+      final droppedShared = dropped > 0 && !listEquals(before, await _shared());
       final subject = _Subject();
       final (result, changed) = await body(subject);
-      if (dropped > 0 || (changed && !subject.localOnly)) {
+      if (droppedShared || (changed && !subject.localOnly)) {
         await _db.stampQueue(now, deviceId);
       }
       return result;
     });
+  }
+
+  /// Whether an entry never leaves the device: a file of My files, or one the
+  /// server is never given (see [SyncEngine.syncableQueueEntry]). Public so
+  /// that unsubscribing applies the same rule.
+  static bool staysOnDevice(String feedUrl, String guid) =>
+      isLocalFeedUrl(feedUrl) || !SyncEngine.syncableQueueEntry(feedUrl, guid);
+
+  /// The entries of the queue that go to the server, in order
+  /// ([QueueProjection.sent]).
+  Future<List<(String, String)>> _shared() async {
+    final removed = {
+      for (final p in await (_db.select(
+        _db.podcasts,
+      )..where((p) => p.removed.equals(true))).get())
+        p.feedUrl,
+    };
+    return [
+      for (final r in QueueProjection.of(
+        await _rows(),
+        removedFeeds: removed,
+        syncable: SyncEngine.syncableQueueEntry,
+      ).sent)
+        (r.feedUrl, r.guid),
+    ];
   }
 
   Future<List<QueueItemRow>> _rows() => (_db.select(
@@ -148,7 +181,7 @@ class DriftQueueRepository implements QueueRepository {
   Future<void> _add(Podcast podcast, Episode episode, {required bool first}) =>
       _write((subject) async {
         final feedUrl = _key(podcast);
-        subject.localOnly = isLocalFeedUrl(feedUrl);
+        subject.localOnly = staysOnDevice(feedUrl, episode.guid);
         if (isLocalFeedUrl(feedUrl)) {
           // A file that was deleted meanwhile (a stale tap) cannot be queued.
           final file = await (_db.select(
@@ -218,7 +251,7 @@ class DriftQueueRepository implements QueueRepository {
     RangeError.checkValidIndex(newIndex, visible, 'newIndex');
     if (oldIndex == newIndex) return (null, false);
     final moved = visible[oldIndex];
-    subject.localOnly = isLocalFeedUrl(moved.feedUrl);
+    subject.localOnly = staysOnDevice(moved.feedUrl, moved.guid);
     final order = [...visible]..removeAt(oldIndex);
     order.insert(newIndex, moved);
     var next = 0;
@@ -236,7 +269,7 @@ class DriftQueueRepository implements QueueRepository {
   Future<void> remove(Podcast podcast, Episode episode) =>
       _write((subject) async {
         final feedUrl = _key(podcast);
-        subject.localOnly = isLocalFeedUrl(feedUrl);
+        subject.localOnly = staysOnDevice(feedUrl, episode.guid);
         final removed =
             await (_db.delete(_db.queueItems)..where(
                   (t) =>
@@ -250,7 +283,9 @@ class DriftQueueRepository implements QueueRepository {
 
   @override
   Future<void> clear() => _write((subject) async {
-    subject.localOnly = (await _rows()).every((r) => isLocalFeedUrl(r.feedUrl));
+    subject.localOnly = (await _rows()).every(
+      (r) => staysOnDevice(r.feedUrl, r.guid),
+    );
     final removed = await _db.delete(_db.queueItems).go();
     return (null, removed > 0);
   });
@@ -260,8 +295,8 @@ class DriftQueueRepository implements QueueRepository {
     final entries = await _toEntries(await _entriesQuery().get());
     if (entries.isEmpty) return (null, false);
     final first = entries.first;
-    subject.localOnly = isLocalFeedUrl(first.podcast.feedUrl);
     final feedUrl = normalizeFeedUrl(first.podcast.feedUrl).toString();
+    subject.localOnly = staysOnDevice(feedUrl, first.episode.guid);
     await (_db.delete(_db.queueItems)..where(
           (t) => t.feedUrl.equals(feedUrl) & t.guid.equals(first.episode.guid),
         ))
@@ -273,6 +308,6 @@ class DriftQueueRepository implements QueueRepository {
 
 /// What an action of the queue is about, set by its body.
 class _Subject {
-  /// Whether the action touches only files of My files.
+  /// Whether the action touches only entries that never leave the device.
   bool localOnly = false;
 }

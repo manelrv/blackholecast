@@ -12,6 +12,7 @@ import '../../domain/podcast_repository.dart';
 import '../feed/feed_fetcher.dart';
 import 'app_database.dart';
 import 'drift_discovery_repository.dart';
+import 'drift_queue_repository.dart' show DriftQueueRepository;
 import 'episode_search_index.dart';
 import 'row_mapping.dart';
 import 'sync_keys.dart';
@@ -1050,12 +1051,22 @@ class DriftPodcastRepository implements PodcastRepository {
         // (its episodes stay stored); subscribing again rebuilds it.
         await _db.unindexEpisodes(key);
         // S8: its episodes leave the Up Next queue, in the same transaction.
-        final dropped = await (_db.delete(
+        final rows = await (_db.select(
+          _db.queueItems,
+        )..where((q) => q.feedUrl.equals(key))).get();
+        if (rows.isEmpty) return;
+        await (_db.delete(
           _db.queueItems,
         )..where((q) => q.feedUrl.equals(key))).go();
-        if (dropped == 0) return;
         await _db.renumberQueue();
-        await _db.stampQueue(_clock(), deviceId);
+        // Only entries the server is given make a change of the shared queue:
+        // dropping private ones (a guid with credentials, S8 of build 22)
+        // must not push this device's older view over another device's.
+        if (rows.any(
+          (r) => !DriftQueueRepository.staysOnDevice(r.feedUrl, r.guid),
+        )) {
+          await _db.stampQueue(_clock(), deviceId);
+        }
       });
       // S11: its downloads go too. Files cannot join the transaction; a
       // failure here never undoes the unsubscribe, and start-up removes the

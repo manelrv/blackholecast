@@ -1336,7 +1336,20 @@ paths:
         most 500 entries (feed URL and GUID with the same limits); no NUL
         character in any text; no credentials in a feed URL (userinfo such as
         `https://user:password@host/` is refused, as usernames and passwords
-        never sync; a token in the path or query is kept as is). Setting keys and values: `playback_speed`
+        never sync; a token in the path or query is kept as is). An episode
+        state, history entry, episode archive item, bookmark or generated
+        transcript whose `guid` is an http or https URL with userinfo in its
+        authority (`https://user:password@host/a.mp3`: a feed without GUIDs
+        uses the audio URL as the identifier) is valid but is skipped: the
+        answer is `200`, nothing is stored or echoed and the rest of the
+        request is applied, so a build that still sends it is never stuck. A
+        queue entry like that is left out of the stored queue (the others keep
+        their order). The scheme is matched in ASCII only (`http`, `https`, in
+        any letter case). Rows an older build stored that way are never
+        returned in any answer (pages, the echo of your own items, the queue):
+        they are skipped before a page is cut, so `cursor` and `more` stay
+        exact and a page is empty only when nothing more is left. The app
+        never sends them and ignores any it receives. Setting keys and values: `playback_speed`
         (number from 0.5 to 3.0), `skip_back_seconds` (5, 10, 15, 30, 45 or
         60), `skip_forward_seconds` (10, 15, 30, 45, 60 or 90),
         `autoplay_queue` (boolean), `continue_with_podcast` (boolean),
@@ -2427,7 +2440,11 @@ paths:
         "400":
           description: >
             `private_feed`: the `feedUrl` of an episode or podcast is valid
-            but has a private path word or a paid-feed host (rules above).
+            but has a private path word or a paid-feed host (rules above), or
+            the `episodeGuid` of an episode is an http or https URL with
+            userinfo in its authority (a feed without GUIDs uses the audio
+            URL as the identifier, so the login of a private feed can be in
+            it; the value is never echoed).
             `invalid_request`: malformed JSON, an unknown `kind`, a missing or
             too long field, or a URL the rules above refuse (userinfo and
             secret-looking query names included).

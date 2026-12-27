@@ -203,15 +203,25 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			all = append(all, store.SyncChange{Seq: v.seq, Subscription: &s})
 		}
 	}
+	// A row with credentials in its guid (stored by an older build) is never
+	// returned, as in Postgres: skipped before the page is cut.
 	for _, v := range d.eps {
-		if v.seq > p.Cursor {
+		if v.seq > p.Cursor && !store.GUIDHasUserInfo(v.item.GUID) {
 			e := v.item
 			all = append(all, store.SyncChange{Seq: v.seq, EpisodeState: &e})
 		}
 	}
 	if d.queue != nil && d.queue.seq > p.Cursor {
 		q := d.queue.item
-		q.Items = append([]store.SyncQueueEntry{}, q.Items...)
+		q.Items = nil
+		for _, it := range d.queue.item.Items {
+			if !store.GUIDHasUserInfo(it.GUID) {
+				q.Items = append(q.Items, it)
+			}
+		}
+		if q.Items == nil {
+			q.Items = []store.SyncQueueEntry{}
+		}
 		all = append(all, store.SyncChange{Seq: d.queue.seq, Queue: &q})
 	}
 	for _, v := range d.setngs {
@@ -230,7 +240,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 	for _, v := range d.hist {
-		if v.seq > p.Cursor {
+		if v.seq > p.Cursor && !store.GUIDHasUserInfo(v.item.GUID) {
 			h := v.item
 			h.PublishedAt = copyInt64(h.PublishedAt)
 			all = append(all, store.SyncChange{Seq: v.seq, History: &h})
@@ -243,7 +253,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 	for _, v := range d.arch {
-		if v.seq > p.Cursor {
+		if v.seq > p.Cursor && !store.GUIDHasUserInfo(v.item.GUID) {
 			a := v.item
 			all = append(all, store.SyncChange{Seq: v.seq, EpisodeArchive: &a})
 		}
@@ -256,7 +266,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 	for _, v := range d.marks {
-		if v.seq > p.Cursor {
+		if v.seq > p.Cursor && !store.GUIDHasUserInfo(v.item.GUID) {
 			b := v.item
 			all = append(all, store.SyncChange{Seq: v.seq, Bookmark: &b})
 		}
@@ -274,7 +284,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 	for _, v := range d.gts {
-		if v.seq > p.Cursor {
+		if v.seq > p.Cursor && !store.GUIDHasUserInfo(v.item.GUID) {
 			x := v.item
 			x.Platform = copyString(x.Platform)
 			all = append(all, store.SyncChange{Seq: v.seq, GeneratedTranscript: &x})

@@ -676,6 +676,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if !validDeviceID(*e.DeviceID) {
 			return out, at + ".device_id must be 1 to 64 characters without control characters"
 		}
+		if guidHasUserInfo(*e.GUID) {
+			continue // never stored (S8 of build 22): see guidHasUserInfo
+		}
 		out.EpisodeStates = append(out.EpisodeStates, store.SyncEpisodeState{
 			FeedURL: *e.FeedURL, GUID: *e.GUID, PositionMS: *e.PositionMS, Played: *e.Played, PlayedAt: e.PlayedAt,
 			SyncStamp: store.SyncStamp{UpdatedAt: *e.UpdatedAt, DeviceID: *e.DeviceID}})
@@ -694,12 +697,15 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if !validDeviceID(*q.DeviceID) {
 			return out, at + ".device_id must be 1 to 64 characters without control characters"
 		}
-		items := make([]store.SyncQueueEntry, len(*q.Items))
+		items := make([]store.SyncQueueEntry, 0, len(*q.Items))
 		for i, it := range *q.Items {
 			if it.FeedURL == nil || it.GUID == nil || !validFeedURL(*it.FeedURL) || !validGUID(*it.GUID) {
 				return out, fmt.Sprintf("%s.items[%d] needs an http or https feed_url and a guid within the limits", at, i)
 			}
-			items[i] = store.SyncQueueEntry{FeedURL: *it.FeedURL, GUID: *it.GUID}
+			if guidHasUserInfo(*it.GUID) {
+				continue // dropped from the stored list (S8 of build 22): see guidHasUserInfo
+			}
+			items = append(items, store.SyncQueueEntry{FeedURL: *it.FeedURL, GUID: *it.GUID})
 		}
 		out.Queue = &store.SyncQueue{Items: items, SyncStamp: store.SyncStamp{UpdatedAt: *q.UpdatedAt, DeviceID: *q.DeviceID}}
 	}
@@ -800,6 +806,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if !validDeviceID(*h.DeviceID) {
 			return out, at + ".device_id must be 1 to 64 characters without control characters"
 		}
+		if guidHasUserInfo(*h.GUID) {
+			continue // never stored (S8 of build 22): see guidHasUserInfo
+		}
 		out.History = append(out.History, store.SyncHistory{
 			FeedURL: *h.FeedURL, GUID: *h.GUID, ListenedAt: *h.ListenedAt, EpisodeTitle: *h.EpisodeTitle, PodcastTitle: *h.PodcastTitle,
 			ImageURL: *h.ImageURL, EnclosureURL: *h.EnclosureURL, DurationMS: *h.DurationMS, PublishedAt: h.PublishedAt, Removed: *h.Removed,
@@ -859,6 +868,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		}
 		if !validDeviceID(*a.DeviceID) {
 			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		if guidHasUserInfo(*a.GUID) {
+			continue // never stored (S8 of build 22): see guidHasUserInfo
 		}
 		out.EpisodeArchive = append(out.EpisodeArchive, store.SyncEpisodeArchive{
 			FeedURL: *a.FeedURL, GUID: *a.GUID, Archived: *a.Archived,
@@ -920,6 +932,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		}
 		if !validDeviceID(*b.DeviceID) {
 			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		if guidHasUserInfo(*b.GUID) {
+			continue // never stored (S8 of build 22): see guidHasUserInfo
 		}
 		out.Bookmark = append(out.Bookmark, store.SyncBookmark{
 			ID: *b.ID, FeedURL: *b.FeedURL, GUID: *b.GUID, PositionMS: *b.PositionMS, Note: *b.Note, CreatedAt: *b.CreatedAt, Removed: *b.Removed,
@@ -1079,6 +1094,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if !validDeviceID(*g.DeviceID) {
 			return out, at + ".device_id must be 1 to 64 characters without control characters"
 		}
+		if guidHasUserInfo(*g.GUID) {
+			continue // never stored (S8 of build 22): see guidHasUserInfo
+		}
 		out.GeneratedTranscript = append(out.GeneratedTranscript, store.SyncGeneratedTranscript{
 			ID: *g.ID, FeedURL: *g.FeedURL, GUID: *g.GUID, Language: *g.Language, Model: *g.Model, Size: *g.Size, SHA256: *g.SHA256,
 			CreatedAt: *g.CreatedAt, Removed: *g.Removed, Platform: g.Platform,
@@ -1191,6 +1209,14 @@ func validFeedURL(s string) bool {
 func validGUID(s string) bool {
 	return s != "" && len(s) <= maxGUIDBytes && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 }
+
+// guidHasUserInfo says whether a GUID embeds credentials (see
+// store.GUIDHasUserInfo; same rule as the app's `guidHasUserInfo`,
+// `app/lib/domain/guid_credentials.dart`). Such an item is valid on the wire
+// but is never stored or echoed: the sync write skips it silently (200), so a
+// build that still sends it never gets stuck retrying, and a queue is stored
+// without its entry. Never refuse: the rest of the request goes on.
+func guidHasUserInfo(s string) bool { return store.GUIDHasUserInfo(s) }
 
 func validTitle(s string) bool {
 	return utf8.RuneCountInString(s) <= maxTitleRunes && utf8.ValidString(s) && !strings.ContainsRune(s, 0)

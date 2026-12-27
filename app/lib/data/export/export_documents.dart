@@ -17,6 +17,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/data_export.dart';
 import '../../domain/generated_transcript_sync.dart' show generatedTranscriptId;
+import '../../domain/guid_credentials.dart';
 import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../database/app_database.dart';
 import '../database/drift_radio_favourites_repository.dart'
@@ -51,11 +52,6 @@ String stripUserInfo(String url) => url.replaceFirstMapped(
 /// embeds a password (S5 of `odd/tasks/data-export.md`); an import skips every
 /// item whose GUID starts with it.
 const redactedGuidPrefix = 'redacted:';
-
-/// Whether [guid] is an http(s) URL with `user:password@` in it (a feed
-/// without episode identifiers uses the audio URL as the GUID).
-bool guidHasUserInfo(String guid) =>
-    RegExp(r'^https?://[^/?#]*@', caseSensitive: false).hasMatch(guid);
 
 /// Gives each GUID that embeds a password an opaque marker for one export:
 /// `redacted:` and 128 random bits (never a hash of the GUID, which could be

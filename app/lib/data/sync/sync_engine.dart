@@ -14,6 +14,7 @@ import '../../domain/bookmark.dart';
 import '../../domain/episode_list.dart' show parseEpisodeSort;
 import '../../domain/folder.dart';
 import '../../domain/generated_transcript_sync.dart';
+import '../../domain/guid_credentials.dart';
 import '../../domain/listening_stats.dart' show parseStatsDay;
 import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast.dart';
@@ -991,7 +992,7 @@ class SyncEngine implements SyncRunner {
     return QueueProjection.of(
       rows,
       removedFeeds: removed,
-      syncable: _syncableEntry,
+      syncable: syncableQueueEntry,
     );
   }
 
@@ -1030,7 +1031,9 @@ class SyncEngine implements SyncRunner {
     updates: {_db.syncQueueRetained},
   );
 
-  static bool _syncableEntry(String feedUrl, String guid) =>
+  /// Whether a queue entry can be sent at all (public: the queue repository
+  /// stamps the queue only when what it sends changes).
+  static bool syncableQueueEntry(String feedUrl, String guid) =>
       _validFeedUrl(feedUrl) && _validGuid(feedUrl, guid);
 
   Future<Object?> _settingOf(String name, String deviceId) async {
@@ -1355,6 +1358,7 @@ class SyncEngine implements SyncRunner {
     required String note,
     required String deviceId,
   }) =>
+      !guidHasUserInfo(guid) &&
       bookmarkIssues(
         id: id,
         feedUrl: feedUrl,
@@ -1610,7 +1614,13 @@ class SyncEngine implements SyncRunner {
 
   static bool _validFeedUrl(String url) => isSyncableFeedUrl(url);
 
+  /// Besides the server's limits: a GUID with credentials in it (a fallback
+  /// identifier made of the audio URL, S8 of `odd/tasks/build-22.md`) is never
+  /// synced. Every kind that names an episode checks it here, so the item is
+  /// dropped from the outbox and stays on this device; a queue entry becomes a
+  /// retained one ([QueueProjection]), which a remote queue never deletes.
   static bool _validGuid(String feedUrl, String guid) {
+    if (guidHasUserInfo(guid)) return false;
     final guidBytes = utf8.encode(guid).length;
     return guidBytes >= 1 &&
         guidBytes <= 1024 &&
@@ -2036,7 +2046,11 @@ class SyncEngine implements SyncRunner {
     bool Function(String, String, String) adopt,
   ) async {
     final feedUrl = _normalizedFeed(s.feedUrl);
-    if (feedUrl == null || s.guid.isEmpty) return MergeOutcome.skipped;
+    // From an older or self-hosted server: never stored here (S8 of build 22),
+    // the progress of this device for it stays as it is.
+    if (feedUrl == null || s.guid.isEmpty || guidHasUserInfo(s.guid)) {
+      return MergeOutcome.skipped;
+    }
     final local =
         await (_db.select(_db.episodeStates)
               ..where((r) => r.feedUrl.equals(feedUrl) & r.guid.equals(s.guid)))
@@ -2099,7 +2113,12 @@ class SyncEngine implements SyncRunner {
     final entries = <(String, String)>[];
     for (final e in q.items) {
       final feedUrl = _normalizedFeed(e.feedUrl);
-      if (feedUrl == null || e.guid.isEmpty || !seen.add((feedUrl, e.guid))) {
+      // An entry with credentials in its guid (from an older or self-hosted
+      // server) is ignored; the local one, if any, is retained below.
+      if (feedUrl == null ||
+          e.guid.isEmpty ||
+          guidHasUserInfo(e.guid) ||
+          !seen.add((feedUrl, e.guid))) {
         continue;
       }
       entries.add((feedUrl, e.guid));
@@ -2420,6 +2439,7 @@ class SyncEngine implements SyncRunner {
     // kinds do not repeat it on pull.
     final feedUrl = _normalizedFeed(k.feedUrl);
     if (feedUrl == null ||
+        guidHasUserInfo(k.guid) ||
         (bookmarkIssues(
           id: k.id,
           feedUrl: feedUrl,
