@@ -372,7 +372,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 	}
 
 	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, position_ms, played, played_at, updated_at, device_id
-		FROM sync_episode_states WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+		FROM sync_episode_states WHERE user_id = $1 AND seq > $2`+withoutCredentials+` ORDER BY seq LIMIT $3`, user, cursor, limit)
 	if err != nil {
 		return nil, fail("sync", err)
 	}
@@ -405,9 +405,11 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 		if err := json.Unmarshal(raw, &entries); err != nil {
 			return nil, &dbError{op: "sync", why: "stored queue is not valid"}
 		}
-		q.Items = make([]SyncQueueEntry, len(entries))
-		for i, e := range entries {
-			q.Items[i] = SyncQueueEntry(e)
+		q.Items = make([]SyncQueueEntry, 0, len(entries))
+		for _, e := range entries {
+			if !GUIDHasUserInfo(e.GUID) { // a legacy row: never returned
+				q.Items = append(q.Items, SyncQueueEntry(e))
+			}
 		}
 		c.Queue = &q
 		out = append(out, c)
@@ -462,7 +464,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 
 	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, listened_at, episode_title, podcast_title, image_url, enclosure_url,
 		duration_ms, published_at, removed, updated_at, device_id
-		FROM sync_history WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+		FROM sync_history WHERE user_id = $1 AND seq > $2`+withoutCredentials+` ORDER BY seq LIMIT $3`, user, cursor, limit)
 	if err != nil {
 		return nil, fail("sync", err)
 	}
@@ -503,7 +505,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 	}
 
 	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, archived, updated_at, device_id
-		FROM sync_episode_archive WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+		FROM sync_episode_archive WHERE user_id = $1 AND seq > $2`+withoutCredentials+` ORDER BY seq LIMIT $3`, user, cursor, limit)
 	if err != nil {
 		return nil, fail("sync", err)
 	}
@@ -545,7 +547,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 	}
 
 	rows, err = tx.Query(ctx, `SELECT seq, id::text, feed_url, guid, position_ms, note, created_at, removed, updated_at, device_id
-		FROM sync_bookmarks WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+		FROM sync_bookmarks WHERE user_id = $1 AND seq > $2`+withoutCredentials+` ORDER BY seq LIMIT $3`, user, cursor, limit)
 	if err != nil {
 		return nil, fail("sync", err)
 	}
@@ -645,7 +647,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 	}
 
 	rows, err = tx.Query(ctx, `SELECT seq, id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at, device_id, platform
-		FROM sync_generated_transcripts WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+		FROM sync_generated_transcripts WHERE user_id = $1 AND seq > $2`+withoutCredentials+` ORDER BY seq LIMIT $3`, user, cursor, limit)
 	if err != nil {
 		return nil, fail("sync", err)
 	}

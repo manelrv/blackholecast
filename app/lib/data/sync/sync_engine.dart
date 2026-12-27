@@ -2046,7 +2046,11 @@ class SyncEngine implements SyncRunner {
     bool Function(String, String, String) adopt,
   ) async {
     final feedUrl = _normalizedFeed(s.feedUrl);
-    if (feedUrl == null || s.guid.isEmpty) return MergeOutcome.skipped;
+    // From an older or self-hosted server: never stored here (S8 of build 22),
+    // the progress of this device for it stays as it is.
+    if (feedUrl == null || s.guid.isEmpty || guidHasUserInfo(s.guid)) {
+      return MergeOutcome.skipped;
+    }
     final local =
         await (_db.select(_db.episodeStates)
               ..where((r) => r.feedUrl.equals(feedUrl) & r.guid.equals(s.guid)))
@@ -2109,7 +2113,12 @@ class SyncEngine implements SyncRunner {
     final entries = <(String, String)>[];
     for (final e in q.items) {
       final feedUrl = _normalizedFeed(e.feedUrl);
-      if (feedUrl == null || e.guid.isEmpty || !seen.add((feedUrl, e.guid))) {
+      // An entry with credentials in its guid (from an older or self-hosted
+      // server) is ignored; the local one, if any, is retained below.
+      if (feedUrl == null ||
+          e.guid.isEmpty ||
+          guidHasUserInfo(e.guid) ||
+          !seen.add((feedUrl, e.guid))) {
         continue;
       }
       entries.add((feedUrl, e.guid));
@@ -2430,6 +2439,7 @@ class SyncEngine implements SyncRunner {
     // kinds do not repeat it on pull.
     final feedUrl = _normalizedFeed(k.feedUrl);
     if (feedUrl == null ||
+        guidHasUserInfo(k.guid) ||
         (bookmarkIssues(
           id: k.id,
           feedUrl: feedUrl,

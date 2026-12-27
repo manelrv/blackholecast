@@ -1344,7 +1344,12 @@ paths:
         answer is `200`, nothing is stored or echoed and the rest of the
         request is applied, so a build that still sends it is never stuck. A
         queue entry like that is left out of the stored queue (the others keep
-        their order). The app never sends them. Setting keys and values: `playback_speed`
+        their order). The scheme is matched in ASCII only (`http`, `https`, in
+        any letter case). Rows an older build stored that way are never
+        returned in any answer (pages, the echo of your own items, the queue):
+        they are skipped before a page is cut, so `cursor` and `more` stay
+        exact and a page is empty only when nothing more is left. The app
+        never sends them and ignores any it receives. Setting keys and values: `playback_speed`
         (number from 0.5 to 3.0), `skip_back_seconds` (5, 10, 15, 30, 45 or
         60), `skip_forward_seconds` (10, 15, 30, 45, 60 or 90),
         `autoplay_queue` (boolean), `continue_with_podcast` (boolean),

@@ -289,6 +289,73 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	// S8 of build 22: a row an older build stored with credentials in its guid
+	// is never returned, in any kind, and never makes a page empty by itself.
+	const credFeed = "https://a.example/rss"
+	const secret = "https://user:s3cret@cdn.example/a.mp3"
+	state := func(guid string, ms int64) store.SyncEpisodeState {
+		return store.SyncEpisodeState{FeedURL: credFeed, GUID: guid, PositionMS: 1, SyncStamp: stamp(ms, "d1")}
+	}
+	stateGUIDs := func(r store.SyncResult) (out []string) {
+		for _, c := range r.Changes {
+			if c.EpisodeState != nil {
+				out = append(out, c.EpisodeState.GUID)
+			}
+		}
+		return out
+	}
+
+	sub("rows with credentials in the guid are skipped before the page is cut", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		sync(t, s, u, 0, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{
+			state("g1", base), state(secret, base), state(secret+"2", base), state("g2", base), state("g3", base)}}, 500)
+		// Seqs: g1 1, secret 2, secret2 3, g2 4, g3 5. A page of two is two clean items.
+		first := sync(t, s, u, 0, store.SyncChanges{}, 2)
+		if got := stateGUIDs(first); !reflect.DeepEqual(got, []string{"g1", "g2"}) || !first.More || first.Cursor != 4 {
+			t.Fatalf("first page = %v more %v cursor %d", got, first.More, first.Cursor)
+		}
+		second := sync(t, s, u, first.Cursor, store.SyncChanges{}, 2)
+		if got := stateGUIDs(second); !reflect.DeepEqual(got, []string{"g3"}) || second.More || second.Cursor != 5 {
+			t.Fatalf("second page = %v more %v cursor %d", got, second.More, second.Cursor)
+		}
+		// Only filtered rows after the last clean one: nothing more to pull.
+		sync(t, s, u, 0, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{state(secret+"3", base), state(secret+"4", base)}}, 500)
+		tail := sync(t, s, u, 5, store.SyncChanges{}, 1)
+		if len(tail.Changes) != 0 || tail.More {
+			t.Fatalf("tail = %+v, want an empty last page", tail)
+		}
+		// The echo of this device's own write is filtered too.
+		echo := sync(t, s, u, 0, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{state(secret+"5", base+1)}}, 500)
+		for _, g := range stateGUIDs(echo) {
+			if g != "g1" && g != "g2" && g != "g3" {
+				t.Errorf("echoed %q", g)
+			}
+		}
+	})
+
+	sub("no kind returns a guid with credentials; a queue loses only those entries", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		st := stamp(base, "d1")
+		sync(t, s, u, 0, store.SyncChanges{
+			EpisodeStates:       []store.SyncEpisodeState{state(secret, base)},
+			History:             []store.SyncHistory{histEntry(credFeed, secret, 5, st)},
+			EpisodeArchive:      []store.SyncEpisodeArchive{{FeedURL: credFeed, GUID: secret, Archived: true, SyncStamp: st}},
+			Bookmark:            []store.SyncBookmark{{ID: bookmarkID, FeedURL: credFeed, GUID: secret, PositionMS: 1, SyncStamp: st}},
+			GeneratedTranscript: []store.SyncGeneratedTranscript{{ID: fmt.Sprintf("%064x", 7), FeedURL: credFeed, GUID: secret, Language: "en", Model: "base.en", Size: 1, SHA256: fmt.Sprintf("%064x", 1), CreatedAt: 1, SyncStamp: st}},
+			Queue:               &store.SyncQueue{Items: []store.SyncQueueEntry{{FeedURL: credFeed, GUID: "A"}, {FeedURL: credFeed, GUID: secret}, {FeedURL: credFeed, GUID: "B"}}, SyncStamp: st},
+		}, 500)
+		for _, c := range pull(t, s, u) {
+			switch {
+			case c.Queue != nil:
+				if !reflect.DeepEqual(c.Queue.Items, []store.SyncQueueEntry{{FeedURL: credFeed, GUID: "A"}, {FeedURL: credFeed, GUID: "B"}}) {
+					t.Errorf("queue = %+v, want [A B]", c.Queue.Items)
+				}
+			default:
+				t.Errorf("returned %s", changeID(c))
+			}
+		}
+	})
+
 	sub("episode archive is its own item, keyed by feed and guid, and never touches the episode state", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		const feed = "https://a.example/rss"

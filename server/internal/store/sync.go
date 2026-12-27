@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"time"
 )
 
@@ -16,6 +17,26 @@ const SyncPageSize = 500
 // ErrInvalidCursor is returned by Sync for a cursor greater than the user's
 // last sequence number. Nothing is applied.
 var ErrInvalidCursor = errors.New("store: invalid cursor")
+
+// guidUserInfoPattern matches an http(s) URL with `user@` or `user:password@`
+// in its authority. The app uses the audio URL as the episode identifier for a
+// feed without GUIDs, so a private feed's login can be inside it (S8 of
+// `odd/tasks/build-22.md`). The scheme is matched in ASCII only, as in the
+// app's `guidHasUserInfo`: no Unicode case folding (`httpſ://` is not http).
+// Go (RE2) and Postgres read it the same way (`withoutCredentials`).
+const guidUserInfoPattern = `^[Hh][Tt][Tt][Pp][Ss]?://[^/?#]*@`
+
+var guidUserInfoRE = regexp.MustCompile(guidUserInfoPattern)
+
+// GUIDHasUserInfo says whether a GUID embeds credentials. Such an item is
+// never stored, and a row that an older build stored is never returned by
+// Sync: the pull skips it (before the page is cut, so the pagination stays
+// exact) and the queue is returned without its entry.
+func GUIDHasUserInfo(guid string) bool { return guidUserInfoRE.MatchString(guid) }
+
+// withoutCredentials is the SQL form of !GUIDHasUserInfo(guid), for the pull
+// queries of the kinds that carry a guid.
+const withoutCredentials = " AND guid !~ '" + guidUserInfoPattern + "'"
 
 // SyncStamp is the pair the merge compares: (UpdatedAt, DeviceID), compared
 // lexicographically, the device id bytewise. UpdatedAt is UTC milliseconds.
