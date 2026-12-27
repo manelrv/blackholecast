@@ -193,6 +193,12 @@ func (h *shares) createShare(w http.ResponseWriter, r *http.Request) {
 	if s.FeedURL != "" && refusePrivateFeed(w, s.FeedURL) {
 		return
 	}
+	// An episode whose GUID embeds credentials (a feed without GUIDs uses the
+	// audio URL) comes from a private feed too; the GUID is never echoed.
+	if s.Kind == "episode" && guidHasUserInfo(s.EpisodeGUID) {
+		writeError(w, http.StatusBadRequest, "private_feed", "private feeds are never shared or submitted")
+		return
+	}
 	now := h.cfg.now() // one instant for the store, Retry-After and the alert
 	// A collision with another item's code is astronomically unlikely, but a
 	// new code is cheap; the same item always gets its stored code back.
