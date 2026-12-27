@@ -506,6 +506,33 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(sink.positions.filter { $0 >= at }.count, 1)
     }
 
+    // MARK: Default output device (macOS)
+
+    func testADefaultOutputSwitchWithNoConfigurationChangePausesAtThePosition() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        let at = sink.positions.last!
+        XCTAssertGreaterThan(at, 0)
+        XCTAssertTrue(controller.renderOffline(frames: 4_096).allSatisfy { $0 == 0 })
+        // The configuration change that may follow changes nothing.
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertGreaterThanOrEqual(sink.positions.last!, at)
+    }
+
+    func testADefaultOutputSwitchWhilePausedReportsNothing() async throws {
+        try await load(speech)
+        let before = sink.events
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.events, before)
+    }
+
     // MARK: Sleep (macOS)
 
     func testSleepPausesAtTheSamePositionAndPlayResumesAfterWaking() async throws {
