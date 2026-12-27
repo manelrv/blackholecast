@@ -21,6 +21,17 @@ struct _MyApplication {
   GPtrArray* pending_open;  // gchar*
   gboolean open_ready;
 
+  // `blackholecast/file_drop` and `blackholecast/file_drop_hover` (lib/data/
+  // file_drop/method_channel_file_drop_source.dart): files dragged onto the
+  // window, as the macOS window sends them.
+  FlMethodChannel* drop_channel;
+  FlMethodChannel* drop_hover_channel;
+  GPtrArray* pending_drops;  // FlValue*
+  gboolean drop_ready;
+  gboolean drop_declined;
+  gboolean drop_over;
+  gint64 next_drop_token;
+
   // Player-only mode: the size to go back to, and whether the window was
   // maximized before it shrank.
   gboolean player_only;
@@ -295,6 +306,100 @@ static void open_method_cb(FlMethodChannel* channel, FlMethodCall* call,
   fl_method_call_respond(call, response, nullptr);
 }
 
+// Tells the Files screen when files are dragged over the window (only on a
+// change: GTK reports every motion).
+static void set_drop_over(MyApplication* self, gboolean over) {
+  if (over == self->drop_over || self->drop_hover_channel == nullptr) {
+    return;
+  }
+  self->drop_over = over;
+  g_autoptr(FlValue) value = fl_value_new_bool(over);
+  fl_method_channel_invoke_method(self->drop_hover_channel, "hover", value,
+                                  nullptr, nullptr, nullptr);
+}
+
+static gboolean drag_motion_cb(GtkWidget* widget, GdkDragContext* context,
+                               gint x, gint y, guint time,
+                               gpointer user_data) {
+  set_drop_over(MY_APPLICATION(user_data), TRUE);
+  // FALSE: GTK's default handling accepts the drag and shows the highlight.
+  return FALSE;
+}
+
+static void drag_leave_cb(GtkWidget* widget, GdkDragContext* context,
+                          guint time, gpointer user_data) {
+  set_drop_over(MY_APPLICATION(user_data), FALSE);
+}
+
+// One drop is one `drop` call with `{files: [{path, token}]}`, the macOS
+// window's payload; the files stay where they are, so `release` does nothing
+// and the tokens only tell deliveries apart.
+static void drag_data_received_cb(GtkWidget* widget, GdkDragContext* context,
+                                  gint x, gint y, GtkSelectionData* data,
+                                  guint info, guint time, gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  set_drop_over(self, FALSE);
+  if (self->drop_declined || self->drop_channel == nullptr) {
+    return;
+  }
+  gchar** uris = gtk_selection_data_get_uris(data);
+  if (uris == nullptr) {
+    return;
+  }
+  g_autoptr(FlValue) files = fl_value_new_list();
+  // At most 256 files in one drop.
+  for (guint i = 0; uris[i] != nullptr && i < 256; i++) {
+    g_autofree gchar* path = g_filename_from_uri(uris[i], nullptr, nullptr);
+    if (path == nullptr) {
+      continue;
+    }
+    g_autoptr(FlValue) file = fl_value_new_map();
+    fl_value_set_string_take(file, "path", fl_value_new_string(path));
+    fl_value_set_string_take(file, "token",
+                             fl_value_new_int(self->next_drop_token++));
+    fl_value_append(files, file);
+  }
+  g_strfreev(uris);
+  if (fl_value_get_length(files) == 0) {
+    return;
+  }
+  g_autoptr(FlValue) drop = fl_value_new_map();
+  fl_value_set_string(drop, "files", files);
+  if (self->drop_ready) {
+    fl_method_channel_invoke_method(self->drop_channel, "drop", drop, nullptr,
+                                    nullptr, nullptr);
+  } else if (self->pending_drops->len < 32) {
+    g_ptr_array_add(self->pending_drops, fl_value_ref(drop));
+  }
+}
+
+static void drop_method_cb(FlMethodChannel* channel, FlMethodCall* call,
+                           gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* method = fl_method_call_get_name(call);
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(method, "takePending") == 0) {
+    g_autoptr(FlValue) pending = fl_value_new_list();
+    for (guint i = 0; i < self->pending_drops->len; i++) {
+      fl_value_append(pending,
+                      static_cast<FlValue*>(g_ptr_array_index(self->pending_drops, i)));
+    }
+    g_ptr_array_set_size(self->pending_drops, 0);
+    self->drop_ready = TRUE;
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(pending));
+  } else if (g_strcmp0(method, "unavailable") == 0) {
+    // The start-up error screen: nobody will take drops.
+    self->drop_declined = TRUE;
+    g_ptr_array_set_size(self->pending_drops, 0);
+    response = success();
+  } else if (g_strcmp0(method, "release") == 0) {
+    response = success();
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(call, response, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -370,6 +475,22 @@ static void my_application_activate(GApplication* application) {
       messenger, "blackholecast/desktop_open", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(self->open_channel, open_method_cb,
                                             self, nullptr);
+
+  // Files dropped on the window: GTK walks up from the widget under the
+  // pointer, so the window takes the drags of the whole Flutter view.
+  self->drop_channel = fl_method_channel_new(
+      messenger, "blackholecast/file_drop", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->drop_channel,
+                                            drop_method_cb, self, nullptr);
+  self->drop_hover_channel = fl_method_channel_new(
+      messenger, "blackholecast/file_drop_hover", FL_METHOD_CODEC(codec));
+  gtk_drag_dest_set(GTK_WIDGET(window), GTK_DEST_DEFAULT_ALL, nullptr, 0,
+                    GDK_ACTION_COPY);
+  gtk_drag_dest_add_uri_targets(GTK_WIDGET(window));
+  g_signal_connect(window, "drag-motion", G_CALLBACK(drag_motion_cb), self);
+  g_signal_connect(window, "drag-leave", G_CALLBACK(drag_leave_cb), self);
+  g_signal_connect(window, "drag-data-received",
+                   G_CALLBACK(drag_data_received_cb), self);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -455,7 +576,10 @@ static void my_application_dispose(GObject* object) {
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->window_channel);
   g_clear_object(&self->open_channel);
+  g_clear_object(&self->drop_channel);
+  g_clear_object(&self->drop_hover_channel);
   g_clear_pointer(&self->pending_open, g_ptr_array_unref);
+  g_clear_pointer(&self->pending_drops, g_ptr_array_unref);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
@@ -471,6 +595,9 @@ static void my_application_class_init(MyApplicationClass* klass) {
 
 static void my_application_init(MyApplication* self) {
   self->pending_open = g_ptr_array_new_with_free_func(g_free);
+  self->pending_drops =
+      g_ptr_array_new_with_free_func(reinterpret_cast<GDestroyNotify>(fl_value_unref));
+  self->next_drop_token = 1;
 }
 
 MyApplication* my_application_new() {

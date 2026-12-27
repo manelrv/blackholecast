@@ -4,18 +4,22 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/desktop_open.dart';
 import '../domain/file_drop.dart';
 import '../domain/local_file_picker.dart';
 import '../state/my_files.dart';
 import '../state/providers.dart';
 import '../ui/my_files/open_my_files.dart';
+import 'opml_open_automation.dart';
 
 /// Imports the files dropped on the window into My files (T6, S2), wherever
 /// in the window they are dropped, through the same controller as "Add
 /// audio": progress, the result notice, and the refusal of a file that is not
 /// an accepted format, naming its extension. My files is shown so the user
-/// sees it (unless it is already on screen). `.opml` and `.zip` files do not come here:
-/// `OpmlOpenAutomation` has them. Sits beside it, around the shell.
+/// sees it (unless it is already on screen). On macOS `.opml` and `.zip` files
+/// do not come here: native hands them to `OpmlOpenAutomation`. On Windows and
+/// Linux they do come here, as paths, and [planDesktopDrop] sends one of them
+/// to the same flow as an opened file. Sits beside it, around the shell.
 class FileDropAutomation extends ConsumerStatefulWidget {
   const FileDropAutomation({super.key, required this.child});
 
@@ -61,10 +65,20 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
     }
     _onHover(false);
     if (files.isEmpty) return;
+    final plan = planDesktopDrop(files);
+    if (plan.refused) {
+      for (final file in files) {
+        source.release(file.token);
+      }
+      return;
+    }
+    final archive = plan.archive;
+    if (archive != null) unawaited(_openArchive(archive));
+    if (plan.others.isEmpty) return;
     // Each import item settles its own delivery, by its token.
     final tokens = <PickedAudio, int>{};
     final items = <PickedAudio>[];
-    for (final file in files) {
+    for (final file in plan.others) {
       final item = PickedAudio(path: file.path, name: _baseName(file.path));
       tokens[item] = file.token;
       items.add(item);
@@ -78,6 +92,17 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
           ),
     );
     openMyFilesOnce(ref, keepOverlays: true);
+  }
+
+  /// The `.opml` or `.zip` of a drop, read here and opened like a file the
+  /// user opened with the app. Reading never throws: a file that cannot be
+  /// read arrives as the failure the flow shows.
+  Future<void> _openArchive(DroppedFile archive) async {
+    final source = _source;
+    final file = await ref.read(openedFileReaderProvider)(archive.path);
+    source.release(archive.token);
+    if (!mounted) return;
+    openIncomingFile(context, ref, file);
   }
 
   @override

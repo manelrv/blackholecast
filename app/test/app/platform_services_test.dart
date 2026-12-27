@@ -143,6 +143,7 @@ void main() {
         openedFiles: true,
         launchArguments: true,
         shareLinks: true,
+        fileDrop: true,
         supportLink: true,
       );
       expect(platformServicesFor(TargetPlatform.linux), s);
@@ -169,6 +170,7 @@ void main() {
         openedFiles: true,
         launchArguments: true,
         shareLinks: true,
+        fileDrop: true,
         supportLink: true,
       );
       expect(platformServicesFor(TargetPlatform.windows), s);

@@ -8,6 +8,23 @@ import '../ui/my_files/incoming_audio.dart';
 import '../ui/opml/opml_flows.dart';
 import '../ui/settings/data_import_flow.dart';
 
+/// Runs the flow a file opened from outside deserves: audio into My files (T5),
+/// a data export ZIP (dropped on a desktop window) into the data import, and
+/// anything else as an OPML file, as opened from Finder.
+void openIncomingFile(
+  BuildContext context,
+  WidgetRef ref,
+  OpenedOpmlFile file,
+) {
+  if (file.audio) {
+    openIncomingAudio(ref, file);
+  } else if (file.fileName.toLowerCase().endsWith('.zip')) {
+    importDroppedArchive(context, ref, file);
+  } else {
+    openOpenedOpmlFile(context, ref, file);
+  }
+}
+
 /// Opens the OPML import preview for every `.opml` file the user opens with
 /// the app from outside (Files, Finder, a file manager, dropped on the macOS
 /// window), the audio files opened or shared to My files (T5), and the data import for a dropped `.zip`: the ones that
@@ -33,16 +50,7 @@ class _OpmlOpenAutomationState extends ConsumerState<OpmlOpenAutomation> {
   void _onFile(OpenedOpmlFile file) {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // A data export ZIP (dropped on the macOS window) starts the data
-      // import; anything else is an OPML file, as opened from Finder.
-      if (file.audio) {
-        // Audio opened or shared (T5): into My files.
-        openIncomingAudio(ref, file);
-      } else if (file.fileName.toLowerCase().endsWith('.zip')) {
-        importDroppedArchive(context, ref, file);
-      } else {
-        openOpenedOpmlFile(context, ref, file);
-      }
+      openIncomingFile(context, ref, file);
     });
     SchedulerBinding.instance.ensureVisualUpdate();
   }

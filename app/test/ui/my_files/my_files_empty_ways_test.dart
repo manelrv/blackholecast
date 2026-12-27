@@ -51,9 +51,12 @@ void main() {
   });
 
   for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
-    test('the ways on $platform are the picker only', () {
+    test('the ways on $platform are the picker and the drop', () {
       final ways = myFilesWays(l10n, platformServicesFor(platform));
-      expect([for (final w in ways) w.title], [l10n.myFilesWayAddTitle]);
+      expect(
+        [for (final w in ways) w.title],
+        [l10n.myFilesWayAddTitle, l10n.myFilesWayDropTitle],
+      );
     });
   }
 

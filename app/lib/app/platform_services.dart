@@ -125,8 +125,9 @@ class PlatformServices {
 
   /// Audio files dragged onto the window reach My files through the
   /// `blackholecast/file_drop` channel, and My files shows its drop zone
-  /// (T6 of `odd/tasks/i42-local-audio.md`). macOS only: Windows and Linux
-  /// have no native drop handler yet (see docs/architecture.md).
+  /// (T6 of `odd/tasks/i42-local-audio.md`). macOS, Windows and Linux; a
+  /// dropped `.opml` or `.zip` is routed by Dart on Windows and Linux (macOS
+  /// native does it).
   final bool fileDrop;
 
   /// Audio opened with the app or shared to it from other apps ("Open with",
@@ -241,7 +242,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
         ios || android || platform == TargetPlatform.macOS || pcDesktop,
     launchArguments: pcDesktop,
     shareLinks: ios || android || platform == TargetPlatform.macOS || pcDesktop,
-    fileDrop: platform == TargetPlatform.macOS,
+    fileDrop: platform == TargetPlatform.macOS || pcDesktop,
     shareIntake: ios || android,
     watchedFolder: android,
     carPlay: ios,

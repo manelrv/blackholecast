@@ -352,11 +352,13 @@ void main() {
   });
 
   group('drop zone', () {
-    test('only macOS takes dropped files', () {
+    test('the three desktops take dropped files', () {
       for (final platform in TargetPlatform.values) {
         expect(
           platformServicesFor(platform).fileDrop,
-          platform == TargetPlatform.macOS,
+          platform == TargetPlatform.macOS ||
+              platform == TargetPlatform.windows ||
+              platform == TargetPlatform.linux,
           reason: '$platform',
         );
       }
@@ -380,17 +382,26 @@ void main() {
       expect(_zone, findsOneWidget);
     });
 
-    for (final platform in [
-      TargetPlatform.android,
-      TargetPlatform.iOS,
-      TargetPlatform.windows,
-      TargetPlatform.linux,
-    ]) {
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
       testWidgets('$platform has no drop zone and no drop line in the empty '
           'state', (tester) async {
         await open(tester, platform: platform, files: const []);
         expect(_zone, findsNothing);
         expect(find.text(l10n.myFilesWayDropTitle), findsNothing);
+      });
+    }
+
+    for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
+      testWidgets('$platform shows the drop zone', (tester) async {
+        await open(tester, platform: platform);
+        expect(_zone, findsOneWidget);
+      });
+
+      testWidgets('$platform lists the drop way in the empty state', (
+        tester,
+      ) async {
+        await open(tester, platform: platform, files: const []);
+        expect(find.text(l10n.myFilesWayDropTitle), findsOneWidget);
       });
     }
 

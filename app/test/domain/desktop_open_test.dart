@@ -1,4 +1,5 @@
 import 'package:blackholecast/domain/desktop_open.dart';
+import 'package:blackholecast/domain/file_drop.dart';
 import 'package:blackholecast/domain/share_link.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -54,6 +55,41 @@ void main() {
       ]) {
         expect(classifyDesktopOpen(arg), isNull, reason: arg);
       }
+    });
+  });
+
+  group('planDesktopDrop', () {
+    DroppedFile f(String path, int token) =>
+        DroppedFile(path: path, token: token);
+
+    test('audio and other files go to My files, none to the archive flow', () {
+      final plan = planDesktopDrop([f('/m/a.mp3', 1), f('/m/b.txt', 2)]);
+      expect(plan.refused, isFalse);
+      expect(plan.archive, isNull);
+      expect(plan.others.map((d) => d.token), [1, 2]);
+    });
+
+    test('one .opml (or .zip) is the archive, the rest keep going to My '
+        'files', () {
+      final plan = planDesktopDrop([
+        f('/m/a.mp3', 1),
+        f(r'C:\m\Podcasts.OPML', 2),
+      ]);
+      expect(plan.refused, isFalse);
+      expect(plan.archive?.token, 2);
+      expect(plan.others.map((d) => d.token), [1]);
+      expect(planDesktopDrop([f('/m/x.zip', 3)]).archive?.token, 3);
+    });
+
+    test('more than one .opml/.zip is refused as a whole, as on macOS', () {
+      final plan = planDesktopDrop([
+        f('/m/a.opml', 1),
+        f('/m/b.zip', 2),
+        f('/m/c.mp3', 3),
+      ]);
+      expect(plan.refused, isTrue);
+      expect(plan.archive, isNull);
+      expect(plan.others, isEmpty);
     });
   });
 }

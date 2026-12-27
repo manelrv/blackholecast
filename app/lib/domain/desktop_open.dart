@@ -3,6 +3,7 @@
 /// dropped on the window. Pure Dart.
 library;
 
+import 'file_drop.dart';
 import 'opml_files.dart';
 import 'share_link.dart';
 
@@ -44,4 +45,31 @@ DesktopOpenItem? classifyDesktopOpen(String arg) {
 bool _isArchivePath(String path) {
   final lower = path.toLowerCase();
   return lower.endsWith('.opml') || lower.endsWith('.zip');
+}
+
+/// A drop split the way the macOS window does (`OpmlOpenBridge.planDrop`): at
+/// most one `.opml` or `.zip` (the [archive], which has its own import flow)
+/// and the [others], which go to My files. More than one `.opml`/`.zip` is
+/// [refused] as a whole.
+class DropPlan {
+  const DropPlan({this.archive, this.others = const [], this.refused = false});
+
+  final DroppedFile? archive;
+  final List<DroppedFile> others;
+  final bool refused;
+}
+
+DropPlan planDesktopDrop(List<DroppedFile> files) {
+  final archives = [
+    for (final file in files)
+      if (_isArchivePath(file.path)) file,
+  ];
+  if (archives.length > 1) return const DropPlan(refused: true);
+  return DropPlan(
+    archive: archives.isEmpty ? null : archives.single,
+    others: [
+      for (final file in files)
+        if (!_isArchivePath(file.path)) file,
+    ],
+  );
 }

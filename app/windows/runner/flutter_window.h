@@ -5,6 +5,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <flutter/method_channel.h>
 #include <flutter/encodable_value.h>
+#include <windows.h>
+#include <shellapi.h>
 
 #include <cstdint>
 #include <memory>
@@ -37,6 +39,10 @@ class FlutterWindow : public Win32Window {
   // Dart asks (lib/data/desktop/desktop_open_channel.dart).
   void OpenArguments(const std::vector<std::string>& arguments);
 
+  // Files dropped on the window (WM_DROPFILES): to Dart over
+  // `blackholecast/file_drop`, as the macOS window does.
+  void HandleDrop(HDROP drop);
+
  protected:
   // Win32Window:
   bool OnCreate() override;
@@ -56,6 +62,10 @@ class FlutterWindow : public Win32Window {
   void HandleOpenCall(
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+  void HandleDropCall(
+      const flutter::MethodCall<flutter::EncodableValue>& call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+  void DeliverDrop(const std::vector<std::string>& paths);
 
   // The project to run.
   flutter::DartProject project_;
@@ -71,6 +81,13 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> open_channel_;
   std::vector<std::string> pending_open_;
   bool open_ready_ = false;
+
+  // `blackholecast/file_drop`: the same for drops (each a list of paths).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> drop_channel_;
+  std::vector<flutter::EncodableValue> pending_drops_;
+  bool drop_ready_ = false;
+  bool drop_declined_ = false;
+  int32_t next_drop_token_ = 1;
 
   // Full screen: the placement to go back to.
   bool full_screen_ = false;

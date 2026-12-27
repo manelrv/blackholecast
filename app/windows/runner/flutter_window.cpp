@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
 
 namespace {
 
@@ -27,8 +28,11 @@ constexpr int kPlayerOnlyHeight = 600;
 // thin because the caption buttons touch the edge.
 constexpr int kTopResizeStrip = 4;
 
-// Bound for what another process hands the window: a forwarded command line.
+// Bounds for what other processes and the user hand the window: a forwarded
+// command line, and a drop.
 constexpr DWORD kMaxForwardedBytes = 64 * 1024;
+constexpr UINT kMaxDroppedFiles = 256;
+constexpr size_t kMaxPendingDrops = 32;
 
 double ScaleOf(HWND hwnd) { return GetDpiForWindow(hwnd) / 96.0; }
 
@@ -49,6 +53,11 @@ LRESULT CALLBACK ViewSubclassProc(HWND hwnd, UINT message, WPARAM wparam,
     if (window->InTopResizeStrip(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam))) {
       return HTTRANSPARENT;
     }
+  }
+  if (message == WM_DROPFILES) {
+    reinterpret_cast<FlutterWindow*>(data)->HandleDrop(
+        reinterpret_cast<HDROP>(wparam));
+    return 0;
   }
   return DefSubclassProc(hwnd, message, wparam, lparam);
 }
@@ -100,6 +109,20 @@ bool FlutterWindow::OnCreate() {
         HandleOpenCall(call, std::move(result));
       });
 
+  // Files dropped on the window: the Flutter view is a child window that
+  // covers the whole client area, so both it and the top-level window accept
+  // them (WM_DROPFILES, handled in ViewSubclassProc and MessageHandler).
+  drop_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "blackholecast/file_drop",
+          &flutter::StandardMethodCodec::GetInstance());
+  drop_channel_->SetMethodCallHandler(
+      [this](const auto& call, auto result) {
+        HandleDropCall(call, std::move(result));
+      });
+  DragAcceptFiles(GetHandle(), TRUE);
+  DragAcceptFiles(flutter_controller_->view()->GetNativeWindow(), TRUE);
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -115,6 +138,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   window_channel_ = nullptr;
   open_channel_ = nullptr;
+  drop_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -156,6 +180,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       OpenArguments(arguments);
       return TRUE;
     }
+
+    case WM_DROPFILES:
+      HandleDrop(reinterpret_cast<HDROP>(wparam));
+      return 0;
 
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
@@ -402,4 +430,68 @@ void FlutterWindow::HandleOpenCall(
   pending_open_.clear();
   open_ready_ = true;
   result->Success(flutter::EncodableValue(pending));
+}
+
+void FlutterWindow::HandleDrop(HDROP drop) {
+  const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+  std::vector<std::string> paths;
+  for (UINT i = 0; i < count && i < kMaxDroppedFiles; ++i) {
+    const UINT length = DragQueryFileW(drop, i, nullptr, 0);
+    std::wstring path(length + 1, L'\0');
+    DragQueryFileW(drop, i, path.data(), length + 1);
+    path.resize(length);
+    const std::string utf8 = Utf8FromUtf16(path.c_str());
+    if (!utf8.empty()) {
+      paths.push_back(utf8);
+    }
+  }
+  DragFinish(drop);
+  DeliverDrop(paths);
+}
+
+// One drop is one `drop` call with `{files: [{path, token}]}`, the macOS
+// window's payload. A path on Windows needs no access to be given back, so
+// `release` does nothing; the tokens only tell deliveries apart.
+void FlutterWindow::DeliverDrop(const std::vector<std::string>& paths) {
+  if (paths.empty() || drop_declined_ || !drop_channel_) {
+    return;
+  }
+  flutter::EncodableList files;
+  for (const std::string& path : paths) {
+    flutter::EncodableMap file;
+    file[flutter::EncodableValue("path")] = flutter::EncodableValue(path);
+    file[flutter::EncodableValue("token")] =
+        flutter::EncodableValue(next_drop_token_++);
+    files.push_back(flutter::EncodableValue(file));
+  }
+  flutter::EncodableMap drop;
+  drop[flutter::EncodableValue("files")] = flutter::EncodableValue(files);
+  if (drop_ready_) {
+    drop_channel_->InvokeMethod(
+        "drop", std::make_unique<flutter::EncodableValue>(drop));
+  } else if (pending_drops_.size() < kMaxPendingDrops) {
+    pending_drops_.push_back(flutter::EncodableValue(drop));
+  }
+}
+
+void FlutterWindow::HandleDropCall(
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  const std::string& method = call.method_name();
+  if (method == "takePending") {
+    flutter::EncodableList pending(pending_drops_.begin(),
+                                   pending_drops_.end());
+    pending_drops_.clear();
+    drop_ready_ = true;
+    result->Success(flutter::EncodableValue(pending));
+  } else if (method == "unavailable") {
+    // The start-up error screen: nobody will take drops.
+    drop_declined_ = true;
+    pending_drops_.clear();
+    result->Success();
+  } else if (method == "release") {
+    result->Success();
+  } else {
+    result->NotImplemented();
+  }
 }
