@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../../domain/desktop_open.dart';
 import '../../domain/opml_files.dart';
+import '../../domain/share_link.dart';
 import '../opml/opened_file_reader.dart';
 
 /// What Windows and Linux tell Dart over the `blackholecast/desktop_open`
@@ -25,10 +26,14 @@ class DesktopOpenChannel {
   final MethodChannel _channel;
   final OpenedFileReader _reader;
   final _files = _Mailbox<OpenedOpmlFile>();
+  final _links = _Mailbox<ShareLink>();
   bool _started = false;
 
   /// The `.opml` and `.zip` files opened with the app.
   IncomingOpmlSource get opml => _OpmlView(this);
+
+  /// The share links opened with the app.
+  IncomingShareSource get share => _ShareView(this);
 
   void _start() {
     if (_started) return;
@@ -57,6 +62,8 @@ class DesktopOpenChannel {
     switch (item) {
       case DesktopOpenFile(:final path):
         _files.add(await _reader(path));
+      case DesktopOpenShare(:final link):
+        _links.add(link);
       case null:
         break;
     }
@@ -71,6 +78,18 @@ class _OpmlView implements IncomingOpmlSource {
   @override
   void listen(void Function(OpenedOpmlFile file) onFile) {
     _owner._files.listen(onFile);
+    _owner._start();
+  }
+}
+
+class _ShareView implements IncomingShareSource {
+  _ShareView(this._owner);
+
+  final DesktopOpenChannel _owner;
+
+  @override
+  void listen(void Function(ShareLink link) onLink) {
+    _owner._links.listen(onLink);
     _owner._start();
   }
 }

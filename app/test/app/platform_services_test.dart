@@ -88,13 +88,11 @@ void main() {
       }
     });
 
-    test('share links reach the app on iOS, Android and macOS only', () {
+    test('share links reach the app on every platform but Fuchsia', () {
       for (final p in TargetPlatform.values) {
         expect(
           platformServicesFor(p).shareLinks,
-          p == TargetPlatform.iOS ||
-              p == TargetPlatform.android ||
-              p == TargetPlatform.macOS,
+          p != TargetPlatform.fuchsia,
           reason: '$p',
         );
       }
@@ -144,6 +142,7 @@ void main() {
         ctrlShortcuts: true,
         openedFiles: true,
         launchArguments: true,
+        shareLinks: true,
         supportLink: true,
       );
       expect(platformServicesFor(TargetPlatform.linux), s);
@@ -169,6 +168,7 @@ void main() {
         ctrlShortcuts: true,
         openedFiles: true,
         launchArguments: true,
+        shareLinks: true,
         supportLink: true,
       );
       expect(platformServicesFor(TargetPlatform.windows), s);

@@ -4,6 +4,7 @@
 library;
 
 import 'opml_files.dart';
+import 'share_link.dart';
 
 /// Reads the file at a path the OS gave the app (a command-line argument or a
 /// drop) the way the native "open with" bridges of the other platforms do:
@@ -23,10 +24,22 @@ final class DesktopOpenFile extends DesktopOpenItem {
   final String path;
 }
 
-/// What [classifyDesktopOpen] makes of one command-line argument: a file to
-/// import, or null for anything else (flags, other files), which is ignored.
-DesktopOpenItem? classifyDesktopOpen(String arg) =>
-    _isArchivePath(arg) ? DesktopOpenFile(arg) : null;
+/// A share link (D55): `blackholecast://share/<code>`, which the share page's
+/// "Open" button uses, or the `https://share.blackholecast.com/<code>` URL.
+final class DesktopOpenShare extends DesktopOpenItem {
+  const DesktopOpenShare(this.link);
+
+  final ShareLink link;
+}
+
+/// What [classifyDesktopOpen] makes of one command-line argument: a share
+/// link, a file to import, or null for anything else (flags, other files,
+/// other links), which is ignored.
+DesktopOpenItem? classifyDesktopOpen(String arg) {
+  final link = parseShareLink(arg);
+  if (link != null) return DesktopOpenShare(link);
+  return _isArchivePath(arg) ? DesktopOpenFile(arg) : null;
+}
 
 bool _isArchivePath(String path) {
   final lower = path.toLowerCase();

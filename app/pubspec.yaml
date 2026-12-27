@@ -155,6 +155,9 @@ msix_config:
   # Double-clicking an .opml file starts the app with its path as an argument
   # (windows/runner/main.cpp forwards it to a running instance).
   file_extension: .opml
+  # The share page's "Open" button links blackholecast://share/<code>; the
+  # program starts with that URL as an argument.
+  protocol_activation: blackholecast
   # Default for a bare `dart run msix:create`; the scripts pass --architecture.
   architecture: arm64
   languages: en-us, es-es, ca-es

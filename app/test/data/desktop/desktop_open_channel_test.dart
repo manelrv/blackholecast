@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:blackholecast/data/desktop/desktop_open_channel.dart';
 import 'package:blackholecast/domain/opml_files.dart';
+import 'package:blackholecast/domain/share_link.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -98,4 +99,40 @@ void main() {
     channel.opml.listen((_) {});
     await pumpEventQueue();
   });
+
+  test('share links: kept from a cold start and forwarded by a second '
+      'launch, each to the share listener only', () async {
+    pending = ['blackholecast://share/abcd2345x', '/home/ana/a.opml'];
+    final channel = make();
+    final files = <OpenedOpmlFile>[];
+    final links = <ShareLink>[];
+    channel.opml.listen(files.add);
+    channel.share.listen(links.add);
+    await pumpEventQueue();
+    expect(links, [const ShareLink('abcd2345x')]);
+    expect(files.map((f) => f.fileName), ['a.opml']);
+
+    await nativeOpen('https://share.blackholecast.com/wxyz6789k?t=30');
+    await pumpEventQueue();
+    expect(
+      links.last,
+      const ShareLink('wxyz6789k', startAt: Duration(seconds: 30)),
+    );
+    expect(files, hasLength(1));
+    expect(takeCalls, 1, reason: 'one takePending for both kinds');
+  });
+
+  test(
+    'a link that arrives before the share listener exists waits for it',
+    () async {
+      pending = ['blackholecast://share/abcd2345x'];
+      final channel = make();
+      channel.opml.listen((_) {});
+      await pumpEventQueue();
+
+      final links = <ShareLink>[];
+      channel.share.listen(links.add);
+      expect(links, [const ShareLink('abcd2345x')]);
+    },
+  );
 }

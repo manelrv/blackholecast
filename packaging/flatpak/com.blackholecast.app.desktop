@@ -7,6 +7,6 @@ Exec=blackholecast %U
 Icon=com.blackholecast.app
 Terminal=false
 Categories=AudioVideo;Audio;Player;
-MimeType=text/x-opml+xml;text/x-opml;
+MimeType=text/x-opml+xml;text/x-opml;x-scheme-handler/blackholecast;
 Keywords=podcast;podcasts;audio;rss;feed;
 StartupWMClass=com.blackholecast.app
