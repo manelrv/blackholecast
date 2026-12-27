@@ -222,7 +222,7 @@ void main() {
         'Ciencia',
         'Sociedad y cultura',
         'Tecnología',
-        'Arte',
+        'Artes',
         'Comedia',
         'Deportes',
         'Educación',

@@ -25,12 +25,23 @@ String discoverAge(AppLocalizations l10n, Duration age) {
   return l10n.discoverAgeDays(age.inDays);
 }
 
-/// The directory's category name as shown in [languageCode] (`en`, `es`, `ca`):
-/// "Arts-Books" reads "Arts · Books" in English and "Artes · Libros" in
-/// Spanish; a name the app has no translation for stays as the directory
-/// spells it. Only for display: matching uses the canonical name.
-String discoverCategoryName(String name, String languageCode) =>
-    localizedCategoryName(name, languageCode);
+/// The directory's category name as shown in the app's language: "Arts-Books"
+/// reads "Arts · Books" in English and "Artes · Libros" in Spanish. A top-level
+/// category reads as its Discover grid tile ([discoverRootName]); a name the
+/// app has no translation for stays as the directory spells it. Only for
+/// display: matching uses the canonical name.
+String discoverCategoryName(AppLocalizations l10n, String name) =>
+    localizedCategoryName(
+      name,
+      l10n.localeName,
+      rootName: (level) {
+        final lower = level.trim().toLowerCase();
+        for (final c in DiscoverRootCategory.values) {
+          if (c.name.toLowerCase() == lower) return discoverRootName(l10n, c);
+        }
+        return null;
+      },
+    );
 
 /// Why a "For you" row is there, as the line under it, and the name inside it
 /// that is set in bold.
@@ -42,8 +53,7 @@ String discoverCategoryName(String name, String languageCode) =>
     text: l10n.discoverBecauseYouFollow(
       followed.title,
       [
-        for (final c in categories.take(2))
-          discoverCategoryName(c, l10n.localeName),
+        for (final c in categories.take(2)) discoverCategoryName(l10n, c),
         if (language != null) discoverLanguageName(language),
       ].join(', '),
     ),

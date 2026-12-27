@@ -56,6 +56,21 @@ bool hasUnaccentedPodcast(String message) =>
     _word.hasMatch(_visibleText(message));
 
 void main() {
+  test('no Catalan What\'s New entry has "podcast" without the accent', () {
+    final offenders = <String>[];
+    for (final f in Directory(
+      'assets/whats_new',
+    ).listSync().whereType<File>()) {
+      final json = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+      for (final line in (json['ca'] as List? ?? const [])) {
+        if (hasUnaccentedPodcast(line as String)) {
+          offenders.add('${f.uri.pathSegments.last}: $line');
+        }
+      }
+    }
+    expect(offenders, isEmpty);
+  });
+
   test('no app_ca.arb value has "podcast" without the accent', () {
     final arb = jsonDecode(
       File('lib/l10n/arb/app_ca.arb').readAsStringSync(),

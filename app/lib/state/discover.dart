@@ -7,7 +7,6 @@ import '../data/discover/server_discover_api.dart';
 import '../data/discover/settings_discover_cache.dart';
 import '../domain/discover.dart';
 import '../domain/discover_ranking.dart';
-import '../domain/discovery.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../domain/search_repository.dart';
@@ -49,11 +48,6 @@ final personPodcastsProvider =
       (ref, name) =>
           ref.watch(discoverRepositoryProvider).podcastsOfPerson(name),
     );
-
-/// The first clip of the newest episodes of the followed podcasts.
-final recentSoundbitesProvider = StreamProvider<List<SoundbiteEntry>>(
-  (ref) => ref.watch(discoveryRepositoryProvider).watchRecentSoundbites(),
-);
 
 /// The category names of the followed podcasts, by feed URL.
 final feedCategoriesProvider = StreamProvider<Map<Uri, List<String>>>(
@@ -228,11 +222,6 @@ class DiscoverController extends Notifier<DiscoverState> {
   Future<void> selectLanguage(String? language) async {
     state = state.copyWith(language: () => language);
     await Future.wait([_reload(inline: true), _loadNewShows()]);
-  }
-
-  Future<void> selectCategory(int? category) async {
-    state = state.copyWith(category: () => category);
-    await _reload(inline: true);
   }
 
   /// Asks the directory again for the chosen selection (Retry).
