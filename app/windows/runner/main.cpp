@@ -12,25 +12,6 @@
 #include "flutter_window.h"
 #include "utils.h"
 
-// One instance (S17) per installed copy of the program. The mutex is per user
-// session and lives as long as the process; its handle is never closed. Its
-// name ends with a hash of this executable's path: the Store package and the
-// sideload test package (different folders, same window class and title) each
-// get their own mutex, so one never takes the other for a running instance.
-// (An update that moves the program to a new folder starts a new name; the
-// old version is closed by the update.)
-static std::wstring SingleInstanceMutexName() {
-  wchar_t path[32768];
-  const DWORD length = ::GetModuleFileNameW(nullptr, path, 32768);
-  unsigned long long hash = 1469598103934665603ULL;  // FNV-1a, 64 bits
-  for (DWORD i = 0; i < length; ++i) {
-    hash ^= static_cast<unsigned long long>(::towlower(path[i]));
-    hash *= 1099511628211ULL;
-  }
-  wchar_t suffix[17];
-  ::swprintf(suffix, 17, L"%016llx", hash);
-  return std::wstring(L"Local\\com.blackholecast.app.SingleInstance.") + suffix;
-}
 static const wchar_t kWindowClass[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 static const wchar_t kWindowTitle[] = L"BlackholeCast";
 
@@ -40,6 +21,37 @@ static void Log(const wchar_t *message) {
   ::OutputDebugStringW(L"BlackholeCast single instance: ");
   ::OutputDebugStringW(message);
   ::OutputDebugStringW(L"\n");
+}
+
+// One instance (S17) per installed copy of the program. The mutex is per user
+// session and lives as long as the process; its handle is never closed. Its
+// name ends with a hash of this executable's path: the Store package and the
+// sideload test package (different folders, same window class and title) each
+// get their own mutex, so one never takes the other for a running instance.
+// (An update that moves the program to a new folder starts a new name; the
+// old version is closed by the update.) The guarantee is per path: two
+// versions of the same package running at once would hold different mutexes.
+// When the path cannot be read whole (the call fails, or the buffer is too
+// small and the path is cut) the fixed name without a hash is used, which is
+// the behaviour from before the hash, and the reason is logged.
+static std::wstring SingleInstanceMutexName() {
+  const std::wstring fixed = L"Local\\com.blackholecast.app.SingleInstance";
+  std::vector<wchar_t> path(32768);
+  const DWORD size = static_cast<DWORD>(path.size());
+  const DWORD length = ::GetModuleFileNameW(nullptr, path.data(), size);
+  if (length == 0 || length >= size) {
+    Log(L"the executable path could not be read whole; fixed mutex name");
+    return fixed;
+  }
+  // FNV-1a, 64 bits: the standard offset basis and prime.
+  unsigned long long hash = 14695981039346656037ULL;
+  for (DWORD i = 0; i < length; ++i) {
+    hash ^= static_cast<unsigned long long>(::towlower(path[i]));
+    hash *= 1099511628211ULL;
+  }
+  wchar_t suffix[17];
+  ::swprintf(suffix, 17, L"%016llx", hash);
+  return fixed + L"." + suffix;
 }
 
 // True when |window| belongs to a process running the same executable as
@@ -90,13 +102,15 @@ static HWND FindOurWindow() {
 // without the app, so a window of our own is looked for: one found means
 // another instance, none means this is the first.
 static bool AnotherInstanceRuns() {
-  HANDLE mutex = ::CreateMutexW(nullptr, FALSE,
-                                SingleInstanceMutexName().c_str());
+  const std::wstring name = SingleInstanceMutexName();
+  HANDLE mutex = ::CreateMutexW(nullptr, FALSE, name.c_str());
+  // Read at once: nothing between the call and here may change it.
+  const DWORD error = ::GetLastError();
   if (mutex == nullptr) {
     Log(L"the instance mutex could not be created; looking for our window");
     return FindOurWindow() != nullptr;
   }
-  return ::GetLastError() == ERROR_ALREADY_EXISTS;
+  return error == ERROR_ALREADY_EXISTS;
 }
 
 // True when |argument| starts with a URL scheme (two or more characters
