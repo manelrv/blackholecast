@@ -75,6 +75,19 @@ void main() {
       expect(platformServicesFor(TargetPlatform.macOS), s);
     });
 
+    test('.opml files opened from the OS reach the app on every platform '
+        'but Fuchsia; the command-line route is Windows and Linux only', () {
+      for (final p in TargetPlatform.values) {
+        final pc = p == TargetPlatform.linux || p == TargetPlatform.windows;
+        expect(platformServicesFor(p).launchArguments, pc, reason: '$p');
+        expect(
+          platformServicesFor(p).openedFiles,
+          p != TargetPlatform.fuchsia,
+          reason: '$p',
+        );
+      }
+    });
+
     test('share links reach the app on iOS, Android and macOS only', () {
       for (final p in TargetPlatform.values) {
         expect(
@@ -129,6 +142,8 @@ void main() {
         autoTranscription: true,
         clientDecorations: true,
         ctrlShortcuts: true,
+        openedFiles: true,
+        launchArguments: true,
         supportLink: true,
       );
       expect(platformServicesFor(TargetPlatform.linux), s);
@@ -152,6 +167,8 @@ void main() {
         autoTranscription: true,
         clientDecorations: true,
         ctrlShortcuts: true,
+        openedFiles: true,
+        launchArguments: true,
         supportLink: true,
       );
       expect(platformServicesFor(TargetPlatform.windows), s);

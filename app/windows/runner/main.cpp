@@ -4,6 +4,8 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <string>
+#include <vector>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -29,6 +31,33 @@ static void Log(const wchar_t *message) {
   ::OutputDebugStringW(L"\n");
 }
 
+// Sends this launch's command-line arguments (a double-clicked .opml file, a
+// blackholecast:// link: the MSIX file type and protocol registrations start
+// the program with them) to the running instance's window as WM_COPYDATA;
+// FlutterWindow::MessageHandler keeps them for Dart. SendMessageTimeout waits
+// for the other process to take the message, and gives up on one that does
+// not answer. Both instances run as the same user, so the message crosses no
+// integrity boundary.
+static void ForwardArguments(HWND existing) {
+  const std::vector<std::string> arguments = GetCommandLineArguments();
+  if (arguments.empty()) {
+    return;
+  }
+  std::string payload;
+  for (const std::string &argument : arguments) {
+    payload.append(argument);
+    payload.push_back('\0');
+  }
+  COPYDATASTRUCT data = {kForwardedArgumentsId,
+                         static_cast<DWORD>(payload.size()), payload.data()};
+  DWORD_PTR ignored = 0;
+  if (::SendMessageTimeoutW(existing, WM_COPYDATA, 0,
+                            reinterpret_cast<LPARAM>(&data), SMTO_ABORTIFHUNG,
+                            5000, &ignored) == 0) {
+    Log(L"the running instance did not take the arguments");
+  }
+}
+
 // Brings the running instance's window to the front, restoring it when
 // minimized. This process was just started by the user, so it is the one
 // that holds the right to take the foreground: the call is made here, not by
@@ -46,6 +75,7 @@ static void BringExistingWindowToFront() {
       ::Sleep(100);
       continue;
     }
+    ForwardArguments(existing);
     if (!::IsWindowVisible(existing)) {
       Log(L"the existing window is not shown yet; left alone");
       return;
@@ -91,9 +121,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
+  // The window gives the arguments to Dart (an .opml file or a link the app
+  // was started with) once Dart asks for them.
+  const std::vector<std::string> launch_arguments = command_line_arguments;
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
+  window.OpenArguments(launch_arguments);
   // 1280x720 dp, centred on the work area of the primary monitor (smaller if
   // the screen is).
   const POINT zero = {0, 0};

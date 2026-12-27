@@ -28,6 +28,7 @@ class PlatformServices {
     this.clientDecorations = false,
     this.ctrlShortcuts = false,
     this.openedFiles = false,
+    this.launchArguments = false,
     this.shareLinks = false,
     this.fileDrop = false,
     this.shareIntake = false,
@@ -105,8 +106,15 @@ class PlatformServices {
 
   /// `.opml` files opened with the app from outside (Files, Finder, file
   /// managers) reach it through the `blackholecast/opml_open` channel (iOS,
-  /// macOS, Android).
+  /// macOS, Android), or as command-line arguments through
+  /// [launchArguments] (Windows, Linux).
   final bool openedFiles;
+
+  /// The runner hands the app its command-line arguments, and those of a
+  /// second launch it forwards to the running instance, through the
+  /// `blackholecast/desktop_open` channel (Windows, Linux): how a
+  /// double-clicked `.opml` file and a `blackholecast://` link arrive there.
+  final bool launchArguments;
 
   /// Share links (`https://share.blackholecast.com/<code>`, and
   /// `blackholecast://share/<code>`) opened with the app reach it through the
@@ -164,6 +172,7 @@ class PlatformServices {
       other.clientDecorations == clientDecorations &&
       other.ctrlShortcuts == ctrlShortcuts &&
       other.openedFiles == openedFiles &&
+      other.launchArguments == launchArguments &&
       other.shareLinks == shareLinks &&
       other.fileDrop == fileDrop &&
       other.shareIntake == shareIntake &&
@@ -190,6 +199,7 @@ class PlatformServices {
     clientDecorations,
     ctrlShortcuts,
     openedFiles,
+    launchArguments,
     shareLinks,
     fileDrop,
     shareIntake,
@@ -225,7 +235,9 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     lowBatteryGate: platform == TargetPlatform.macOS,
     clientDecorations: pcDesktop,
     ctrlShortcuts: pcDesktop,
-    openedFiles: ios || android || platform == TargetPlatform.macOS,
+    openedFiles:
+        ios || android || platform == TargetPlatform.macOS || pcDesktop,
+    launchArguments: pcDesktop,
     shareLinks: ios || android || platform == TargetPlatform.macOS,
     fileDrop: platform == TargetPlatform.macOS,
     shareIntake: ios || android,

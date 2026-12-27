@@ -13,6 +13,14 @@ struct _MyApplication {
   FlMethodChannel* window_channel;
   GtkWindow* window;
 
+  // The `blackholecast/desktop_open` channel (lib/data/desktop/
+  // desktop_open_channel.dart): the files and links of the command line, from
+  // this launch and from later ones. What arrives before Dart calls
+  // `takePending` waits in pending_open.
+  FlMethodChannel* open_channel;
+  GPtrArray* pending_open;  // gchar*
+  gboolean open_ready;
+
   // Player-only mode: the size to go back to, and whether the window was
   // maximized before it shrank.
   gboolean player_only;
@@ -252,6 +260,41 @@ static void set_window_icon(GtkWindow* window) {
   }
 }
 
+// Hands one command-line argument (a file path or a link) to Dart, or keeps it
+// until Dart asks.
+static void deliver_open(MyApplication* self, const gchar* argument) {
+  if (self->open_ready && self->open_channel != nullptr) {
+    g_autoptr(FlValue) value = fl_value_new_string(argument);
+    fl_method_channel_invoke_method(self->open_channel, "open", value, nullptr,
+                                    nullptr, nullptr);
+  } else {
+    g_ptr_array_add(self->pending_open, g_strdup(argument));
+  }
+}
+
+// `takePending` returns, once, what arrived before Dart was ready and marks
+// Dart as listening.
+static void open_method_cb(FlMethodChannel* channel, FlMethodCall* call,
+                           gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(fl_method_call_get_name(call), "takePending") == 0) {
+    g_autoptr(FlValue) pending = fl_value_new_list();
+    for (guint i = 0; i < self->pending_open->len; i++) {
+      fl_value_append_take(
+          pending,
+          fl_value_new_string(
+              static_cast<const gchar*>(g_ptr_array_index(self->pending_open, i))));
+    }
+    g_ptr_array_set_size(self->pending_open, 0);
+    self->open_ready = TRUE;
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(pending));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(call, response, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -321,7 +364,31 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(self->window_channel,
                                             window_method_cb, self, nullptr);
 
+  FlBinaryMessenger* messenger =
+      fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  self->open_channel = fl_method_channel_new(
+      messenger, "blackholecast/desktop_open", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->open_channel, open_method_cb,
+                                            self, nullptr);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
+}
+
+// Implements GApplication::open: the files and links on the command line, of
+// this launch or of a later one forwarded here by GApplication.
+static void my_application_open(GApplication* application, GFile** files,
+                                gint n_files, const gchar* hint) {
+  MyApplication* self = MY_APPLICATION(application);
+  // The window first: created on a first launch, presented when it exists.
+  g_application_activate(application);
+  for (gint i = 0; i < n_files; i++) {
+    g_autofree gchar* argument = g_file_is_native(files[i])
+                                     ? g_file_get_path(files[i])
+                                     : g_file_get_uri(files[i]);
+    if (argument != nullptr) {
+      deliver_open(self, argument);
+    }
+  }
 }
 
 // Implements GApplication::local_command_line.
@@ -342,7 +409,23 @@ static gboolean my_application_local_command_line(GApplication* application,
   if (g_application_get_is_remote(application)) {
     g_message("Another instance is running: asking it to show its window");
   }
-  g_application_activate(application);
+  // Files and links on the command line (%U of the .desktop file) are opened
+  // by the running instance, this one when it is the first (`open` below);
+  // with none this is a plain launch. Arguments become GFiles here so that a
+  // relative path means what it meant where the user typed it, not in the
+  // running instance's folder.
+  g_autoptr(GPtrArray) files = g_ptr_array_new_with_free_func(g_object_unref);
+  for (gchar** argument = *arguments + 1; *argument != nullptr; argument++) {
+    if ((*argument)[0] != '\0') {
+      g_ptr_array_add(files, g_file_new_for_commandline_arg(*argument));
+    }
+  }
+  if (files->len > 0) {
+    g_application_open(application, reinterpret_cast<GFile**>(files->pdata),
+                       files->len, "");
+  } else {
+    g_application_activate(application);
+  }
   *exit_status = 0;
 
   return TRUE;
@@ -371,11 +454,14 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->window_channel);
+  g_clear_object(&self->open_channel);
+  g_clear_pointer(&self->pending_open, g_ptr_array_unref);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
 static void my_application_class_init(MyApplicationClass* klass) {
   G_APPLICATION_CLASS(klass)->activate = my_application_activate;
+  G_APPLICATION_CLASS(klass)->open = my_application_open;
   G_APPLICATION_CLASS(klass)->local_command_line =
       my_application_local_command_line;
   G_APPLICATION_CLASS(klass)->startup = my_application_startup;
@@ -383,7 +469,9 @@ static void my_application_class_init(MyApplicationClass* klass) {
   G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
 }
 
-static void my_application_init(MyApplication* self) {}
+static void my_application_init(MyApplication* self) {
+  self->pending_open = g_ptr_array_new_with_free_func(g_free);
+}
 
 MyApplication* my_application_new() {
   // Set the program name to the application ID, which helps various systems
@@ -394,5 +482,5 @@ MyApplication* my_application_new() {
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_DEFAULT_FLAGS, nullptr));
+                                     G_APPLICATION_HANDLES_OPEN, nullptr));
 }

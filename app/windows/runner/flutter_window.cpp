@@ -27,6 +27,9 @@ constexpr int kPlayerOnlyHeight = 600;
 // thin because the caption buttons touch the edge.
 constexpr int kTopResizeStrip = 4;
 
+// Bound for what another process hands the window: a forwarded command line.
+constexpr DWORD kMaxForwardedBytes = 64 * 1024;
+
 double ScaleOf(HWND hwnd) { return GetDpiForWindow(hwnd) / 96.0; }
 
 // Thickness of the resize frame of a window, in pixels.
@@ -87,6 +90,16 @@ bool FlutterWindow::OnCreate() {
         HandleWindowCall(call, std::move(result));
       });
 
+  open_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "blackholecast/desktop_open",
+          &flutter::StandardMethodCodec::GetInstance());
+  open_channel_->SetMethodCallHandler(
+      [this](const auto& call, auto result) {
+        HandleOpenCall(call, std::move(result));
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -101,6 +114,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   window_channel_ = nullptr;
+  open_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -123,6 +137,26 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    // The command line of a second launch, forwarded by main.cpp.
+    case WM_COPYDATA: {
+      const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+      if (data == nullptr || data->dwData != kForwardedArgumentsId ||
+          data->lpData == nullptr || data->cbData > kMaxForwardedBytes) {
+        break;
+      }
+      const char* text = static_cast<const char*>(data->lpData);
+      std::vector<std::string> arguments;
+      size_t start = 0;
+      for (size_t i = 0; i < data->cbData; ++i) {
+        if (text[i] == '\0') {
+          arguments.emplace_back(text + start, i - start);
+          start = i + 1;
+        }
+      }
+      OpenArguments(arguments);
+      return TRUE;
+    }
+
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
@@ -336,4 +370,36 @@ void FlutterWindow::HandleWindowCall(
     return;
   }
   result->Success();
+}
+
+void FlutterWindow::OpenArguments(const std::vector<std::string>& arguments) {
+  for (const std::string& argument : arguments) {
+    if (argument.empty()) {
+      continue;
+    }
+    if (open_ready_ && open_channel_) {
+      open_channel_->InvokeMethod(
+          "open", std::make_unique<flutter::EncodableValue>(argument));
+    } else {
+      pending_open_.push_back(argument);
+    }
+  }
+}
+
+// `takePending` returns, once, what arrived before Dart was ready and marks
+// Dart as listening.
+void FlutterWindow::HandleOpenCall(
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() != "takePending") {
+    result->NotImplemented();
+    return;
+  }
+  flutter::EncodableList pending;
+  for (const std::string& argument : pending_open_) {
+    pending.push_back(flutter::EncodableValue(argument));
+  }
+  pending_open_.clear();
+  open_ready_ = true;
+  result->Success(flutter::EncodableValue(pending));
 }

@@ -6,9 +6,16 @@
 #include <flutter/method_channel.h>
 #include <flutter/encodable_value.h>
 
+#include <cstdint>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "win32_window.h"
+
+// Marks a WM_COPYDATA message as the command-line arguments of a second launch
+// (see main.cpp): the data is each argument in UTF-8 followed by a NUL.
+constexpr ULONG_PTR kForwardedArgumentsId = 0x42484341;
 
 // A window that hosts a Flutter view and has no title bar: the app's own
 // header bar is the top of the window and draws the caption buttons. The
@@ -24,6 +31,11 @@ class FlutterWindow : public Win32Window {
   // Whether |x|, |y| (screen pixels) are in the thin strip along the top edge
   // that resizes the window, which the Flutter view covers.
   bool InTopResizeStrip(int x, int y);
+
+  // Hands command-line arguments (this process's own, or those of a second
+  // launch) to Dart over `blackholecast/desktop_open`, or keeps them until
+  // Dart asks (lib/data/desktop/desktop_open_channel.dart).
+  void OpenArguments(const std::vector<std::string>& arguments);
 
  protected:
   // Win32Window:
@@ -41,6 +53,9 @@ class FlutterWindow : public Win32Window {
   void SetPlayerOnly(bool on);
   void SetFullScreen(bool on);
   void NotifyMaximized();
+  void HandleOpenCall(
+      const flutter::MethodCall<flutter::EncodableValue>& call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
   // The project to run.
   flutter::DartProject project_;
@@ -50,6 +65,12 @@ class FlutterWindow : public Win32Window {
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
+
+  // `blackholecast/desktop_open`: arguments that arrived before Dart called
+  // `takePending` wait here; afterwards they go out at once.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> open_channel_;
+  std::vector<std::string> pending_open_;
+  bool open_ready_ = false;
 
   // Full screen: the placement to go back to.
   bool full_screen_ = false;
