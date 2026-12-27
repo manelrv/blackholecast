@@ -189,7 +189,7 @@ Everything not built yet lives here, in one list: roadmap items, ideas and follo
 
 **Technical follow-ups**
 
-- **TLS on a fresh Windows:** Windows installs some root certificates only when a system component first needs them, and Dart's TLS does not trigger that, so a first download from some hosts can fail. Plan: verify the server's chain with Windows itself when Dart rejects it.
+- **TLS on a fresh Windows (done):** Windows installs some root certificates only when a system component first needs them, and Dart's TLS does not trigger that, so a first download from some hosts could fail. On Windows only, when Dart rejects a certificate, the app asks Windows to build and verify the chain for that exact host (server authentication, no revocation check) and accepts only if Windows says it is valid; any error refuses. Covers feeds, APIs, covers and downloads; audio streaming uses Windows' own trust. Details in `docs/architecture.md` (Windows, TLS roots). Still to confirm on real hardware: a Windows x64 machine with a fresh install.
 - **Flatpak:** the manifest in `packaging/flatpak/` has never been built.
 - **Untested on real hardware:** Linux on x86-64 and Windows on x64.
 - **macOS Developer ID / DMG:** `tool/macos_dmg.sh` builds a hardened runtime, Developer ID signed, notarized and stapled DMG (architecture.md, macOS privacy manifest and Mac App Store). The Mac App Store (D40) stays the first channel. The DMG app has no universal links for share links (they open in the browser), because that needs a provisioning profile; archived builds keep the engine symbols since PR #154.
