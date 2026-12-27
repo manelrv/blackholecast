@@ -65,6 +65,45 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
     }
     _onHover(false);
     if (files.isEmpty) return;
+    // Windows and Linux hand over plain paths of whatever was dropped: a drop
+    // over the limit is refused whole, and what is not a regular file (a
+    // folder, a device) is given back before anything is imported or read.
+    // macOS native has already sorted its drops.
+    if (ref.read(platformServicesProvider).launchArguments) {
+      if (files.length > maxDesktopDropFiles) {
+        for (final file in files) {
+          source.release(file.token);
+        }
+        return;
+      }
+      unawaited(_screenThenRoute(files));
+      return;
+    }
+    _route(files);
+  }
+
+  Future<void> _screenThenRoute(List<DroppedFile> files) async {
+    final source = _source;
+    final isFile = ref.read(regularFileCheckProvider);
+    final regular = <DroppedFile>[];
+    for (final file in files) {
+      if (await isFile(file.path)) {
+        regular.add(file);
+      } else {
+        source.release(file.token);
+      }
+    }
+    if (!mounted) {
+      for (final file in regular) {
+        source.release(file.token);
+      }
+      return;
+    }
+    if (regular.isNotEmpty) _route(regular);
+  }
+
+  void _route(List<DroppedFile> files) {
+    final source = _source;
     final plan = planDesktopDrop(files);
     if (plan.refused) {
       for (final file in files) {

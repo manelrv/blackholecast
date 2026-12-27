@@ -103,6 +103,10 @@ class DropPlan {
   final bool refused;
 }
 
+/// The most files a Windows or Linux drop may hold; a bigger one is refused
+/// whole by native code and by the automation.
+const maxDesktopDropFiles = 256;
+
 DropPlan planDesktopDrop(List<DroppedFile> files) {
   final archives = [
     for (final file in files)

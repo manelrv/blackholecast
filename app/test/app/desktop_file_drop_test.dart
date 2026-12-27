@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:blackholecast/domain/opml_files.dart';
+import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/my_files/my_files_screen.dart';
@@ -25,6 +26,7 @@ const _opml = '''<?xml version="1.0"?>
 Future<(FakeFileDropSource, FakeLocalFileLibrary, List<String>)> _pump(
   WidgetTester tester, {
   Map<String, OpenedOpmlFile> files = const {},
+  bool Function(String path)? isFile,
 }) async {
   final drop = FakeFileDropSource();
   final library = FakeLocalFileLibrary();
@@ -34,6 +36,12 @@ Future<(FakeFileDropSource, FakeLocalFileLibrary, List<String>)> _pump(
     FakePodcastRepository(),
     localFiles: library,
     overrides: [
+      platformServicesProvider.overrideWithValue(
+        platformServicesFor(TargetPlatform.windows),
+      ),
+      regularFileCheckProvider.overrideWithValue(
+        (path) async => isFile?.call(path) ?? true,
+      ),
       fileDropSourceProvider.overrideWithValue(drop),
       openedFileReaderProvider.overrideWithValue((path) async {
         read.add(path);
@@ -125,5 +133,75 @@ void main() {
     expect(find.text(l10n.importAllErrorUnreadable), findsOneWidget);
     expect(library.imported, isEmpty);
     expect(find.byType(MyFilesScreen), findsNothing);
+  });
+
+  testWidgets('a directory in a drop is given back and never imported or '
+      'read', (tester) async {
+    final (drop, library, read) = await _pump(
+      tester,
+      isFile: (path) => !path.endsWith('Folder') && !path.endsWith('x.opml'),
+    );
+    drop.drop(['/m/One.mp3', '/m/Folder', '/m/x.opml']);
+    await tester.pumpAndSettle();
+
+    expect(library.imported, ['One.mp3']);
+    expect(read, isEmpty);
+    expect(find.text(l10n.opmlImportTitle), findsNothing);
+    expect(
+      drop.released,
+      unorderedEquals([
+        drop.tokenOf('/m/One.mp3'),
+        drop.tokenOf('/m/Folder'),
+        drop.tokenOf('/m/x.opml'),
+      ]),
+    );
+  });
+
+  testWidgets('a drop of only non-files does nothing', (tester) async {
+    final (drop, library, _) = await _pump(tester, isFile: (_) => false);
+    drop.drop(['/m/Folder']);
+    await tester.pumpAndSettle();
+    expect(library.imported, isEmpty);
+    expect(find.byType(MyFilesScreen), findsNothing);
+    expect(drop.released, [1]);
+  });
+
+  testWidgets('a drop of more than 256 files is refused as a whole, not '
+      'cut', (tester) async {
+    final (drop, library, read) = await _pump(tester);
+    drop.drop([for (var i = 0; i < 257; i++) '/m/f$i.mp3']);
+    await tester.pumpAndSettle();
+    expect(library.imported, isEmpty);
+    expect(read, isEmpty);
+    expect(drop.released, hasLength(257));
+
+    drop.drop([for (var i = 0; i < 256; i++) '/m/g$i.mp3']);
+    await tester.pumpAndSettle();
+    expect(library.imported, hasLength(256));
+  });
+
+  testWidgets('two early drops with one archive each both open: they are '
+      'not merged into one refused drop', (tester) async {
+    final drop = FakeFileDropSource();
+    final read = <String>[];
+    await pumpApp(
+      tester,
+      FakePodcastRepository(),
+      overrides: [
+        platformServicesProvider.overrideWithValue(
+          platformServicesFor(TargetPlatform.windows),
+        ),
+        regularFileCheckProvider.overrideWithValue((_) async => true),
+        fileDropSourceProvider.overrideWithValue(drop),
+        openedFileReaderProvider.overrideWithValue((path) async {
+          read.add(path);
+          return _opmlFile(path.split('/').last);
+        }),
+      ],
+    );
+    drop.dropEarly(['/m/a.opml']);
+    drop.dropEarly(['/m/b.opml']);
+    await tester.pumpAndSettle();
+    expect(read, ['/m/a.opml', '/m/b.opml']);
   });
 }

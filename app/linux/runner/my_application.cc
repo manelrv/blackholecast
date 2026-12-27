@@ -346,9 +346,14 @@ static void drag_data_received_cb(GtkWidget* widget, GdkDragContext* context,
   if (uris == nullptr) {
     return;
   }
+  // At most 256 files in one drop: a bigger one is refused whole, never cut
+  // to the first ones.
+  if (g_strv_length(uris) > 256) {
+    g_strfreev(uris);
+    return;
+  }
   g_autoptr(FlValue) files = fl_value_new_list();
-  // At most 256 files in one drop.
-  for (guint i = 0; uris[i] != nullptr && i < 256; i++) {
+  for (guint i = 0; uris[i] != nullptr; i++) {
     // Only a file on this machine: a URI with another host in its authority
     // (file://server/share/a.opml) is not a local path and is skipped.
     g_autofree gchar* hostname = nullptr;

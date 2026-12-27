@@ -80,6 +80,28 @@ void main() {
     ]);
   });
 
+  test('keeping the drop boundaries (Windows, Linux): each early drop is '
+      'its own delivery, in order', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return [
+        {
+          'files': [_file('/a/One.opml', 1)],
+        },
+        {
+          'files': [_file('/a/Two.opml', 2), _file('/a/Three.mp3', 3)],
+        },
+      ];
+    });
+    final early = <List<DroppedFile>>[];
+    MethodChannelFileDropSource(keepDropBoundaries: true)
+        .listen(onHover: (_) {}, onDrop: (_) {}, onEarly: early.add);
+    await Future<void>.delayed(Duration.zero);
+    expect(early.map(_view), [
+      [('/a/One.opml', 1)],
+      [('/a/Two.opml', 2), ('/a/Three.mp3', 3)],
+    ]);
+  });
+
   test('without an early listener the early drops go to onDrop', () async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       return [

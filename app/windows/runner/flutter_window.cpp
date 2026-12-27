@@ -486,8 +486,13 @@ void FlutterWindow::HandleOpenCall(
 
 void FlutterWindow::HandleDrop(HDROP drop) {
   const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+  if (count > kMaxDroppedFiles) {
+    // Refused whole, never cut to the first ones.
+    DragFinish(drop);
+    return;
+  }
   std::vector<std::string> paths;
-  for (UINT i = 0; i < count && i < kMaxDroppedFiles; ++i) {
+  for (UINT i = 0; i < count; ++i) {
     const UINT length = DragQueryFileW(drop, i, nullptr, 0);
     std::wstring path(length + 1, L'\0');
     DragQueryFileW(drop, i, path.data(), length + 1);

@@ -21,12 +21,18 @@ class MethodChannelFileDropSource implements FileDropSource {
   MethodChannelFileDropSource({
     MethodChannel? channel,
     MethodChannel? hoverChannel,
+    this.keepDropBoundaries = false,
   }) : _channel = channel ?? const MethodChannel('blackholecast/file_drop'),
        _hoverChannel =
            hoverChannel ?? const MethodChannel('blackholecast/file_drop_hover');
 
   final MethodChannel _channel;
   final MethodChannel _hoverChannel;
+
+  /// Windows and Linux: each drop that waited for Dart is delivered on its
+  /// own, because Dart treats a drop as a unit (one `.opml`/`.zip` at most).
+  /// macOS merges them into one delivery, as it always did.
+  final bool keepDropBoundaries;
 
   @override
   void listen({
@@ -60,8 +66,16 @@ class MethodChannelFileDropSource implements FileDropSource {
       if (call.method == 'drop') deliver(call.arguments);
     });
     _takePending((early) {
+      final deliver = onEarly ?? onDrop;
+      if (keepDropBoundaries) {
+        for (final drop in early) {
+          final files = filesOf(drop);
+          if (files.isNotEmpty) deliver(files);
+        }
+        return;
+      }
       final all = [for (final drop in early) ...filesOf(drop)];
-      if (all.isNotEmpty) (onEarly ?? onDrop)(all);
+      if (all.isNotEmpty) deliver(all);
     });
   }
 

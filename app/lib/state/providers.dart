@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Directory, Platform;
+import 'dart:io'
+    show Directory, FileSystemEntity, FileSystemEntityType, Platform;
 import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show PlatformDispatcher;
 
@@ -931,6 +932,14 @@ final incomingOpmlSourceProvider = Provider<IncomingOpmlSource>(
 /// Windows and Linux); tests override it with a fake.
 final openedFileReaderProvider = Provider<OpenedFileReader>(
   (ref) => readOpenedFile,
+);
+
+/// Whether a dropped path is a regular file (not a folder, a device or a
+/// missing path); tests override it with a fake.
+final regularFileCheckProvider = Provider<Future<bool> Function(String path)>(
+  (ref) =>
+      (path) async =>
+          await FileSystemEntity.type(path) == FileSystemEntityType.file,
 );
 
 /// Files dragged onto the window (macOS, Windows, Linux); overridden in `main` where the

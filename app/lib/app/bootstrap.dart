@@ -598,7 +598,11 @@ Future<List<Override>> bootstrapAudio({
         desktopOpen?.share ?? MethodChannelIncomingShareSource(),
       ),
     if (currentPlatformServices.fileDrop)
-      fileDropSourceProvider.overrideWithValue(MethodChannelFileDropSource()),
+      fileDropSourceProvider.overrideWithValue(
+        MethodChannelFileDropSource(
+          keepDropBoundaries: currentPlatformServices.launchArguments,
+        ),
+      ),
     if (currentPlatformServices.watchedFolder)
       watchedFolderPlatformProvider.overrideWithValue(
         MethodChannelWatchedFolder(),
