@@ -533,6 +533,32 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertEqual(sink.events, before)
     }
 
+    /// One output switch on the Mac can fire both the default-output listener
+    /// and the configuration change, in either order: only one pause is
+    /// reported and nothing resumes until Play.
+    func testBothOutputNotificationsReportOnlyOnePauseInEitherOrder() async throws {
+        for defaultFirst in [true, false] {
+            try await load(speech)
+            try await controller.play()
+            _ = render(seconds: 1.0)
+
+            if defaultFirst {
+                controller.simulateDefaultOutputChange()
+            } else {
+                controller.simulateConfigurationChange()
+            }
+            XCTAssertEqual(sink.phases.last, .paused)
+            let afterFirst = sink.events
+
+            if defaultFirst {
+                controller.simulateConfigurationChange()
+            } else {
+                controller.simulateDefaultOutputChange()
+            }
+            XCTAssertEqual(sink.events, afterFirst)
+        }
+    }
+
     // MARK: Sleep (macOS)
 
     func testSleepPausesAtTheSamePositionAndPlayResumesAfterWaking() async throws {
