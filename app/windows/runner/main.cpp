@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cwchar>
 #include <cwctype>
 #include <string>
 #include <vector>
@@ -11,10 +12,25 @@
 #include "flutter_window.h"
 #include "utils.h"
 
-// One instance (S17). The mutex is per user session and lives as long as the
-// process; its handle is never closed.
-static const wchar_t kSingleInstanceMutex[] =
-    L"Local\\com.blackholecast.app.SingleInstance";
+// One instance (S17) per installed copy of the program. The mutex is per user
+// session and lives as long as the process; its handle is never closed. Its
+// name ends with a hash of this executable's path: the Store package and the
+// sideload test package (different folders, same window class and title) each
+// get their own mutex, so one never takes the other for a running instance.
+// (An update that moves the program to a new folder starts a new name; the
+// old version is closed by the update.)
+static std::wstring SingleInstanceMutexName() {
+  wchar_t path[32768];
+  const DWORD length = ::GetModuleFileNameW(nullptr, path, 32768);
+  unsigned long long hash = 1469598103934665603ULL;  // FNV-1a, 64 bits
+  for (DWORD i = 0; i < length; ++i) {
+    hash ^= static_cast<unsigned long long>(::towlower(path[i]));
+    hash *= 1099511628211ULL;
+  }
+  wchar_t suffix[17];
+  ::swprintf(suffix, 17, L"%016llx", hash);
+  return std::wstring(L"Local\\com.blackholecast.app.SingleInstance.") + suffix;
+}
 static const wchar_t kWindowClass[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 static const wchar_t kWindowTitle[] = L"BlackholeCast";
 
@@ -24,21 +40,6 @@ static void Log(const wchar_t *message) {
   ::OutputDebugStringW(L"BlackholeCast single instance: ");
   ::OutputDebugStringW(message);
   ::OutputDebugStringW(L"\n");
-}
-
-// True when another instance runs: it owns the mutex. When the mutex cannot
-// be created nothing says who owns it, and starting a second window would
-// break the one-instance rule while exiting would leave the user without the
-// app, so the running window itself is looked for: one found means another
-// instance (the window search that follows then checks that it is ours); none
-// means this is the first.
-static bool AnotherInstanceRuns() {
-  HANDLE mutex = ::CreateMutexW(nullptr, FALSE, kSingleInstanceMutex);
-  if (mutex == nullptr) {
-    Log(L"the instance mutex could not be created; looking for a window");
-    return ::FindWindowW(kWindowClass, kWindowTitle) != nullptr;
-  }
-  return ::GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
 // True when |window| belongs to a process running the same executable as
@@ -67,6 +68,37 @@ static bool IsOurWindow(HWND window) {
   return other_ok && own_ok && ::_wcsicmp(other.data(), own.data()) == 0;
 }
 
+// The first window of class and title that belongs to our own executable, or
+// null. Another package of the program (Store and sideload test) has windows
+// with the same class and title: they are skipped.
+static HWND FindOurWindow() {
+  HWND window = nullptr;
+  while ((window = ::FindWindowExW(nullptr, window, kWindowClass,
+                                   kWindowTitle)) != nullptr) {
+    if (IsOurWindow(window)) {
+      return window;
+    }
+    Log(L"skipping a window of the same name that is not ours");
+  }
+  return nullptr;
+}
+
+// True when another instance of this copy of the program runs: it owns the
+// mutex (named after this executable's path, see above). When the mutex
+// cannot be created nothing says who owns it, and starting a second window
+// would break the one-instance rule while exiting would leave the user
+// without the app, so a window of our own is looked for: one found means
+// another instance, none means this is the first.
+static bool AnotherInstanceRuns() {
+  HANDLE mutex = ::CreateMutexW(nullptr, FALSE,
+                                SingleInstanceMutexName().c_str());
+  if (mutex == nullptr) {
+    Log(L"the instance mutex could not be created; looking for our window");
+    return FindOurWindow() != nullptr;
+  }
+  return ::GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
 // True when |argument| starts with a URL scheme (two or more characters
 // before the first colon: "C:\x" is a drive, a path).
 static bool LooksLikeUrl(const std::wstring &argument) {
@@ -84,9 +116,10 @@ static bool LooksLikeUrl(const std::wstring &argument) {
   return true;
 }
 
-// The arguments of this launch for the running instance: a file path is made
-// absolute here (the other process has another working directory), a URL or a
-// flag stays as it is. Empty arguments are dropped.
+// The arguments of this launch, for the running instance (warm) and for this
+// process's own window (cold), so both agree: a file path is made absolute
+// here (the other process has another working directory), a URL or a flag
+// stays as it is. Empty arguments are dropped.
 static std::vector<std::string> ArgumentsToForward() {
   std::vector<std::string> result;
   int count = 0;
@@ -100,22 +133,29 @@ static std::vector<std::string> ArgumentsToForward() {
       continue;
     }
     if (argument[0] != L'-' && !LooksLikeUrl(argument)) {
+      // A file argument is made absolute; when that fails the relative path
+      // is never passed on (the other process would read it against its own
+      // working directory): the argument is dropped.
       const DWORD needed =
           ::GetFullPathNameW(argument.c_str(), 0, nullptr, nullptr);
-      if (needed > 0) {
-        std::wstring full(needed, L'\0');
-        const DWORD written = ::GetFullPathNameW(argument.c_str(), needed,
-                                                 full.data(), nullptr);
-        if (written > 0 && written < needed) {
-          full.resize(written);
-          argument = full;
-        }
+      std::wstring full(needed, L'\0');
+      const DWORD written =
+          needed > 0 ? ::GetFullPathNameW(argument.c_str(), needed,
+                                          full.data(), nullptr)
+                     : 0;
+      if (written == 0 || written >= needed) {
+        Log(L"a file argument could not be made absolute; dropped");
+        continue;
       }
+      full.resize(written);
+      argument = full;
     }
     const std::string utf8 = Utf8FromUtf16(argument.c_str());
-    if (!utf8.empty()) {
-      result.push_back(utf8);
+    if (utf8.empty()) {
+      Log(L"an argument is not valid UTF-16; dropped");
+      continue;
     }
+    result.push_back(utf8);
   }
   ::LocalFree(argv);
   return result;
@@ -167,7 +207,7 @@ static void ForwardArguments(HWND existing) {
 // taskbar button flashing; every outcome is logged.
 static void BringExistingWindowToFront() {
   for (int attempt = 0; attempt < 50; ++attempt) {
-    HWND existing = ::FindWindowW(kWindowClass, kWindowTitle);
+    HWND existing = FindOurWindow();
     if (existing == nullptr) {
       ::Sleep(100);
       continue;
@@ -193,7 +233,7 @@ static void BringExistingWindowToFront() {
     }
     return;
   }
-  Log(L"no window of the running instance appeared within 5 s");
+  Log(L"no window of the running instance appeared within 5 s; the arguments of this launch were lost");
 }
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -220,7 +260,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   // The window gives the arguments to Dart (an .opml file or a link the app
   // was started with) once Dart asks for them.
-  const std::vector<std::string> launch_arguments = command_line_arguments;
+  const std::vector<std::string> launch_arguments = ArgumentsToForward();
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);

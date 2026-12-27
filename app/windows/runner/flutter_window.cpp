@@ -5,6 +5,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cwchar>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -414,7 +415,15 @@ void FlutterWindow::OpenArguments(const std::vector<std::string>& arguments) {
       accepted.push_back(argument);
     }
   }
-  QueueOpen(accepted);
+  if (!QueueOpen(accepted)) {
+    // Only this launch's own arguments come here, before Dart is ready: the
+    // queue caps still apply, and a refusal is logged (DebugView).
+    wchar_t message[128];
+    swprintf(message, 128,
+             L"BlackholeCast: %zu launch arguments refused (queue full)\n",
+             accepted.size());
+    OutputDebugStringW(message);
+  }
 }
 
 bool FlutterWindow::AcceptForwardedArguments(const char* data, DWORD size) {
