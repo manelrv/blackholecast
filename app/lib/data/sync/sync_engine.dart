@@ -14,6 +14,7 @@ import '../../domain/bookmark.dart';
 import '../../domain/episode_list.dart' show parseEpisodeSort;
 import '../../domain/folder.dart';
 import '../../domain/generated_transcript_sync.dart';
+import '../../domain/guid_credentials.dart';
 import '../../domain/listening_stats.dart' show parseStatsDay;
 import '../../domain/local_files.dart' show isLocalFeedUrl;
 import '../../domain/podcast.dart';
@@ -1355,6 +1356,7 @@ class SyncEngine implements SyncRunner {
     required String note,
     required String deviceId,
   }) =>
+      !guidHasUserInfo(guid) &&
       bookmarkIssues(
         id: id,
         feedUrl: feedUrl,
@@ -1610,7 +1612,13 @@ class SyncEngine implements SyncRunner {
 
   static bool _validFeedUrl(String url) => isSyncableFeedUrl(url);
 
+  /// Besides the server's limits: a GUID with credentials in it (a fallback
+  /// identifier made of the audio URL, S8 of `odd/tasks/build-22.md`) is never
+  /// synced. Every kind that names an episode checks it here, so the item is
+  /// dropped from the outbox and stays on this device; a queue entry becomes a
+  /// retained one ([QueueProjection]), which a remote queue never deletes.
   static bool _validGuid(String feedUrl, String guid) {
+    if (guidHasUserInfo(guid)) return false;
     final guidBytes = utf8.encode(guid).length;
     return guidBytes >= 1 &&
         guidBytes <= 1024 &&

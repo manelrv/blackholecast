@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/guid_credentials.dart';
 import '../../domain/opml_files.dart' show ShareOrigin;
 import '../../domain/podcast.dart';
 import '../../domain/radio_station.dart';
@@ -101,8 +102,8 @@ Future<void> _shareStation(
   text: (l10n, link) => shareRadioText(l10n, station: station.name, link: link),
 );
 
-/// Share of an episode (episode detail). Hidden for My files and private
-/// feeds.
+/// Share of an episode (episode detail). Hidden for My files, private feeds
+/// and episodes whose GUID carries credentials (S8 of `odd/tasks/build-22.md`).
 class ShareEpisodeButton extends ConsumerWidget {
   const ShareEpisodeButton({
     super.key,
@@ -115,7 +116,8 @@ class ShareEpisodeButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!(ref.watch(feedShareableProvider(podcast.feedUrl)).value ?? false)) {
+    if (guidHasUserInfo(episode.guid) ||
+        !(ref.watch(feedShareableProvider(podcast.feedUrl)).value ?? false)) {
       return const SizedBox.shrink();
     }
     return IconButton(
@@ -156,7 +158,8 @@ class SharePodcastButton extends ConsumerWidget {
 }
 
 /// Share in the player bar: a station is one action; an episode offers Share
-/// and Share at the current minute. Nothing for My files or private feeds.
+/// and Share at the current minute. Nothing for My files, private feeds or
+/// episodes whose GUID carries credentials.
 class PlayerShareButton extends ConsumerWidget {
   const PlayerShareButton({super.key});
 
@@ -176,7 +179,8 @@ class PlayerShareButton extends ConsumerWidget {
     final podcast = state.podcast;
     final episode = state.episode;
     if (podcast == null || episode == null) return const SizedBox.shrink();
-    if (!(ref.watch(feedShareableProvider(podcast.feedUrl)).value ?? false)) {
+    if (guidHasUserInfo(episode.guid) ||
+        !(ref.watch(feedShareableProvider(podcast.feedUrl)).value ?? false)) {
       return const SizedBox.shrink();
     }
     return PopupMenuButton<bool>(

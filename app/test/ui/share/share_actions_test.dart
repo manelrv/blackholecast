@@ -312,6 +312,57 @@ void main() {
       expect(podcastShare, findsNothing);
     });
 
+    testWidgets('an episode whose guid carries credentials (build 22 S8)', (
+      tester,
+    ) async {
+      final private = Episode(
+        guid: 'https://user:s3cret@cdn.example.com/p.mp3',
+        title: 'Private',
+        enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/p.mp3')),
+      );
+      for (final (episode, shown) in [(pilot, true), (private, false)]) {
+        final env = Env();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              shareApiProvider.overrideWithValue(env.api),
+              fileSharerProvider.overrideWithValue(env.sharer),
+              credentialStoreProvider.overrideWithValue(env.creds),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                appBar: AppBar(
+                  actions: [
+                    ShareEpisodeButton(podcast: alpha, episode: episode),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(episodeShare, shown ? findsOneWidget : findsNothing);
+      }
+    });
+
+    testWidgets('the player, for such an episode (build 22 S8)', (
+      tester,
+    ) async {
+      final private = Episode(
+        guid: 'https://tok3n@cdn.example.com/p.mp3',
+        title: 'Private',
+        enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/p.mp3')),
+      );
+      final env = await pump(tester);
+      await env.player.play(alpha, private);
+      await tester.pumpAndSettle();
+      await openPlayer(tester);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      expect(playerShare, findsNothing);
+    });
+
     testWidgets('a private path word or a paid-feed host (T11 S7)', (
       tester,
     ) async {
