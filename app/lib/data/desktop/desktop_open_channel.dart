@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 
 import '../../domain/desktop_open.dart';
@@ -19,12 +21,17 @@ import '../opml/opened_file_reader.dart';
 /// is not a string, is ignored. An item that arrives before its listener
 /// exists waits for it.
 class DesktopOpenChannel {
-  DesktopOpenChannel({MethodChannel? channel, OpenedFileReader? reader})
-    : _channel = channel ?? const MethodChannel('blackholecast/desktop_open'),
-      _reader = reader ?? readOpenedFile;
+  DesktopOpenChannel({
+    MethodChannel? channel,
+    OpenedFileReader? reader,
+    bool? windows,
+  }) : _windows = windows ?? defaultTargetPlatform == TargetPlatform.windows,
+       _channel = channel ?? const MethodChannel('blackholecast/desktop_open'),
+       _reader = reader ?? readOpenedFile;
 
   final MethodChannel _channel;
   final OpenedFileReader _reader;
+  final bool _windows;
   final _files = _Mailbox<OpenedOpmlFile>();
   final _links = _Mailbox<ShareLink>();
   bool _started = false;
@@ -58,7 +65,9 @@ class DesktopOpenChannel {
   }
 
   Future<void> _deliver(Object? arg) async {
-    final item = arg is String ? classifyDesktopOpen(arg) : null;
+    final item = arg is String
+        ? classifyDesktopOpen(arg, windows: _windows)
+        : null;
     switch (item) {
       case DesktopOpenFile(:final path):
         _files.add(await _reader(path));

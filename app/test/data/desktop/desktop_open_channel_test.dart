@@ -35,7 +35,8 @@ void main() {
     binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, null);
   });
 
-  DesktopOpenChannel make() => DesktopOpenChannel(
+  DesktopOpenChannel make({bool windows = false}) => DesktopOpenChannel(
+    windows: windows,
     reader: (path) async {
       read.add(path);
       return OpenedOpmlFile(
@@ -56,7 +57,7 @@ void main() {
   test('a cold start: the files native kept are delivered once each, in '
       'order, and anything else is ignored', () async {
     pending = [r'C:\Users\Ana\Podcasts.opml', '/home/ana/export.zip', '--flag'];
-    final channel = make();
+    final channel = make(windows: true);
     final files = <OpenedOpmlFile>[];
     channel.opml.listen(files.add);
     await pumpEventQueue();
@@ -165,5 +166,14 @@ void main() {
     await pumpEventQueue();
     expect(files.map((f) => f.fileName), ['a.opml']);
     expect(links, [const ShareLink('abcd2345x')]);
+  });
+
+  test('on Linux an x:... argument is a URI and is never read', () async {
+    pending = ['x:opaque?filename=feed.opml', '/home/ana/a.opml'];
+    final channel = make();
+    final files = <OpenedOpmlFile>[];
+    channel.opml.listen(files.add);
+    await pumpEventQueue();
+    expect(read, ['/home/ana/a.opml']);
   });
 }

@@ -37,14 +37,19 @@ final class DesktopOpenShare extends DesktopOpenItem {
 /// link, a file to import, or null for anything else (flags, other files,
 /// other links), which is ignored.
 ///
-/// A URL and a path are never mixed up. A string with a URI scheme is a URL
-/// (a Windows drive, `C:\`, is a path): only a share link that
+/// A URL and a path are never mixed up. A string with a URI scheme is a URL:
+/// only a share link that
 /// [parseShareLink] accepts is taken, and a `file:` URL (empty or `localhost`
 /// authority, no query or fragment) is converted to the path it names;
 /// anything else, a rejected share link included, is dropped without its
 /// extension being looked at.
-DesktopOpenItem? classifyDesktopOpen(String arg) {
-  if (!_hasScheme(arg)) {
+///
+/// One letter and a colon is a **Windows drive** (`C:\x`, or `C:x` relative to
+/// that drive's folder), a path, only when [windows] is true and the string
+/// has no `?` or `#` (not valid in a Windows file name); everywhere else it is
+/// a URI scheme like any other, so `x:opaque?filename=feed.opml` is no file.
+DesktopOpenItem? classifyDesktopOpen(String arg, {required bool windows}) {
+  if (!_hasScheme(arg, windows)) {
     return _isArchivePath(arg) ? DesktopOpenFile(arg) : null;
   }
   final link = parseShareLink(arg);
@@ -54,12 +59,15 @@ DesktopOpenItem? classifyDesktopOpen(String arg) {
   return null;
 }
 
-// A scheme is two or more characters before the colon: one letter and a
-// colon is a Windows drive (`C:\x`, and `C:x`, relative to that drive's
-// current folder), a path.
 final _schemePattern = RegExp(r'^[A-Za-z][A-Za-z0-9+.\-]+:');
+final _singleLetterColon = RegExp(r'^[A-Za-z]:');
 
-bool _hasScheme(String arg) => _schemePattern.hasMatch(arg);
+bool _hasScheme(String arg, bool windows) {
+  if (_schemePattern.hasMatch(arg)) return true;
+  if (!_singleLetterColon.hasMatch(arg)) return false;
+  final drive = windows && !arg.contains('?') && !arg.contains('#');
+  return !drive;
+}
 
 String? _localFilePath(String arg) {
   try {

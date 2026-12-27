@@ -3,6 +3,9 @@ import 'package:blackholecast/domain/file_drop.dart';
 import 'package:blackholecast/domain/share_link.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+DesktopOpenItem? _classify(String arg) =>
+    classifyDesktopOpen(arg, windows: true);
+
 void main() {
   group('classifyDesktopOpen (an argument of the command line)', () {
     test('an .opml or .zip path is a file, whatever the case or the '
@@ -12,7 +15,7 @@ void main() {
         '/home/ana/podcasts.OPML',
         '/run/user/1000/doc/ab12/export.zip',
       ]) {
-        final item = classifyDesktopOpen(path);
+        final item = _classify(path);
         expect(item, isA<DesktopOpenFile>(), reason: path);
         expect((item as DesktopOpenFile).path, path);
       }
@@ -20,9 +23,7 @@ void main() {
 
     test('a share link is a share, https or the custom scheme, with its '
         'minute', () {
-      final https = classifyDesktopOpen(
-        'https://share.blackholecast.com/abcd2345x?t=90',
-      );
+      final https = _classify('https://share.blackholecast.com/abcd2345x?t=90');
       expect(
         https,
         isA<DesktopOpenShare>().having(
@@ -31,7 +32,7 @@ void main() {
           const ShareLink('abcd2345x', startAt: Duration(seconds: 90)),
         ),
       );
-      final custom = classifyDesktopOpen('blackholecast://share/abcd2345x');
+      final custom = _classify('blackholecast://share/abcd2345x');
       expect(
         custom,
         isA<DesktopOpenShare>().having(
@@ -53,7 +54,7 @@ void main() {
         'file:///home/ana/a.mp3',
         'x-scheme:a.opml',
       ]) {
-        expect(classifyDesktopOpen(arg), isNull, reason: arg);
+        expect(_classify(arg), isNull, reason: arg);
       }
     });
 
@@ -63,7 +64,7 @@ void main() {
         'file://localhost//server/share/feed.opml',
         'file://localhost/%5Cserver%5Cshare%5Cfeed.opml',
       ]) {
-        expect(classifyDesktopOpen(url), isNull, reason: url);
+        expect(_classify(url), isNull, reason: url);
       }
     });
 
@@ -73,17 +74,17 @@ void main() {
         'file:///%5C/server/feed.opml',
         'file:///%2F%5Cserver/feed.opml',
       ]) {
-        expect(classifyDesktopOpen(url), isNull, reason: url);
+        expect(_classify(url), isNull, reason: url);
       }
     });
 
     test('a drive-relative path is a path, not a URL scheme', () {
       for (final arg in ['C:feeds.opml', 'd:export.zip']) {
-        final item = classifyDesktopOpen(arg);
+        final item = _classify(arg);
         expect(item, isA<DesktopOpenFile>(), reason: arg);
         expect((item as DesktopOpenFile).path, arg);
       }
-      expect(classifyDesktopOpen('c:notes.txt'), isNull);
+      expect(_classify('c:notes.txt'), isNull);
     });
 
     test('a local file: URL becomes its path', () {
@@ -93,23 +94,20 @@ void main() {
         ('FILE:///home/ana/a.OPML', '/home/ana/a.OPML'),
         ('file:///C:/Users/Ana/a.opml', 'C:/Users/Ana/a.opml'),
       ]) {
-        final item = classifyDesktopOpen(url);
+        final item = _classify(url);
         expect(item, isA<DesktopOpenFile>(), reason: url);
         expect((item as DesktopOpenFile).path, path, reason: url);
       }
     });
 
     test('a malformed file: URL is ignored, not thrown', () {
-      expect(classifyDesktopOpen('file:///home/%zz/a.opml'), isNull);
-      expect(classifyDesktopOpen('blackholecast://share/%zz'), isNull);
+      expect(_classify('file:///home/%zz/a.opml'), isNull);
+      expect(_classify('blackholecast://share/%zz'), isNull);
     });
 
     test('a Windows drive path is a path, not a URL', () {
-      expect(
-        classifyDesktopOpen(r'C:\Users\Ana\a.opml'),
-        isA<DesktopOpenFile>(),
-      );
-      expect(classifyDesktopOpen('d:/x/a.zip'), isA<DesktopOpenFile>());
+      expect(_classify(r'C:\Users\Ana\a.opml'), isA<DesktopOpenFile>());
+      expect(_classify('d:/x/a.zip'), isA<DesktopOpenFile>());
     });
 
     test('anything else is ignored: flags, other files, other hosts, an '
@@ -123,7 +121,7 @@ void main() {
         'blackholecast://other/abcd2345x',
         'blackholecast://share/',
       ]) {
-        expect(classifyDesktopOpen(arg), isNull, reason: arg);
+        expect(_classify(arg), isNull, reason: arg);
       }
     });
   });
