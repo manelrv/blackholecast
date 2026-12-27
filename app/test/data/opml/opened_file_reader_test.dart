@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:blackholecast/data/opml/opened_file_reader.dart';
 import 'package:blackholecast/data/opml/opml_parser.dart';
@@ -55,4 +57,101 @@ void main() {
     expect(opened.bytes, isNull);
     expect(opened.failure, OpenedOpmlFailure.unreadable);
   });
+
+  test('a directory is unreadable, not read', () async {
+    final sub = Directory('${dir.path}/folder.opml')..createSync();
+    final opened = await readOpenedFile(sub.path);
+    expect(opened.bytes, isNull);
+    expect(opened.failure, OpenedOpmlFailure.unreadable);
+  });
+
+  test('a file that keeps growing is cut at the limit plus one byte, '
+      'whatever its size said', () async {
+    final handle = _EndlessHandle();
+    final opened = await readOpenedFile('big.opml', open: (_) async => handle);
+    expect(opened.failure, OpenedOpmlFailure.tooLarge);
+    expect(handle.served, opmlMaxBytes + 1);
+    expect(handle.closed, isTrue);
+  });
+
+  test('a file replaced by a non-file at open time is unreadable', () async {
+    final opened = await readOpenedFile('x.opml', open: (_) async => null);
+    expect(opened.failure, OpenedOpmlFailure.unreadable);
+  });
+
+  test('a read that throws is unreadable and the handle is closed', () async {
+    final handle = _FailingHandle();
+    final opened = await readOpenedFile('x.opml', open: (_) async => handle);
+    expect(opened.failure, OpenedOpmlFailure.unreadable);
+    expect(handle.closed, isTrue);
+  });
+
+  test('at most two files are read at the same time', () async {
+    var running = 0;
+    var peak = 0;
+    final gates = <Completer<void>>[];
+    Future<OpenedFileHandle?> open(String path) async => _SlowHandle(() async {
+      running++;
+      peak = peak < running ? running : peak;
+      final gate = Completer<void>();
+      gates.add(gate);
+      await gate.future;
+      running--;
+    });
+    final results = [
+      for (var i = 0; i < 5; i++) readOpenedFile('f$i.opml', open: open),
+    ];
+    for (var i = 0; i < 20 && gates.length < 5; i++) {
+      await pumpEventQueue();
+      for (final gate in gates.where((g) => !g.isCompleted)) {
+        gate.complete();
+      }
+    }
+    final opened = await Future.wait(results);
+    expect(opened.every((o) => o.failure == null), isTrue);
+    expect(peak, lessThanOrEqualTo(maxConcurrentOpenedReads));
+  });
+}
+
+class _EndlessHandle implements OpenedFileHandle {
+  int served = 0;
+  bool closed = false;
+
+  @override
+  Future<Uint8List> read(int count) async {
+    served += count;
+    return Uint8List(count);
+  }
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
+class _FailingHandle implements OpenedFileHandle {
+  bool closed = false;
+
+  @override
+  Future<Uint8List> read(int count) => throw const FileSystemException('x');
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
+/// One short read after [_onRead] finishes, then the end.
+class _SlowHandle implements OpenedFileHandle {
+  _SlowHandle(this._onRead);
+
+  final Future<void> Function() _onRead;
+  bool _done = false;
+
+  @override
+  Future<Uint8List> read(int count) async {
+    if (_done) return Uint8List(0);
+    _done = true;
+    await _onRead();
+    return Uint8List.fromList([1]);
+  }
+
+  @override
+  Future<void> close() async {}
 }
