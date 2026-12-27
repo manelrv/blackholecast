@@ -117,7 +117,9 @@ the `blackholecast` URL scheme (`protocol_activation`, the link the share
 page's Open button uses). Neither needs a capability. Windows starts
 `blackholecast.exe` with the path or URL as the argument, and a second launch
 hands it to the running window (`app/windows/runner/main.cpp`).
-The sideload test package has the same registrations.
+The sideload test package has the same registrations under its own identity.
+What Windows offers when both packages are installed is not set by the
+manifest and has not been checked.
 
 ## Capabilities
 
