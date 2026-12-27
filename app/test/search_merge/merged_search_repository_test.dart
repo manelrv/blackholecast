@@ -53,13 +53,108 @@ Matcher kind(SearchErrorKind k) =>
     isA<SearchException>().having((e) => e.kind, 'kind', k);
 
 void main() {
+  group('title matches rank above description-only matches', () {
+    test(
+      'the report: "la competencia", RAC1 below an unrelated item',
+      () async {
+        final r = await merged(
+          ok([
+            pi('Mindfulness diario', 'https://a.test/m.xml', author: 'Eva'),
+            pi('Otro', 'https://a.test/o.xml'),
+          ]),
+          ok([
+            it('La competència - Programa sencer', 'https://b.test/c.xml'),
+            it('La competència - Greatest Hits', 'https://b.test/g.xml'),
+          ]),
+        ).search('la competencia');
+        expect(r.map((e) => e.title), [
+          'La competència - Programa sencer',
+          'La competència - Greatest Hits',
+          'Mindfulness diario',
+          'Otro',
+        ]);
+      },
+    );
+
+    test('accents and case fold, both ways', () async {
+      final r = await merged(
+        ok([pi('Unrelated', 'https://a.test/u.xml')]),
+        ok([it('LA COMPETENCIA', 'https://b.test/c.xml')]),
+      ).search('la competència');
+      expect(r.map((e) => e.title), ['LA COMPETENCIA', 'Unrelated']);
+    });
+
+    test(
+      'all the words anywhere in the title count; a title missing one does not',
+      () async {
+        final r = await merged(
+          ok([
+            pi('Competencias del futuro', 'https://a.test/1.xml'),
+            pi('Sin la competencia', 'https://a.test/2.xml'),
+          ]),
+          ok([it('Descompetencia', 'https://b.test/3.xml')]),
+        ).search('la competencia');
+        expect(r.map((e) => e.title), [
+          'Sin la competencia',
+          'Competencias del futuro',
+          'Descompetencia',
+        ]);
+      },
+    );
+
+    test('ties keep each source order and the interleave', () async {
+      final r = await merged(
+        ok([
+          pi('Zero', 'https://a.test/0'),
+          pi('Mi competencia 1', 'https://a.test/1'),
+          pi('Mi competencia 2', 'https://a.test/2'),
+        ]),
+        ok([
+          it('Nada', 'https://b.test/0'),
+          it('Su competencia 1', 'https://b.test/1'),
+        ]),
+      ).search('competencia');
+      expect(r.map((e) => e.title), [
+        'Mi competencia 1',
+        'Su competencia 1',
+        'Mi competencia 2',
+        'Zero',
+        'Nada',
+      ]);
+    });
+
+    test('no title matches: order is the plain interleave', () async {
+      final r = await merged(
+        ok([pi('P0', 'https://a.test/0'), pi('P1', 'https://a.test/1')]),
+        ok([it('I0', 'https://b.test/0'), it('I1', 'https://b.test/1')]),
+      ).search('competencia');
+      expect(r.map((e) => e.title), ['P0', 'I0', 'P1', 'I1']);
+    });
+
+    test(
+      'a podcast in both sources is listed once, ranked by its title',
+      () async {
+        final r = await merged(
+          ok([
+            pi('Unrelated', 'https://a.test/u.xml'),
+            pi('La competència', 'https://a.test/c.xml', author: 'RAC1'),
+          ]),
+          ok([it('La competència', 'https://b.test/c.xml', author: 'RAC1')]),
+        ).search('la competencia');
+        expect(r.map((e) => e.title), ['La competència', 'Unrelated']);
+        expect(r.first.alternateFeedUrls, hasLength(1));
+      },
+    );
+  });
+
   test('a show only iTunes has appears', () async {
     final r = await merged(
       ok([pi('Other', 'https://a.test/o.xml')]),
       ok([it('La escóbula de la brújula', 'https://b.test/e.xml')]),
     ).search('escobula');
-    expect(r.map((e) => e.title), ['Other', 'La escóbula de la brújula']);
-    expect(r.last.source, SearchSource.itunes);
+    // The iTunes title matches the query, the other does not: it ranks first.
+    expect(r.map((e) => e.title), ['La escóbula de la brújula', 'Other']);
+    expect(r.first.source, SearchSource.itunes);
   });
 
   test('the same feed in both is listed once', () async {
