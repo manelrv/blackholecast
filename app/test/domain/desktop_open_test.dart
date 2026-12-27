@@ -57,6 +57,35 @@ void main() {
       }
     });
 
+    test('a local file URI cannot produce a Windows network path', () {
+      for (final url in [
+        'file:////server/share/feed.opml',
+        'file://localhost//server/share/feed.opml',
+        'file://localhost/%5Cserver%5Cshare%5Cfeed.opml',
+      ]) {
+        expect(classifyDesktopOpen(url), isNull, reason: url);
+      }
+    });
+
+    test('device forms and mixed leading separators are refused too', () {
+      for (final url in [
+        'file://localhost/%5C%5C%3F%5CC:%5Cfeed.opml',
+        'file:///%5C/server/feed.opml',
+        'file:///%2F%5Cserver/feed.opml',
+      ]) {
+        expect(classifyDesktopOpen(url), isNull, reason: url);
+      }
+    });
+
+    test('a drive-relative path is a path, not a URL scheme', () {
+      for (final arg in ['C:feeds.opml', 'd:export.zip']) {
+        final item = classifyDesktopOpen(arg);
+        expect(item, isA<DesktopOpenFile>(), reason: arg);
+        expect((item as DesktopOpenFile).path, arg);
+      }
+      expect(classifyDesktopOpen('c:notes.txt'), isNull);
+    });
+
     test('a local file: URL becomes its path', () {
       for (final (url, path) in [
         ('file:///home/ana/My%20Podcasts.opml', '/home/ana/My Podcasts.opml'),

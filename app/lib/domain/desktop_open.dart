@@ -54,11 +54,12 @@ DesktopOpenItem? classifyDesktopOpen(String arg) {
   return null;
 }
 
-final _schemePattern = RegExp(r'^[A-Za-z][A-Za-z0-9+.\-]*:');
-final _driveLetter = RegExp(r'^[A-Za-z]:[\\/]');
+// A scheme is two or more characters before the colon: one letter and a
+// colon is a Windows drive (`C:\x`, and `C:x`, relative to that drive's
+// current folder), a path.
+final _schemePattern = RegExp(r'^[A-Za-z][A-Za-z0-9+.\-]+:');
 
-bool _hasScheme(String arg) =>
-    _schemePattern.hasMatch(arg) && !_driveLetter.hasMatch(arg);
+bool _hasScheme(String arg) => _schemePattern.hasMatch(arg);
 
 String? _localFilePath(String arg) {
   try {
@@ -77,6 +78,10 @@ String? _localFilePath(String arg) {
     if (RegExp(r'%(?![0-9A-Fa-f]{2})').hasMatch(arg)) return null;
     var path = Uri.decodeComponent(uri.path);
     if (path.isEmpty || path.contains('\u0000')) return null;
+    // Never a Windows network or device path (`//server/share`,
+    // `\\server\share`, `\\?\`, in any mix of separators, however they were
+    // written or escaped): a local file URL names a local file.
+    if (RegExp(r'^[\\/]{2}').hasMatch(path)) return null;
     if (RegExp(r'^/[A-Za-z]:[\\/]').hasMatch(path)) path = path.substring(1);
     return path;
   } on FormatException {
