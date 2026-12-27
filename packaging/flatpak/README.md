@@ -16,7 +16,7 @@ on a Linux desktop (audio, keyring, media keys) is still to be checked.
 | `generated/` | Generated with it: the Flutter 3.50.3 SDK module, `sources/pubspec.json` (every pub package, the native downloads), `patches/flutter/shared.sh.patch` |
 | `foreign.json` | Our override of the native download of `sqlite3` 3.9.1 (see below) |
 | `generate.sh` | Regenerates the three above |
-| `com.blackholecast.app.desktop` | The desktop entry (`Exec=blackholecast`, id = app id) |
+| `com.blackholecast.app.desktop` | The desktop entry (`Exec=blackholecast %U`, id = app id; `MimeType` for `.opml` files and the `blackholecast://` links the share page opens) |
 | `com.blackholecast.app.metainfo.xml` | The AppStream metadata Flathub shows |
 | `com.blackholecast.app.png` | The icon, 512 px (the macOS app icon) |
 
