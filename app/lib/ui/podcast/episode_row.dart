@@ -290,6 +290,8 @@ class EpisodeRow extends ConsumerWidget {
             children: [
               if (!table && meta.isNotEmpty) Text(meta, style: muted),
               if (preview) Text(l10n.episodePreviewLabel, style: muted),
+              if (episode.type == EpisodeType.trailer)
+                Text(l10n.episodeTrailerLabel, style: muted),
               if (played)
                 Icon(
                   Icons.check_circle,
