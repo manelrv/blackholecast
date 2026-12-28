@@ -567,6 +567,137 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertTrue(sink.completed)
     }
 
+    // MARK: Rollback, reconnect failures, output readiness, volume
+
+    private func raise() {
+        NSException(name: .internalInconsistencyException, reason: "injected", userInfo: nil).raise()
+    }
+
+    func testAFaultAfterTheNodesWereAttachedRollsTheGraphBack() async throws {
+        controller.testFaultAfterAttach = { self.raise() }
+        do {
+            _ = try await controller.load(path: try write(speech), startMs: 0)
+            XCTFail("expected a failed load")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "engine_config_failed") }
+        XCTAssertFalse(controller.graphAttached, "the half-built graph was detached")
+        do {
+            try await controller.play()
+            XCTFail("expected no_source")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "no_source") }
+        controller.testFaultAfterAttach = nil
+        try await load(tone(1))
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertTrue(controller.graphAttached)
+    }
+
+    func testAFailedSecondLoadLeavesNothingLoadedAndTheNextOneWorks() async throws {
+        try await load(speech)
+        controller.testFault = { self.raise() }
+        do {
+            _ = try await controller.load(path: try write(tone(1), name: "b.wav"), startMs: 0)
+            XCTFail("expected a failed load")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "engine_config_failed") }
+        XCTAssertTrue(controller.renderOffline(frames: 1_024).allSatisfy { $0 == 0 })
+        controller.testFault = nil
+        try await load(tone(1))
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+    }
+
+    func testReconnectFailureIsReportedAndTheNextLoadCanPlay() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 0.5)
+        controller.tick()
+        controller.flush()
+        controller.testFault = { self.raise() }
+        controller.simulateConfigurationChange()
+        XCTAssertTrue(sink.events.contains(.failure("engine_config_failed")))
+        XCTAssertEqual(sink.phases.last, .error)
+        // The position of the failure is kept for the fallback, never past it.
+        XCTAssertEqual(try XCTUnwrap(sink.positions.last), 500, accuracy: 300)
+        // Nothing plays on the broken graph, and nothing resumes.
+        do {
+            try await controller.play()
+            XCTFail("expected a failure")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "engine_config_failed") }
+        controller.testFault = nil
+        let before = sink.positions.count
+        _ = try await controller.load(path: try write(tone(2), name: "t.wav"), startMs: 250)
+        XCTAssertEqual(sink.positions[before...].first, 250)
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+    }
+
+    func testAReconnectFailureAfterAnUnplugNeverResumes() async throws {
+        try await load(speech)
+        try await controller.play()
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        controller.testFault = { self.raise() }
+        controller.simulateConfigurationChange()
+        XCTAssertNotEqual(sink.phases.last, .playing)
+    }
+
+    func testAnOutputThatReadsAsZeroIsRetriedAtPlayAndThenRefusedWithItsCode() async throws {
+        controller.outputRetryInterval = 0
+        var reads = 0
+        controller.outputProbe = { reads += 1; return reads < 3 ? (0, 0) : (48_000, 2) }
+        try await load(tone(1))
+        XCTAssertEqual(reads, 0, "the load does not look at the output")
+        try await controller.play()
+        XCTAssertEqual(reads, 3)
+
+        let other = Recorder()
+        let c2 = AudioEngineController(sink: other, offline: true)
+        c2.outputRetryInterval = 0
+        var count = 0
+        c2.outputProbe = { count += 1; return (0, 0) }
+        _ = try await c2.load(path: try write(tone(1), name: "c.wav"), startMs: 0)
+        do {
+            try await c2.play()
+            XCTFail("expected output_unavailable")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "output_unavailable") }
+        XCTAssertEqual(count, Tuning.outputChecks)
+        XCTAssertFalse(other.phases.contains(.playing))
+        try await c2.dispose()
+    }
+
+    func testAnOutputNotReadyAtLoadDoesNotFailTheLoad() async throws {
+        controller.outputProbe = { (0, 0) }
+        let duration = try await load(tone(1))
+        XCTAssertEqual(duration, 1_000)
+    }
+
+    func testAMixerVolumeWriteThatRaisedIsAppliedWhenTheGraphIsReady() async throws {
+        controller.testVolumeFault = { self.raise() }
+        try await controller.setVolume(0.5)
+        controller.testVolumeFault = nil
+        try await load(tone(1))
+        try await controller.play()
+        XCTAssertEqual(controller.mixerVolume, 0.5)
+    }
+
+    func testASecondLoadAtANonZeroStartAfterAPausedFirstOne() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = controller.renderOffline(frames: 4_096)
+        controller.tick()
+        controller.flush()
+        try await controller.pause()
+        let before = sink.positions.count
+        try await load(speech, startMs: 2_000)
+        XCTAssertEqual(sink.positions[before...].first, 2_000)
+        try await controller.play()
+        let out = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertEqual(Double(out.count), 3.3 * rate, accuracy: slack)
+        XCTAssertEqual(sink.positions.last, 5_300)
+    }
+
     // MARK: Route changes
 
     func testUnpluggingTheOutputPausesAndAConfigurationChangeNeverResumesIt() async throws {

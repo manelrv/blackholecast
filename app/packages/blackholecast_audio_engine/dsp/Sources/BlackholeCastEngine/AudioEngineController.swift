@@ -66,6 +66,10 @@ enum Tuning {
     /// a played-back callback (0.6 s: longer than the output latency).
     static let drainTicks = 3
     static let speedRange = 0.5...3.0
+    /// Output readiness checks at play (a route may still be settling), and
+    /// the wait between them: 0.4 s at most.
+    static let outputChecks = 5
+    static let outputRetryInterval = 0.1
 
     /// Voice boost: `AUDynamicsProcessor` (parameter ids from AudioUnitParameters.h)
     /// followed by its overall gain. Quiet speech is lifted, loud peaks are
@@ -106,7 +110,12 @@ public final class AudioEngineController: @unchecked Sendable {
     private var sink: EngineEventSink?
     private let offline: Bool
     private var offlineEnabled = false
-    private var graphAttached = false
+    private(set) var graphAttached = false
+    /// The nodes are attached and connected for the loaded source. False
+    /// after a failed graph change that was rolled back.
+    private var graphReady = false
+    /// A volume write that raised: applied again before the next play.
+    private var volumePending = false
     private var configObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
     private var timer: DispatchSourceTimer?
@@ -237,10 +246,25 @@ public final class AudioEngineController: @unchecked Sendable {
     public func setVolume(_ value: Double, completion: @escaping Completion<Void>) {
         submitIgnoringDisposal({
             self.volume = Float(min(max(value.isFinite ? value : 1, 0), 1))
-            // The first use of the main mixer wires it to the output, which
-            // can raise.
-            try? self.guarded("volume") { self.engine.mainMixerNode.outputVolume = self.volume }
+            self.applyVolume()
         }, completion)
+    }
+
+    /// Writes the requested volume to the mixer. The first use of the main
+    /// mixer wires it to the output, which can raise: the request then stays
+    /// pending and is written again when the graph is built and before play.
+    @discardableResult
+    private func applyVolume() -> Bool {
+        do {
+            try guarded("volume") {
+                testVolumeFault?()
+                engine.mainMixerNode.outputVolume = volume
+            }
+            volumePending = false
+        } catch {
+            volumePending = true
+        }
+        return !volumePending
     }
 
     /// Stops everything and frees the engine; later commands fail.
@@ -328,22 +352,28 @@ public final class AudioEngineController: @unchecked Sendable {
         guard newReader.length > 0 else { throw EngineFailure("file_empty", "The file has no audio.") }
         try Self.checkSource(newReader.processingFormat)
 
-        reader = newReader
-        playback = newPlayback
-        format = newReader.processingFormat
-        sampleRate = Int(newReader.processingFormat.sampleRate)
-        totalFrames = newReader.length
         trimmedBase = 0
         trimmedReported = 0
         cutIndex.removeAll()
         wantsPlay = false
         completed = false
         sink?.phase(.loading)
+        // The new file handles are installed only once the graph is wired: a
+        // failed load leaves no source and no half-built graph.
         do {
             try connectGraph(newReader.processingFormat)
         } catch {
+            rollBackGraph()
+            // Keep a typed failure; an exception caught from AVAudioEngine is
+            // the app's "engine could not be configured".
+            if let failure = error as? EngineFailure, failure.code != "engine_exception" { throw failure }
             throw EngineFailure("engine_config_failed", error.localizedDescription)
         }
+        reader = newReader
+        playback = newPlayback
+        format = newReader.processingFormat
+        sampleRate = Int(newReader.processingFormat.sampleRate)
+        totalFrames = newReader.length
         let start = min(max(startMs * Int64(sampleRate) / 1000, 0), totalFrames - 1)
         loadFailure = nil
         loading = true
@@ -368,12 +398,20 @@ public final class AudioEngineController: @unchecked Sendable {
             restart(at: 0, resume: false)
             sink?.position(ms: 0)
         }
+        guard graphReady else { throw EngineFailure("engine_config_failed", "The audio graph is not ready.") }
         wantsPlay = true
         do {
+            // The app has activated the audio session by now: this is the
+            // moment the output must read as a real format.
+            try waitForOutput()
+            if volumePending { applyVolume() }
             try startEngine()
             try guarded("play") { player.play() }
         } catch {
             wantsPlay = false
+            // Typed failures keep their code (output_unavailable,
+            // engine_exception); anything else is a start failure.
+            if let failure = error as? EngineFailure { throw failure }
             throw EngineFailure("engine_start_failed", error.localizedDescription)
         }
         startTimer()
@@ -460,7 +498,19 @@ public final class AudioEngineController: @unchecked Sendable {
         stopTimer()
         player.pause()
         engine.stop()
-        if let format { try? connectGraph(format) }
+        if let format {
+            do {
+                try connectGraph(format)
+            } catch {
+                // The rebuilt graph cannot be used: keep where playback was,
+                // tell the app (which plays on the standard engine) and never
+                // resume.
+                rollBackGraph()
+                sink?.position(ms: milliseconds(frame))
+                fail(code: "engine_config_failed", message: error.localizedDescription)
+                return
+            }
+        }
         restart(at: frame, resume: false)
         if wasPlaying {
             sink?.position(ms: milliseconds(frame))
@@ -526,7 +576,7 @@ public final class AudioEngineController: @unchecked Sendable {
     /// Reads and analyses the source until `lookaheadSeconds` of output are
     /// scheduled ahead of the playhead (or the end is reached).
     private func fill() {
-        guard let planner, let reader, let format, !completed else { return }
+        guard let planner, let reader, let format, !completed, graphReady else { return }
         let ahead = Int64(Tuning.lookaheadSeconds * Double(sampleRate))
         let chunk = AVAudioFrameCount(max(Tuning.chunkSeconds * Double(sampleRate), 1))
         var chunks = 0
@@ -693,7 +743,7 @@ public final class AudioEngineController: @unchecked Sendable {
         }
         wantsPlay = false
         stopTimer()
-        player.pause()
+        _ = try? guarded("pause") { player.pause() }
         sink?.failure(code: code, message: message)
         sink?.phase(.error)
     }
@@ -730,28 +780,48 @@ public final class AudioEngineController: @unchecked Sendable {
         }
     }
 
-    /// The output must have a usable format when the graph is wired: with the
+    /// The output must have a usable format when playback starts: with the
     /// audio session inactive or a route change in progress it can read as
-    /// 0 Hz / 0 channels, and connecting then raises.
+    /// 0 Hz / 0 channels, and starting then fails.
     static func checkOutput(sampleRate: Double, channels: AVAudioChannelCount) throws {
         guard sampleRate.isFinite, sampleRate > 0, channels > 0 else {
             throw EngineFailure("output_unavailable", "The audio output is not ready: \(channels) channels at \(sampleRate) Hz.")
         }
     }
 
+    /// Checks the output once the session is active, retrying briefly while a
+    /// route settles. Never activates anything itself.
+    private func waitForOutput() throws {
+        guard !offline || outputProbe != nil else { return }
+        var last: Error = EngineFailure("output_unavailable", "The audio output is not ready.")
+        for attempt in 0..<Tuning.outputChecks {
+            do {
+                let (rate, channels): (Double, AVAudioChannelCount) = try guarded("output") {
+                    if let probe = outputProbe { return probe() }
+                    let f = engine.outputNode.outputFormat(forBus: 0)
+                    return (f.sampleRate, f.channelCount)
+                }
+                try Self.checkOutput(sampleRate: rate, channels: channels)
+                return
+            } catch {
+                last = error
+                if attempt < Tuning.outputChecks - 1 { Thread.sleep(forTimeInterval: outputRetryInterval) }
+            }
+        }
+        throw last
+    }
+
     private func connectGraph(_ format: AVAudioFormat) throws {
         try Self.checkSource(format)
+        graphReady = false
         try guarded("connect") {
             testFault?()
-            // Connections change on a stopped engine only: on a running one
-            // (or one with a prepared graph) AVAudioEngine re-initialises the
-            // whole graph on every connect, and raises if any part of it fails.
-            if engine.isRunning { engine.stop() }
+            // Connections change on a stopped engine only (a paused engine
+            // keeps its prepared resources, so stop it whatever it says):
+            // AVAudioEngine re-initialises the whole graph on every connect
+            // and raises if any part of it fails.
+            engine.stop()
             engine.reset()
-            if !offline {
-                let output = engine.outputNode.outputFormat(forBus: 0)
-                try Self.checkOutput(sampleRate: output.sampleRate, channels: output.channelCount)
-            }
             if offline && !offlineEnabled {
                 try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
                 offlineEnabled = true
@@ -762,9 +832,32 @@ public final class AudioEngineController: @unchecked Sendable {
                 engine.attach(dynamics)
                 graphAttached = true
             }
+            testFaultAfterAttach?()
             engine.connect(player, to: timePitch, format: format)
             engine.connect(timePitch, to: dynamics, format: format)
             engine.connect(dynamics, to: engine.mainMixerNode, format: format)
+        }
+        graphReady = true
+        if volumePending { applyVolume() }
+    }
+
+    /// After a failed graph change: nothing scheduled counts any more, the
+    /// engine is stopped and the nodes are detached, so the next load builds
+    /// the graph from scratch instead of on a half-modified one.
+    private func rollBackGraph() {
+        graphReady = false
+        stopTimer()
+        epoch += 1
+        wantsPlay = false
+        _ = try? guarded("rollback") {
+            player.stop()
+            engine.stop()
+            if graphAttached {
+                engine.detach(player)
+                engine.detach(timePitch)
+                engine.detach(dynamics)
+                graphAttached = false
+            }
         }
     }
 
@@ -849,6 +942,18 @@ public final class AudioEngineController: @unchecked Sendable {
     /// Test seam: runs inside the guard of `connectGraph` (a test raises an
     /// NSException here, as AVAudioEngine does).
     var testFault: (() -> Void)?
+    /// Test seam: the same, after the nodes were attached and before they are
+    /// connected (a graph modified halfway).
+    var testFaultAfterAttach: (() -> Void)?
+    /// Test seam: inside the guard of a volume write.
+    var testVolumeFault: (() -> Void)?
+    /// Test seam: the output's (sample rate, channels), instead of the engine's.
+    var outputProbe: (() -> (Double, AVAudioChannelCount))?
+    /// Wait between output readiness checks.
+    var outputRetryInterval = Tuning.outputRetryInterval
+
+    /// The mixer's volume (tests).
+    var mixerVolume: Float { queue.sync { engine.mainMixerNode.outputVolume } }
 
     /// Test seam: make every `schedule` fail as a read error would.
     var failScheduling = false
