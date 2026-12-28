@@ -636,29 +636,35 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       _connectionLost(position);
       return;
     }
-    // The effects engine failed while it played a loaded source (a route
-    // change it could not restart, a read error): the standard engine takes
-    // the episode over at the current position instead of stopping it.
-    if (_sourceLoadedOnce &&
-        !_disposed &&
-        !identical(_engine, _standard) &&
-        _state.episode != null &&
-        !_state.completed &&
-        _state.error == null) {
-      // The engine's own stop after the failure must not turn the intent to
-      // play off, but a pause that came first (the user's, or the engine's
-      // own after an unplug) stays: the fallback never starts audio then.
-      _update(
-        (s) => s.copyWith(
-          playing: _wantPlaying && s.playing,
-          clearError: true,
-          effectsUnavailable: true,
-        ),
-      );
-      unawaited(handOver(_standard));
-      return;
-    }
+    if (_fallBackAfterEngineFailure()) return;
     _fail(error, stack);
+  }
+
+  /// The effects engine failed while it held a loaded source (a route change
+  /// it could not restart, a read error, a failed start): the standard engine
+  /// takes the episode over at the current position instead of stopping it.
+  /// False when this is not such a failure (the caller reports the error).
+  bool _fallBackAfterEngineFailure() {
+    if (!_sourceLoadedOnce ||
+        _disposed ||
+        identical(_engine, _standard) ||
+        _state.episode == null ||
+        _state.completed ||
+        _state.error != null) {
+      return false;
+    }
+    // The engine's own stop after the failure must not turn the intent to
+    // play off, but a pause that came first (the user's, or the engine's
+    // own after an unplug) stays: the fallback never starts audio then.
+    _update(
+      (s) => s.copyWith(
+        playing: _wantPlaying && s.playing,
+        clearError: true,
+        effectsUnavailable: true,
+      ),
+    );
+    unawaited(handOver(_standard));
+    return true;
   }
 
   void _connectionLost(Duration position) {
@@ -1632,6 +1638,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
         if (generation != _generation) return;
         if (error is PlayerException && error.networkFailurePosition != null) {
           _audioFail(error, stack);
+        } else if (isEngineFailure(error) && _fallBackAfterEngineFailure()) {
+          // The effects engine could not start: playing on the standard one.
         } else {
           _fail(error, stack);
         }

@@ -10,6 +10,8 @@
 /// while playing.
 library;
 
+import 'package:flutter/services.dart' show PlatformException;
+
 /// What an engine reports about its playback, without any platform type.
 class EngineStatus {
   const EngineStatus({
@@ -125,3 +127,20 @@ abstract interface class LiveStreamEngine implements PlaybackEngine {
   /// like), from its live edge. Returns when the source is ready.
   Future<void> loadLive(String url, {bool hls = false});
 }
+
+/// The native effects engine's own failure codes (the iOS controller's
+/// `EngineFailure` codes that mean the engine itself could not be set up or
+/// started). Anything else, such as a refused audio session, is not one.
+const _engineFailureCodes = {
+  'engine_start_failed',
+  'engine_config_failed',
+  'engine_exception',
+  'engine_error',
+  'unsupported_format',
+  'output_unavailable',
+};
+
+/// Whether [error] says the native effects engine cannot run this source: the
+/// standard engine can still play it.
+bool isEngineFailure(Object error) =>
+    error is PlatformException && _engineFailureCodes.contains(error.code);

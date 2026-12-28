@@ -306,6 +306,46 @@ void main() {
       });
     }
 
+    for (final failure in ['load', 'start']) {
+      test('a native $failure failure at startAt 40 s plays on the standard '
+          'engine at 40 s, with no error', () async {
+        source.set(trim);
+        const code = 'engine_config_failed';
+        if (failure == 'load') {
+          effects.loadFileError = PlatformException(code: code);
+        } else {
+          effects.playError = PlatformException(code: 'engine_start_failed');
+        }
+        final r = router();
+        final seen = <PlaybackState>[];
+        final sub = r.states.listen(seen.add);
+        addTearDown(sub.cancel);
+        await r.startAt(podcast, ep, const Duration(seconds: 40));
+        await settle();
+        expect(effects.loads, [('file', file, const Duration(seconds: 40))]);
+        expect(effects.playCalls, failure == 'start' ? 1 : 0);
+        expect(core.engine, same(standard));
+        expect(standard.loads, [('file', file, const Duration(seconds: 40))]);
+        expect(standard.playCalls, 1);
+        expect(r.state.effectsUnavailable, isTrue);
+        expect(r.state.effectsApplied, isFalse);
+        expect(r.state.error, isNull);
+        expect(seen.where((s) => s.error != null), isEmpty);
+      });
+    }
+
+    test('a session refusal is not an engine failure: it is still reported',
+        () async {
+      source.set(trim);
+      effects.playError = PlatformException(code: 'session_refused');
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      expect(core.engine, same(effects));
+      expect(standard.loads, isEmpty);
+      expect(r.state.error, isNotNull);
+    });
+
     test('an error while playing on the effects engine falls back to the '
         'standard one at the current position, still playing', () async {
       source.set(trim);
