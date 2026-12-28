@@ -896,6 +896,70 @@ final class AudioEngineControllerTests: XCTestCase {
         }
     }
 
+    /// Makes the controller discard its engine (a failed load whose cleanup
+    /// fails too), then loads and plays again on the fresh one.
+    private func replaceTheEngineAndPlay() async throws {
+        controller.testFault = { self.raise() }
+        controller.testFaultInRollback = { self.raise() }
+        _ = try? await controller.load(path: try write(tone(1), name: "r.wav"), startMs: 0)
+        controller.testFault = nil
+        controller.testFaultInRollback = nil
+        XCTAssertEqual(controller.engineGeneration, 1)
+        try await load(speech)
+        try await controller.play()
+    }
+
+    func testADefaultOutputSwitchAfterTheEngineWasReplacedPausesOnceAtThePosition() async throws {
+        try await load(speech)
+        try await controller.play()
+        try await replaceTheEngineAndPlay()
+        _ = render(seconds: 1.0)
+        let mark = sink.events.count
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertEqual(sink.events[mark...].filter { $0 == .phase(.paused) }.count, 1)
+        XCTAssertGreaterThan(sink.positions.last!, 0)
+        XCTAssertTrue(controller.renderOffline(frames: 4_096).allSatisfy { $0 == 0 })
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+    }
+
+    func testAFailedReconnectOnADefaultOutputSwitchIsTheSamePausedHandover() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        let kept = try XCTUnwrap(sink.positions.last)
+        let mark = sink.events.count
+        controller.testFault = { self.raise() }
+        controller.simulateDefaultOutputChange()
+        let after = Array(sink.events[mark...])
+        XCTAssertEqual(sink.positions.last, kept)
+        let paused = try XCTUnwrap(after.firstIndex(of: .phase(.paused)))
+        let failure = try XCTUnwrap(after.firstIndex(of: .failure("engine_reconnect_failed")))
+        XCTAssertLessThan(paused, failure)
+        // A second trigger for the same switch reports nothing more.
+        let again = sink.events.count
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.events.count, again)
+    }
+
+    #if os(macOS)
+    func testTheDefaultOutputListenerIsRegisteredOnceAcrossReplaceEngine() async throws {
+        XCTAssertFalse(controller.defaultOutputListenerActive, "offline controllers register nothing in init")
+        controller.registerDefaultOutputListener()
+        XCTAssertEqual(controller.defaultOutputRegistrations, 1)
+        try await load(speech)
+        try await controller.play()
+        try await replaceTheEngineAndPlay()
+        controller.registerDefaultOutputListener()
+        XCTAssertEqual(controller.defaultOutputRegistrations, 1)
+        XCTAssertTrue(controller.defaultOutputListenerActive)
+        try await controller.dispose()
+        XCTAssertFalse(controller.defaultOutputListenerActive, "removed on dispose")
+    }
+    #endif
+
     // MARK: Sleep (macOS)
 
     func testSleepPausesAtTheSamePositionAndPlayResumesAfterWaking() async throws {

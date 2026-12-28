@@ -202,18 +202,35 @@ public final class AudioEngineController: @unchecked Sendable {
             ) { [weak self] _ in
                 self?.queue.async { self?.handleSystemSleep() }
             }
-            // The listener block runs on the controller's own queue.
-            let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-                self?.handleDefaultOutputChange()
-            }
-            if AudioObjectAddPropertyListenerBlock(
-                AudioObjectID(kAudioObjectSystemObject), &Self.defaultOutputAddress, queue, listener
-            ) == noErr {
-                outputListener = listener
-            }
+            registerDefaultOutputListener()
             #endif
         }
     }
+
+    #if os(macOS)
+    /// How many times the default-output listener was registered with the
+    /// system (tests: it must stay one for the life of the controller).
+    private(set) var defaultOutputRegistrations = 0
+    var defaultOutputListenerActive: Bool { queue.sync { outputListener != nil } }
+
+    /// Listens to the system's default output device for the life of the
+    /// controller: registered once here in `init` (never by `replaceEngine`,
+    /// which only rebinds the engine's own observer) and removed in
+    /// `disposeLocked`. The block runs on the controller's queue, so the
+    /// handler acts on whatever engine is current. A second call does nothing.
+    func registerDefaultOutputListener() {
+        guard outputListener == nil, !disposed else { return }
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            self?.handleDefaultOutputChange()
+        }
+        if AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject), &Self.defaultOutputAddress, queue, listener
+        ) == noErr {
+            outputListener = listener
+            defaultOutputRegistrations += 1
+        }
+    }
+    #endif
 
     private static func makeDynamics() -> AVAudioUnitEffect {
         AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
@@ -636,6 +653,10 @@ public final class AudioEngineController: @unchecked Sendable {
     /// the engine got a configuration change for it: the same outcome as one,
     /// paused at the same source position until Play. Runs on the queue.
     func handleDefaultOutputChange() {
+        // A graph already rolled back with nothing playing was handed over
+        // paused (`engine_reconnect_failed`): a second trigger for the same
+        // switch has nothing left to pause and must not report it again.
+        guard graphReady || wantsPlay else { return }
         handleConfigurationChange()
     }
 
