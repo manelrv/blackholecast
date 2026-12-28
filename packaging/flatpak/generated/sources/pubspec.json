@@ -2956,16 +2956,16 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://pub.dev/api/archives/dds-5.4.0.tar.gz",
-        "sha256": "f8e875dcd7b5e5073a7bfe54095144c70487f18e2f8e47fa51c09dd67eccfb0c",
+        "url": "https://pub.dev/api/archives/dds-6.0.0.tar.gz",
+        "sha256": "0e2bc0a9f304b0531ba8ddc65ff16da9e833cd42e03d97a7b13d79ebc3f1a716",
         "strip-components": 0,
-        "dest": ".pub-cache/hosted/pub.dev/dds-5.4.0"
+        "dest": ".pub-cache/hosted/pub.dev/dds-6.0.0"
     },
     {
         "type": "inline",
-        "contents": "f8e875dcd7b5e5073a7bfe54095144c70487f18e2f8e47fa51c09dd67eccfb0c",
+        "contents": "0e2bc0a9f304b0531ba8ddc65ff16da9e833cd42e03d97a7b13d79ebc3f1a716",
         "dest": ".pub-cache/hosted-hashes/pub.dev",
-        "dest-filename": "dds-5.4.0.sha256"
+        "dest-filename": "dds-6.0.0.sha256"
     },
     {
         "type": "archive",
@@ -2984,16 +2984,16 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://pub.dev/api/archives/devtools_shared-13.1.0.tar.gz",
-        "sha256": "13df2c17d5f21dd7c92d08145386d45e1153364c04e531e994afb0ee7b67554b",
+        "url": "https://pub.dev/api/archives/devtools_shared-15.0.0.tar.gz",
+        "sha256": "9278d5fa946a0fb8fa5cbf938c71827d05fd8ef856db3c77fb06f689a7bf0369",
         "strip-components": 0,
-        "dest": ".pub-cache/hosted/pub.dev/devtools_shared-13.1.0"
+        "dest": ".pub-cache/hosted/pub.dev/devtools_shared-15.0.0"
     },
     {
         "type": "inline",
-        "contents": "13df2c17d5f21dd7c92d08145386d45e1153364c04e531e994afb0ee7b67554b",
+        "contents": "9278d5fa946a0fb8fa5cbf938c71827d05fd8ef856db3c77fb06f689a7bf0369",
         "dest": ".pub-cache/hosted-hashes/pub.dev",
-        "dest-filename": "devtools_shared-13.1.0.sha256"
+        "dest-filename": "devtools_shared-15.0.0.sha256"
     },
     {
         "type": "archive",
@@ -3012,16 +3012,16 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://pub.dev/api/archives/dwds-27.2.1.tar.gz",
-        "sha256": "6d7b931386a211398f6173ab2d29a8c45d48b1c54fa050a47b901d04ec1aacb8",
+        "url": "https://pub.dev/api/archives/dwds-28.0.0.tar.gz",
+        "sha256": "65db71042fc618745d17adb197325537db5e935905bb68382a310f699276820d",
         "strip-components": 0,
-        "dest": ".pub-cache/hosted/pub.dev/dwds-27.2.1"
+        "dest": ".pub-cache/hosted/pub.dev/dwds-28.0.0"
     },
     {
         "type": "inline",
-        "contents": "6d7b931386a211398f6173ab2d29a8c45d48b1c54fa050a47b901d04ec1aacb8",
+        "contents": "65db71042fc618745d17adb197325537db5e935905bb68382a310f699276820d",
         "dest": ".pub-cache/hosted-hashes/pub.dev",
-        "dest-filename": "dwds-27.2.1.sha256"
+        "dest-filename": "dwds-28.0.0.sha256"
     },
     {
         "type": "archive",
@@ -3320,16 +3320,16 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://pub.dev/api/archives/sse-4.2.0.tar.gz",
-        "sha256": "a9a804dbde8bfd369da3b4aa241d44d63a6486a97388c54ec166073d88c52302",
+        "url": "https://pub.dev/api/archives/sse-5.0.0.tar.gz",
+        "sha256": "3f5651aa788a13011ad96220566fa8ca73e5075909b571f740ffe3f8b2bb0132",
         "strip-components": 0,
-        "dest": ".pub-cache/hosted/pub.dev/sse-4.2.0"
+        "dest": ".pub-cache/hosted/pub.dev/sse-5.0.0"
     },
     {
         "type": "inline",
-        "contents": "a9a804dbde8bfd369da3b4aa241d44d63a6486a97388c54ec166073d88c52302",
+        "contents": "3f5651aa788a13011ad96220566fa8ca73e5075909b571f740ffe3f8b2bb0132",
         "dest": ".pub-cache/hosted-hashes/pub.dev",
-        "dest-filename": "sse-4.2.0.sha256"
+        "dest-filename": "sse-5.0.0.sha256"
     },
     {
         "type": "archive",
@@ -3376,16 +3376,16 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://pub.dev/api/archives/unified_analytics-8.0.18.tar.gz",
-        "sha256": "28bb11ef24567e720dc1397cba60df03cc5aded5bf6bef4d17b49934402c719b",
+        "url": "https://pub.dev/api/archives/unified_analytics-8.4.0.tar.gz",
+        "sha256": "4013958a461aafcd9b80baf96b85e1537ae10991a05e7b05f34e4bee6202dfb0",
         "strip-components": 0,
-        "dest": ".pub-cache/hosted/pub.dev/unified_analytics-8.0.18"
+        "dest": ".pub-cache/hosted/pub.dev/unified_analytics-8.4.0"
     },
     {
         "type": "inline",
-        "contents": "28bb11ef24567e720dc1397cba60df03cc5aded5bf6bef4d17b49934402c719b",
+        "contents": "4013958a461aafcd9b80baf96b85e1537ae10991a05e7b05f34e4bee6202dfb0",
         "dest": ".pub-cache/hosted-hashes/pub.dev",
-        "dest-filename": "unified_analytics-8.0.18.sha256"
+        "dest-filename": "unified_analytics-8.4.0.sha256"
     },
     {
         "type": "archive",
