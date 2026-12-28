@@ -965,6 +965,24 @@ final class AudioEngineControllerTests: XCTestCase {
             let after = events.events.count
             second()
             XCTAssertEqual(events.events.count, after, "no second report, defaultFirst=\(defaultFirst)")
+            // Play on the rolled-back graph fails cleanly and reports nothing.
+            let quiet = events.events
+            do {
+                try await c.play()
+                XCTFail("Play must not start on the rolled-back graph")
+            } catch let error as EngineFailure {
+                XCTAssertEqual(error.code, "engine_config_failed")
+            }
+            second()
+            XCTAssertEqual(events.events, quiet, "defaultFirst=\(defaultFirst)")
+            // A reload re-arms the pause for the next real switch.
+            c.testFault = nil
+            _ = try await c.load(path: try write(speech, name: "reload\(defaultFirst).wav"), startMs: 650)
+            try await c.play()
+            XCTAssertEqual(events.phases.last, .playing)
+            let ready = events.events.count
+            second()
+            XCTAssertEqual(Array(events.events.dropFirst(ready)), [.position(650), .phase(.paused)])
             try await c.dispose()
         }
     }
