@@ -66,10 +66,6 @@ enum Tuning {
     /// a played-back callback (0.6 s: longer than the output latency).
     static let drainTicks = 3
     static let speedRange = 0.5...3.0
-    /// Output readiness checks at play (a route may still be settling), and
-    /// the wait between them: 0.4 s at most.
-    static let outputChecks = 5
-    static let outputRetryInterval = 0.1
 
     /// Voice boost: `AUDynamicsProcessor` (parameter ids from AudioUnitParameters.h)
     /// followed by its overall gain. Quiet speech is lifted, loud peaks are
@@ -99,18 +95,19 @@ public final class AudioEngineController: @unchecked Sendable {
     public typealias Completion<T> = (Result<T, EngineFailure>) -> Void
 
     private let queue = DispatchQueue(label: "com.blackholecast.audio-engine")
-    private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
-    private let timePitch = AVAudioUnitTimePitch()
-    private let dynamics = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
-        componentType: kAudioUnitType_Effect,
-        componentSubType: kAudioUnitSubType_DynamicsProcessor,
-        componentManufacturer: kAudioUnitManufacturer_Apple,
-        componentFlags: 0, componentFlagsMask: 0))
+    // The engine and its nodes: replaced together by `replaceEngine` when a
+    // failed graph change cannot be cleaned up.
+    private var engine = AVAudioEngine()
+    private var player = AVAudioPlayerNode()
+    private var timePitch = AVAudioUnitTimePitch()
+    private var dynamics = AudioEngineController.makeDynamics()
+    /// How many engines were built (tests).
+    private(set) var engineGeneration = 0
     private var sink: EngineEventSink?
     private let offline: Bool
     private var offlineEnabled = false
-    private(set) var graphAttached = false
+    /// Whether all three nodes are attached to the current engine.
+    var graphAttached: Bool { [player, timePitch, dynamics].allSatisfy { engine.attachedNodes.contains($0) } }
     /// The nodes are attached and connected for the loaded source. False
     /// after a failed graph change that was rolled back.
     private var graphReady = false
@@ -131,6 +128,7 @@ public final class AudioEngineController: @unchecked Sendable {
     // Settings; they outlive loads.
     private var trim: TrimLevel = .off
     private var speed = 1.0
+    private var boost = false
     private var volume: Float = 1
 
     // The current epoch: one analysis/schedule run from `planner.origin`. A
@@ -163,23 +161,9 @@ public final class AudioEngineController: @unchecked Sendable {
     public init(sink: EngineEventSink, offline: Bool = false) {
         self.sink = sink
         self.offline = offline
-        let unit = dynamics.audioUnit
-        func set(_ id: Int, _ value: Float) {
-            AudioUnitSetParameter(unit, AudioUnitParameterID(id), kAudioUnitScope_Global, 0, value, 0)
-        }
-        set(Int(kDynamicsProcessorParam_Threshold), Tuning.boostThresholdDb)
-        set(Int(kDynamicsProcessorParam_HeadRoom), Tuning.boostHeadRoomDb)
-        set(Int(kDynamicsProcessorParam_AttackTime), Tuning.boostAttackSeconds)
-        set(Int(kDynamicsProcessorParam_ReleaseTime), Tuning.boostReleaseSeconds)
-        set(Int(kDynamicsProcessorParam_OverallGain), Tuning.boostGainDb)
-        dynamics.bypass = true
-        timePitch.bypass = true
+        configureNodes()
         if !offline {
-            configObserver = NotificationCenter.default.addObserver(
-                forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
-            ) { [weak self] _ in
-                self?.queue.async { self?.handleConfigurationChange() }
-            }
+            observeEngine()
             #if os(iOS)
             routeObserver = NotificationCenter.default.addObserver(
                 forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil
@@ -191,6 +175,57 @@ public final class AudioEngineController: @unchecked Sendable {
             }
             #endif
         }
+    }
+
+    private static func makeDynamics() -> AVAudioUnitEffect {
+        AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+            componentType: kAudioUnitType_Effect,
+            componentSubType: kAudioUnitSubType_DynamicsProcessor,
+            componentManufacturer: kAudioUnitManufacturer_Apple,
+            componentFlags: 0, componentFlagsMask: 0))
+    }
+
+    /// The nodes' settings: the voice-boost unit's parameters, and the live
+    /// speed and boost choices (a fresh node starts from them).
+    private func configureNodes() {
+        let unit = dynamics.audioUnit
+        func set(_ id: Int, _ value: Float) {
+            AudioUnitSetParameter(unit, AudioUnitParameterID(id), kAudioUnitScope_Global, 0, value, 0)
+        }
+        set(Int(kDynamicsProcessorParam_Threshold), Tuning.boostThresholdDb)
+        set(Int(kDynamicsProcessorParam_HeadRoom), Tuning.boostHeadRoomDb)
+        set(Int(kDynamicsProcessorParam_AttackTime), Tuning.boostAttackSeconds)
+        set(Int(kDynamicsProcessorParam_ReleaseTime), Tuning.boostReleaseSeconds)
+        set(Int(kDynamicsProcessorParam_OverallGain), Tuning.boostGainDb)
+        dynamics.bypass = !boost
+        timePitch.rate = Float(speed)
+        timePitch.bypass = speed == 1
+    }
+
+    private func observeEngine() {
+        if let observer = configObserver { NotificationCenter.default.removeObserver(observer) }
+        configObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            self?.queue.async { self?.handleConfigurationChange() }
+        }
+    }
+
+    /// Discards the engine and its nodes (a failed graph change left them in
+    /// an unknown state) and builds new ones. The graph is wired again on the
+    /// next load.
+    private func replaceEngine() {
+        engine = AVAudioEngine()
+        player = AVAudioPlayerNode()
+        timePitch = AVAudioUnitTimePitch()
+        dynamics = Self.makeDynamics()
+        engineGeneration += 1
+        offlineEnabled = false
+        graphReady = false
+        // A fresh mixer starts at full volume.
+        volumePending = volume != 1
+        configureNodes()
+        if !offline { observeEngine() }
     }
 
     // MARK: Commands
@@ -237,17 +272,29 @@ public final class AudioEngineController: @unchecked Sendable {
     }
 
     public func setBoost(_ enabled: Bool, completion: @escaping Completion<Void>) {
-        submitIgnoringDisposal({ self.dynamics.bypass = !enabled }, completion)
+        submitIgnoringDisposal({
+            self.boost = enabled
+            self.dynamics.bypass = !enabled
+        }, completion)
     }
 
     /// Output volume, `0...1` (clamped), applied at the final mixer so it
     /// follows whatever plays and outlives loads. The app drives a fade with
     /// repeated calls.
+    ///
+    /// A write the mixer refuses fails the command (the app retries), and the
+    /// volume stays pending: it is written again when the graph is built, and
+    /// play fails while it is still unapplied.
     public func setVolume(_ value: Double, completion: @escaping Completion<Void>) {
-        submitIgnoringDisposal({
+        queue.async {
+            guard !self.disposed else { return completion(.success(())) }
             self.volume = Float(min(max(value.isFinite ? value : 1, 0), 1))
-            self.applyVolume()
-        }, completion)
+            if self.applyVolume() {
+                completion(.success(()))
+            } else {
+                completion(.failure(EngineFailure("volume_failed", "The volume could not be applied.")))
+            }
+        }
     }
 
     /// Writes the requested volume to the mixer. The first use of the main
@@ -403,8 +450,10 @@ public final class AudioEngineController: @unchecked Sendable {
         do {
             // The app has activated the audio session by now: this is the
             // moment the output must read as a real format.
-            try waitForOutput()
-            if volumePending { applyVolume() }
+            try checkOutputNow()
+            if volumePending, !applyVolume() {
+                throw EngineFailure("volume_failed", "The volume could not be applied.")
+            }
             try startEngine()
             try guarded("play") { player.play() }
         } catch {
@@ -502,12 +551,16 @@ public final class AudioEngineController: @unchecked Sendable {
             do {
                 try connectGraph(format)
             } catch {
-                // The rebuilt graph cannot be used: keep where playback was,
-                // tell the app (which plays on the standard engine) and never
-                // resume.
+                // The rebuilt graph cannot be used: keep where playback was and
+                // say it is PAUSED before saying why, whatever the order of the
+                // route notifications (the app moves the episode to the
+                // standard engine paused: after an unplug it must not start on
+                // the speaker).
                 rollBackGraph()
+                failed = true
                 sink?.position(ms: milliseconds(frame))
-                fail(code: "engine_config_failed", message: error.localizedDescription)
+                sink?.phase(.paused)
+                sink?.failure(code: "engine_reconnect_failed", message: error.localizedDescription)
                 return
             }
         }
@@ -789,26 +842,17 @@ public final class AudioEngineController: @unchecked Sendable {
         }
     }
 
-    /// Checks the output once the session is active, retrying briefly while a
-    /// route settles. Never activates anything itself.
-    private func waitForOutput() throws {
+    /// Checks the output once, at play (the app has activated the session by
+    /// then). Never waits and never activates anything: a route that is not
+    /// ready fails the play, and the app plays on the standard engine.
+    private func checkOutputNow() throws {
         guard !offline || outputProbe != nil else { return }
-        var last: Error = EngineFailure("output_unavailable", "The audio output is not ready.")
-        for attempt in 0..<Tuning.outputChecks {
-            do {
-                let (rate, channels): (Double, AVAudioChannelCount) = try guarded("output") {
-                    if let probe = outputProbe { return probe() }
-                    let f = engine.outputNode.outputFormat(forBus: 0)
-                    return (f.sampleRate, f.channelCount)
-                }
-                try Self.checkOutput(sampleRate: rate, channels: channels)
-                return
-            } catch {
-                last = error
-                if attempt < Tuning.outputChecks - 1 { Thread.sleep(forTimeInterval: outputRetryInterval) }
-            }
+        let (rate, channels): (Double, AVAudioChannelCount) = try guarded("output") {
+            if let probe = outputProbe { return probe() }
+            let f = engine.outputNode.outputFormat(forBus: 0)
+            return (f.sampleRate, f.channelCount)
         }
-        throw last
+        try Self.checkOutput(sampleRate: rate, channels: channels)
     }
 
     private func connectGraph(_ format: AVAudioFormat) throws {
@@ -826,13 +870,11 @@ public final class AudioEngineController: @unchecked Sendable {
                 try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
                 offlineEnabled = true
             }
-            if !graphAttached {
-                engine.attach(player)
-                engine.attach(timePitch)
-                engine.attach(dynamics)
-                graphAttached = true
+            for (index, node) in [player, timePitch, dynamics].enumerated()
+            where !engine.attachedNodes.contains(node) {
+                engine.attach(node)
+                testFaultAfterAttach?(index + 1)
             }
-            testFaultAfterAttach?()
             engine.connect(player, to: timePitch, format: format)
             engine.connect(timePitch, to: dynamics, format: format)
             engine.connect(dynamics, to: engine.mainMixerNode, format: format)
@@ -842,22 +884,29 @@ public final class AudioEngineController: @unchecked Sendable {
     }
 
     /// After a failed graph change: nothing scheduled counts any more, the
-    /// engine is stopped and the nodes are detached, so the next load builds
-    /// the graph from scratch instead of on a half-modified one.
+    /// engine is stopped and every node still attached is detached, one guarded
+    /// step at a time. When that cannot establish a clean graph the engine and
+    /// its nodes are discarded for new ones, so the next load never builds on
+    /// a half-modified graph.
     private func rollBackGraph() {
         graphReady = false
         stopTimer()
         epoch += 1
         wantsPlay = false
-        _ = try? guarded("rollback") {
-            player.stop()
+        var clean = true
+        func step(_ what: String, _ body: () -> Void) {
+            do { try guarded(what, body) } catch { clean = false }
+        }
+        step("stop player") { player.stop() }
+        step("stop engine") {
+            testFaultInRollback?()
             engine.stop()
-            if graphAttached {
-                engine.detach(player)
-                engine.detach(timePitch)
-                engine.detach(dynamics)
-                graphAttached = false
-            }
+        }
+        for node in [player, timePitch, dynamics] where engine.attachedNodes.contains(node) {
+            step("detach") { engine.detach(node) }
+        }
+        if !clean || [player, timePitch, dynamics].contains(where: { engine.attachedNodes.contains($0) }) {
+            replaceEngine()
         }
     }
 
@@ -942,15 +991,16 @@ public final class AudioEngineController: @unchecked Sendable {
     /// Test seam: runs inside the guard of `connectGraph` (a test raises an
     /// NSException here, as AVAudioEngine does).
     var testFault: (() -> Void)?
-    /// Test seam: the same, after the nodes were attached and before they are
-    /// connected (a graph modified halfway).
-    var testFaultAfterAttach: (() -> Void)?
+    /// Test seam: runs after each node is attached (with 1, 2, 3), before the
+    /// connections (a graph modified halfway).
+    var testFaultAfterAttach: ((Int) -> Void)?
     /// Test seam: inside the guard of a volume write.
     var testVolumeFault: (() -> Void)?
     /// Test seam: the output's (sample rate, channels), instead of the engine's.
     var outputProbe: (() -> (Double, AVAudioChannelCount))?
-    /// Wait between output readiness checks.
-    var outputRetryInterval = Tuning.outputRetryInterval
+    /// Test seam: runs inside the first cleanup step of `rollBackGraph` (a
+    /// cleanup that fails).
+    var testFaultInRollback: (() -> Void)?
 
     /// The mixer's volume (tests).
     var mixerVolume: Float { queue.sync { engine.mainMixerNode.outputVolume } }

@@ -574,22 +574,61 @@ final class AudioEngineControllerTests: XCTestCase {
     }
 
     func testAFaultAfterTheNodesWereAttachedRollsTheGraphBack() async throws {
-        controller.testFaultAfterAttach = { self.raise() }
+        for attached in 1...3 {
+            let events = Recorder()
+            let c = AudioEngineController(sink: events, offline: true)
+            c.testFaultAfterAttach = { if $0 == attached { self.raise() } }
+            do {
+                _ = try await c.load(path: try write(speech, name: "r\(attached).wav"), startMs: 0)
+                XCTFail("expected a failed load after attach \(attached)")
+            } catch let e as EngineFailure { XCTAssertEqual(e.code, "engine_config_failed") }
+            XCTAssertFalse(c.graphAttached, "a graph attached \(attached) node(s) deep is not left half-built")
+            do {
+                try await c.play()
+                XCTFail("expected no_source")
+            } catch let e as EngineFailure { XCTAssertEqual(e.code, "no_source") }
+            c.testFaultAfterAttach = nil
+            _ = try await c.load(path: try write(tone(1), name: "ok\(attached).wav"), startMs: 0)
+            try await c.play()
+            var guardCount = 0
+            while !events.completed, guardCount < 100 {
+                _ = c.renderOffline(frames: 1_024); c.tick(); c.flush(); guardCount += 1
+            }
+            XCTAssertTrue(events.completed)
+            XCTAssertTrue(c.graphAttached)
+            try await c.dispose()
+        }
+    }
+
+    func testACleanupThatFailsDiscardsTheEngineForAFreshOne() async throws {
+        controller.testFaultAfterAttach = { if $0 == 2 { self.raise() } }
+        controller.testFaultInRollback = { self.raise() }
+        XCTAssertEqual(controller.engineGeneration, 0)
         do {
             _ = try await controller.load(path: try write(speech), startMs: 0)
             XCTFail("expected a failed load")
         } catch let e as EngineFailure { XCTAssertEqual(e.code, "engine_config_failed") }
-        XCTAssertFalse(controller.graphAttached, "the half-built graph was detached")
-        do {
-            try await controller.play()
-            XCTFail("expected no_source")
-        } catch let e as EngineFailure { XCTAssertEqual(e.code, "no_source") }
+        XCTAssertEqual(controller.engineGeneration, 1, "a fresh engine and nodes")
         controller.testFaultAfterAttach = nil
+        controller.testFaultInRollback = nil
         try await load(tone(1))
         try await controller.play()
         _ = render()
         XCTAssertTrue(sink.completed)
-        XCTAssertTrue(controller.graphAttached)
+    }
+
+    func testAFreshEngineKeepsTheSpeedBoostAndVolumeChoices() async throws {
+        try await controller.setVolume(0.5)
+        try await controller.setBoost(true)
+        controller.testFault = { self.raise() }
+        controller.testFaultInRollback = { self.raise() }
+        _ = try? await controller.load(path: try write(speech), startMs: 0)
+        XCTAssertEqual(controller.engineGeneration, 1)
+        controller.testFault = nil
+        controller.testFaultInRollback = nil
+        try await load(tone(1))
+        try await controller.play()
+        XCTAssertEqual(controller.mixerVolume, 0.5)
     }
 
     func testAFailedSecondLoadLeavesNothingLoadedAndTheNextOneWorks() async throws {
@@ -613,12 +652,16 @@ final class AudioEngineControllerTests: XCTestCase {
         _ = render(seconds: 0.5)
         controller.tick()
         controller.flush()
+        let kept = try XCTUnwrap(sink.positions.last)
+        let mark = sink.events.count
         controller.testFault = { self.raise() }
         controller.simulateConfigurationChange()
-        XCTAssertTrue(sink.events.contains(.failure("engine_config_failed")))
-        XCTAssertEqual(sink.phases.last, .error)
-        // The position of the failure is kept for the fallback, never past it.
-        XCTAssertEqual(try XCTUnwrap(sink.positions.last), 500, accuracy: 300)
+        XCTAssertEqual(sink.positions.last, kept, "the position of the failure is the one kept")
+        let after = Array(sink.events[mark...])
+        let paused = try XCTUnwrap(after.firstIndex(of: .phase(.paused)))
+        let failure = try XCTUnwrap(after.firstIndex(of: .failure("engine_reconnect_failed")))
+        XCTAssertLessThan(paused, failure, "paused is said before the failure")
+        XCTAssertFalse(after.contains(.phase(.playing)))
         // Nothing plays on the broken graph, and nothing resumes.
         do {
             try await controller.play()
@@ -633,37 +676,46 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertTrue(sink.completed)
     }
 
-    func testAReconnectFailureAfterAnUnplugNeverResumes() async throws {
+    func testAReconnectFailureIsPausedWhicheverNotificationComesFirst() async throws {
+        // Configuration change first, the unplug after.
         try await load(speech)
         try await controller.play()
-        controller.simulateRouteChange(.oldDeviceUnavailable)
         controller.testFault = { self.raise() }
         controller.simulateConfigurationChange()
-        XCTAssertNotEqual(sink.phases.last, .playing)
-    }
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertTrue(sink.events.contains(.failure("engine_reconnect_failed")))
 
-    func testAnOutputThatReadsAsZeroIsRetriedAtPlayAndThenRefusedWithItsCode() async throws {
-        controller.outputRetryInterval = 0
-        var reads = 0
-        controller.outputProbe = { reads += 1; return reads < 3 ? (0, 0) : (48_000, 2) }
-        try await load(tone(1))
-        XCTAssertEqual(reads, 0, "the load does not look at the output")
-        try await controller.play()
-        XCTAssertEqual(reads, 3)
-
+        // The unplug first, the configuration change after.
         let other = Recorder()
         let c2 = AudioEngineController(sink: other, offline: true)
-        c2.outputRetryInterval = 0
-        var count = 0
-        c2.outputProbe = { count += 1; return (0, 0) }
-        _ = try await c2.load(path: try write(tone(1), name: "c.wav"), startMs: 0)
+        _ = try await c2.load(path: try write(speech, name: "u.wav"), startMs: 0)
+        try await c2.play()
+        c2.simulateRouteChange(.oldDeviceUnavailable)
+        c2.testFault = { self.raise() }
+        c2.simulateConfigurationChange()
+        XCTAssertEqual(other.phases.last, .paused)
+        XCTAssertTrue(other.events.contains(.failure("engine_reconnect_failed")))
+        XCTAssertEqual(other.phases.filter { $0 == .playing }.count, 1, "only the explicit play")
+        try await c2.dispose()
+    }
+
+    func testAnOutputThatIsNotReadyFailsThePlayOnceWithItsCodeAndNeverPlays() async throws {
+        var reads = 0
+        controller.outputProbe = { reads += 1; return (0, 0) }
+        try await load(tone(1))
+        XCTAssertEqual(reads, 0, "the load does not look at the output")
         do {
-            try await c2.play()
+            try await controller.play()
             XCTFail("expected output_unavailable")
         } catch let e as EngineFailure { XCTAssertEqual(e.code, "output_unavailable") }
-        XCTAssertEqual(count, Tuning.outputChecks)
-        XCTAssertFalse(other.phases.contains(.playing))
-        try await c2.dispose()
+        XCTAssertEqual(reads, 1, "one check, no waiting")
+        // A pause after the failed play never leads to playing.
+        try await controller.pause()
+        XCTAssertFalse(sink.phases.contains(.playing))
+        controller.outputProbe = { (48_000, 2) }
+        try await controller.play()
+        XCTAssertEqual(sink.phases.last, .playing)
     }
 
     func testAnOutputNotReadyAtLoadDoesNotFailTheLoad() async throws {
@@ -672,12 +724,30 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertEqual(duration, 1_000)
     }
 
-    func testAMixerVolumeWriteThatRaisedIsAppliedWhenTheGraphIsReady() async throws {
+    func testAVolumeWriteThatKeepsFailingIsReportedAndBlocksThePlay() async throws {
         controller.testVolumeFault = { self.raise() }
-        try await controller.setVolume(0.5)
+        do {
+            try await controller.setVolume(0.5)
+            XCTFail("expected a failure")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "volume_failed") }
+        try await load(tone(1))
+        do {
+            try await controller.play()
+            XCTFail("expected volume_failed")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "volume_failed") }
+        XCTAssertFalse(sink.phases.contains(.playing))
+        // Once the mixer takes it, the pending volume is applied before play.
+        controller.testVolumeFault = nil
+        try await controller.play()
+        XCTAssertEqual(controller.mixerVolume, 0.5)
+        XCTAssertEqual(sink.phases.last, .playing)
+    }
+
+    func testAVolumeWriteThatRaisedOnceIsAppliedWhenTheGraphIsReady() async throws {
+        controller.testVolumeFault = { self.raise() }
+        _ = try? await controller.setVolume(0.5)
         controller.testVolumeFault = nil
         try await load(tone(1))
-        try await controller.play()
         XCTAssertEqual(controller.mixerVolume, 0.5)
     }
 
