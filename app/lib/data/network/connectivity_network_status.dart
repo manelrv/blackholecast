@@ -45,23 +45,22 @@ class ConnectivityNetworkStatus implements NetworkStatus {
     }
 
     controller = StreamController<NetworkType>(
-      onListen: () {
+      // connectivity_plus on Linux talks to NetworkManager over the system
+      // bus; without one (Flatpak) both the subscription (an async onListen
+      // that rethrows) and the first check (a connect that fails in futures
+      // the returned one does not own) raise errors outside what we await.
+      // Running both in a guarded zone keeps them from going uncaught; the
+      // type then stays unknown.
+      onListen: () => runZonedGuarded(() {
         final connectivity = _check == null || _changes == null
             ? Connectivity()
             : null;
         final changes = _changes ?? connectivity!.onConnectivityChanged;
         // Listen first so a change during the first check is not lost.
-        // connectivity_plus on Linux subscribes to NetworkManager in an async
-        // onListen and rethrows outside the stream when there is no system
-        // bus (Flatpak); the guarded zone keeps that from going uncaught, and
-        // the type then comes from the first check only.
-        sub = runZonedGuarded(
-          () => changes.listen((results) {
-            changed = true;
-            emit(networkTypeOf(results));
-          }, onError: (Object _) {}),
-          (Object _, StackTrace _) {},
-        );
+        sub = changes.listen((results) {
+          changed = true;
+          emit(networkTypeOf(results));
+        }, onError: (Object _) {});
         unawaited(
           (_check ?? connectivity!.checkConnectivity)()
               .then((results) {
@@ -70,7 +69,7 @@ class ConnectivityNetworkStatus implements NetworkStatus {
               })
               .catchError((Object _) {}),
         );
-      },
+      }, (Object _, StackTrace _) {}),
       onCancel: () => sub?.cancel(),
     );
     return controller.stream;

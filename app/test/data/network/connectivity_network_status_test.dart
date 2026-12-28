@@ -97,5 +97,31 @@ void main() {
         expect(errors, isEmpty);
       },
     );
+
+    test('a first check that fails off its own future leaks no uncaught '
+        'error', () async {
+      // connectivity_plus on Linux: checkConnectivity connects to
+      // NetworkManager, which fails without a system bus in a future the
+      // returned one does not own (seen in the Flatpak, T15 of
+      // odd/tasks/v1-launch.md).
+      final changes = StreamController<List<ConnectivityResult>>.broadcast();
+      final status = ConnectivityNetworkStatus.withSource(
+        check: () {
+          unawaited(Future<void>.error(StateError('no system bus')));
+          return Future.error(StateError('no system bus'));
+        },
+        changes: changes.stream,
+      );
+      final seen = <NetworkType>[];
+      final errors = <Object>[];
+      final sub = status.watch().listen(seen.add, onError: errors.add);
+      await pumpEventQueue();
+      changes.add([ConnectivityResult.mobile]);
+      await pumpEventQueue();
+      await sub.cancel();
+      await changes.close();
+      expect(seen, [NetworkType.mobile]);
+      expect(errors, isEmpty);
+    });
   });
 }
