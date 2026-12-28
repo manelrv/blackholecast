@@ -94,8 +94,15 @@ class FakePlaybackEngine implements LiveStreamEngine {
     return duration;
   }
 
+  /// Thrown by [play] when set (after counting the call).
+  Object? playError;
+
   @override
-  Future<void> play() async => playCalls++;
+  Future<void> play() async {
+    playCalls++;
+    final error = playError;
+    if (error != null) throw error;
+  }
 
   @override
   Future<void> pause() async => pauseCalls++;

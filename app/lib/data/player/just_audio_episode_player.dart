@@ -18,6 +18,7 @@ import '../../domain/recent_errors.dart';
 import '../../domain/sponsor_chapters.dart';
 import '../errors/error_kind.dart';
 import 'just_audio_engine.dart';
+import 'native_effects_engine.dart' show NativeEngineError;
 import 'playback_engine.dart';
 import 'playback_mapping.dart';
 import 'stream_resolver.dart';
@@ -636,29 +637,44 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       _connectionLost(position);
       return;
     }
-    // The effects engine failed while it played a loaded source (a route
-    // change it could not restart, a read error): the standard engine takes
-    // the episode over at the current position instead of stopping it.
-    if (_sourceLoadedOnce &&
-        !_disposed &&
-        !identical(_engine, _standard) &&
-        _state.episode != null &&
-        !_state.completed &&
-        _state.error == null) {
-      // The engine's own stop after the failure must not turn the intent to
-      // play off, but a pause that came first (the user's, or the engine's
-      // own after an unplug) stays: the fallback never starts audio then.
-      _update(
-        (s) => s.copyWith(
-          playing: _wantPlaying && s.playing,
-          clearError: true,
-          effectsUnavailable: true,
-        ),
-      );
-      unawaited(handOver(_standard));
-      return;
-    }
+    // A failed reconnect after a route change (an unplug among them): the
+    // episode moves to the standard engine PAUSED, whatever the order of the
+    // route notifications was, so it never starts on the speaker.
+    final reconnect =
+        error is NativeEngineError && error.code == 'engine_reconnect_failed';
+    if (_fallBackAfterEngineFailure(paused: reconnect)) return;
     _fail(error, stack);
+  }
+
+  /// The effects engine failed while it held a loaded source (a route change
+  /// it could not restart, a read error, a failed start): the standard engine
+  /// takes the episode over at the current position instead of stopping it.
+  /// False when this is not such a failure (the caller reports the error).
+  ///
+  /// With [paused] the standard engine loads the episode at the kept position
+  /// and does not start it.
+  bool _fallBackAfterEngineFailure({bool paused = false}) {
+    if (!_sourceLoadedOnce ||
+        _disposed ||
+        identical(_engine, _standard) ||
+        _state.episode == null ||
+        _state.completed ||
+        _state.error != null) {
+      return false;
+    }
+    // The engine's own stop after the failure must not turn the intent to
+    // play off, but a pause that came first (the user's, or the engine's
+    // own after an unplug) stays: the fallback never starts audio then.
+    _update(
+      (s) => s.copyWith(
+        playing: !paused && _wantPlaying && s.playing,
+        clearError: true,
+        effectsUnavailable: true,
+      ),
+    );
+    if (paused) _wantPlaying = false;
+    unawaited(handOver(_standard));
+    return true;
   }
 
   void _connectionLost(Duration position) {
@@ -1632,6 +1648,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
         if (generation != _generation) return;
         if (error is PlayerException && error.networkFailurePosition != null) {
           _audioFail(error, stack);
+        } else if (isEngineFailure(error) && _fallBackAfterEngineFailure()) {
+          // The effects engine could not start: playing on the standard one.
         } else {
           _fail(error, stack);
         }
