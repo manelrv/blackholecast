@@ -1382,6 +1382,17 @@ class FlatpakWorkflowTests(unittest.TestCase):
                 self.assertRegex(text, rf"(?m)^app-id: {re.escape(app_id)}$")
                 for suffix in (".desktop", ".metainfo.xml", ".png"):
                     self.assertIn(f"path: {app_id}{suffix}", text)
+                self.assertCountEqual(
+                    re.findall(r"(?m)^\s+- (install -Dm644 .+)$", text),
+                    [
+                        f"install -Dm644 ../{app_id}{suffix} /app/share/{directory}/{app_id}{suffix}"
+                        for suffix, directory in (
+                            (".desktop", "applications"),
+                            (".metainfo.xml", "metainfo"),
+                            (".png", "icons/hicolor/512x512/apps"),
+                        )
+                    ],
+                )
         for suffix in (".desktop", ".metainfo.xml", ".png"):
             self.assertTrue(os.path.isfile(os.path.join(packaging, app_id + suffix)))
         desktop = read("packaging", "flatpak", f"{app_id}.desktop")
