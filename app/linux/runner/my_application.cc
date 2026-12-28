@@ -331,9 +331,50 @@ static void drag_leave_cb(GtkWidget* widget, GdkDragContext* context,
   set_drop_over(MY_APPLICATION(user_data), FALSE);
 }
 
+// The window's drop targets: GTK's URI targets, with the document portal's
+// first. gtk_target_list_add_uri_targets (GTK 3.24.37 and later; the GNOME 50
+// runtime has 3.24.52) appends text/uri-list, then, when the FileTransfer
+// portal is there, application/vnd.portal.filetransfer and
+// application/vnd.portal.files (gtk/gtkselection.c). When the source offers
+// several, gtk_drag_dest_find_target takes the first target of OUR list that
+// the source offers (gtk/gtkdragdest.c), so with the plain order a GTK 4 file
+// manager's text/uri-list wins and carries host paths the Flatpak sandbox
+// cannot open. Putting the portal targets first makes GTK ask for them, and
+// gtk_selection_data_get_uris then returns /run/user/<uid>/doc/... paths. When
+// the portal is not there (native install, no portal) the list is just
+// text/uri-list, as before.
+static void set_uri_drop_targets(GtkWidget* widget) {
+  GtkTargetList* uri_targets = gtk_target_list_new(nullptr, 0);
+  gtk_target_list_add_uri_targets(uri_targets, 0);
+  gint count = 0;
+  GtkTargetEntry* table = gtk_target_table_new_from_list(uri_targets, &count);
+  GtkTargetList* ordered = gtk_target_list_new(nullptr, 0);
+  for (gint i = count - 1; i >= 0; i--) {
+    gtk_target_list_add(ordered, gdk_atom_intern(table[i].target, FALSE),
+                        table[i].flags, table[i].info);
+  }
+  gtk_drag_dest_set_target_list(widget, ordered);
+  gtk_target_table_free(table, count);
+  gtk_target_list_unref(ordered);
+  gtk_target_list_unref(uri_targets);
+}
+
+// Hands one `drop` payload to Dart, or keeps it until Dart asks.
+static void deliver_drop(MyApplication* self, FlValue* drop) {
+  if (self->drop_ready) {
+    fl_method_channel_invoke_method(self->drop_channel, "drop", drop, nullptr,
+                                    nullptr, nullptr);
+  } else if (self->pending_drops->len < 32) {
+    g_ptr_array_add(self->pending_drops, fl_value_ref(drop));
+  }
+}
+
 // One drop is one `drop` call with `{files: [{path, token}]}`, the macOS
 // window's payload; the files stay where they are, so `release` does nothing
-// and the tokens only tell deliveries apart.
+// and the tokens only tell deliveries apart. What cannot be handed over is
+// never dropped silently: `unreadable: N` counts the items that did not become
+// a local path, and `tooMany: true` (with no files) is a drop over 256 files;
+// Dart shows a message for both.
 static void drag_data_received_cb(GtkWidget* widget, GdkDragContext* context,
                                   gint x, gint y, GtkSelectionData* data,
                                   guint info, guint time, gpointer user_data) {
@@ -342,45 +383,50 @@ static void drag_data_received_cb(GtkWidget* widget, GdkDragContext* context,
   if (self->drop_declined || self->drop_channel == nullptr) {
     return;
   }
-  gchar** uris = gtk_selection_data_get_uris(data);
-  if (uris == nullptr) {
-    return;
-  }
-  // At most 256 files in one drop: a bigger one is refused whole, never cut
-  // to the first ones.
-  if (g_strv_length(uris) > 256) {
-    g_strfreev(uris);
-    return;
-  }
+  g_autoptr(FlValue) drop = fl_value_new_map();
   g_autoptr(FlValue) files = fl_value_new_list();
-  for (guint i = 0; uris[i] != nullptr; i++) {
-    // Only a file on this machine: a URI with another host in its authority
-    // (file://server/share/a.opml) is not a local path and is skipped.
-    g_autofree gchar* hostname = nullptr;
-    g_autofree gchar* path = g_filename_from_uri(uris[i], &hostname, nullptr);
-    if (path == nullptr ||
-        (hostname != nullptr && g_ascii_strcasecmp(hostname, "localhost") != 0 &&
-         g_strcmp0(hostname, g_get_host_name()) != 0)) {
-      continue;
+  // In the Flatpak sandbox the data is the file-transfer portal's key and this
+  // call asks the document portal for the files: the paths are then
+  // /run/user/<uid>/doc/... (see the targets in my_application_activate).
+  // NULL when the portal fails or the data holds no URIs.
+  gchar** uris = gtk_selection_data_get_uris(data);
+  gint64 unreadable = 0;
+  if (uris == nullptr) {
+    unreadable = 1;
+  } else if (g_strv_length(uris) > 256) {
+    // At most 256 files in one drop: a bigger one is refused whole, never cut
+    // to the first ones.
+    fl_value_set_string_take(drop, "tooMany", fl_value_new_bool(TRUE));
+  } else {
+    for (guint i = 0; uris[i] != nullptr; i++) {
+      // Only a file on this machine: a URI with another host in its authority
+      // (file://server/share/a.opml) is not a local path and is not read.
+      g_autofree gchar* hostname = nullptr;
+      g_autofree gchar* path = g_filename_from_uri(uris[i], &hostname, nullptr);
+      if (path == nullptr ||
+          (hostname != nullptr &&
+           g_ascii_strcasecmp(hostname, "localhost") != 0 &&
+           g_strcmp0(hostname, g_get_host_name()) != 0)) {
+        unreadable++;
+        continue;
+      }
+      g_autoptr(FlValue) file = fl_value_new_map();
+      fl_value_set_string_take(file, "path", fl_value_new_string(path));
+      fl_value_set_string_take(file, "token",
+                               fl_value_new_int(self->next_drop_token++));
+      fl_value_append(files, file);
     }
-    g_autoptr(FlValue) file = fl_value_new_map();
-    fl_value_set_string_take(file, "path", fl_value_new_string(path));
-    fl_value_set_string_take(file, "token",
-                             fl_value_new_int(self->next_drop_token++));
-    fl_value_append(files, file);
   }
   g_strfreev(uris);
-  if (fl_value_get_length(files) == 0) {
+  if (unreadable > 0) {
+    fl_value_set_string_take(drop, "unreadable", fl_value_new_int(unreadable));
+  }
+  if (fl_value_get_length(files) == 0 && unreadable == 0 &&
+      fl_value_lookup_string(drop, "tooMany") == nullptr) {
     return;
   }
-  g_autoptr(FlValue) drop = fl_value_new_map();
   fl_value_set_string(drop, "files", files);
-  if (self->drop_ready) {
-    fl_method_channel_invoke_method(self->drop_channel, "drop", drop, nullptr,
-                                    nullptr, nullptr);
-  } else if (self->pending_drops->len < 32) {
-    g_ptr_array_add(self->pending_drops, fl_value_ref(drop));
-  }
+  deliver_drop(self, drop);
 }
 
 static void drop_method_cb(FlMethodChannel* channel, FlMethodCall* call,
@@ -496,7 +542,7 @@ static void my_application_activate(GApplication* application) {
       messenger, "blackholecast/file_drop_hover", FL_METHOD_CODEC(codec));
   gtk_drag_dest_set(GTK_WIDGET(window), GTK_DEST_DEFAULT_ALL, nullptr, 0,
                     GDK_ACTION_COPY);
-  gtk_drag_dest_add_uri_targets(GTK_WIDGET(window));
+  set_uri_drop_targets(GTK_WIDGET(window));
   g_signal_connect(window, "drag-motion", G_CALLBACK(drag_motion_cb), self);
   g_signal_connect(window, "drag-leave", G_CALLBACK(drag_leave_cb), self);
   g_signal_connect(window, "drag-data-received",
