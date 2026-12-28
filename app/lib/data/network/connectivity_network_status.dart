@@ -51,10 +51,17 @@ class ConnectivityNetworkStatus implements NetworkStatus {
             : null;
         final changes = _changes ?? connectivity!.onConnectivityChanged;
         // Listen first so a change during the first check is not lost.
-        sub = changes.listen((results) {
-          changed = true;
-          emit(networkTypeOf(results));
-        }, onError: (Object _) {});
+        // connectivity_plus on Linux subscribes to NetworkManager in an async
+        // onListen and rethrows outside the stream when there is no system
+        // bus (Flatpak); the guarded zone keeps that from going uncaught, and
+        // the type then comes from the first check only.
+        sub = runZonedGuarded(
+          () => changes.listen((results) {
+            changed = true;
+            emit(networkTypeOf(results));
+          }, onError: (Object _) {}),
+          (Object _, StackTrace _) {},
+        );
         unawaited(
           (_check ?? connectivity!.checkConnectivity)()
               .then((results) {
