@@ -334,6 +334,66 @@ void main() {
       });
     }
 
+    group('a failed reconnect after a route change', () {
+      Future<EffectRoutingEpisodePlayer> playing() async {
+        source.set(trim);
+        final r = router();
+        await r.play(podcast, ep);
+        await settle();
+        await effects.startedPlaying();
+        effects.positionCtl.add(const Duration(seconds: 40));
+        await settle();
+        expect(r.state.playing, isTrue);
+        return r;
+      }
+
+      void expectPausedOnStandard(EffectRoutingEpisodePlayer r) {
+        expect(core.engine, same(standard));
+        expect(standard.loads, [('file', file, const Duration(seconds: 40))]);
+        expect(standard.playCalls, 0, reason: 'never starts audio');
+        expect(r.state.playing, isFalse);
+        expect(r.state.effectsUnavailable, isTrue);
+        expect(r.state.error, isNull);
+      }
+
+      const failure = NativeEngineError('engine_reconnect_failed', 'x');
+
+      test('configuration change first: paused, then the failure', () async {
+        final r = await playing();
+        effects.statusCtl.add(const EngineStatus(playing: false));
+        effects.errorCtl.add(failure);
+        await settle();
+        expectPausedOnStandard(r);
+      });
+
+      test('unplug first: the earlier pause, then the failure', () async {
+        final r = await playing();
+        effects.statusCtl.add(const EngineStatus(playing: false)); // unplug
+        await settle();
+        effects.positionCtl.add(const Duration(seconds: 40));
+        effects.statusCtl.add(const EngineStatus(playing: false));
+        effects.errorCtl.add(failure);
+        await settle();
+        expectPausedOnStandard(r);
+      });
+
+      test('even when the failure is seen before any pause', () async {
+        final r = await playing();
+        effects.errorCtl.add(failure);
+        await settle();
+        expectPausedOnStandard(r);
+      });
+
+      test('a play-time engine failure keeps playing', () async {
+        final r = await playing();
+        effects.errorCtl.add(const NativeEngineError('read_failed', 'x'));
+        await settle();
+        expect(core.engine, same(standard));
+        expect(standard.playCalls, 1);
+        expect(r.state.playing, isTrue);
+      });
+    });
+
     test('a session refusal is not an engine failure: it is still reported',
         () async {
       source.set(trim);

@@ -138,6 +138,7 @@ const _engineFailureCodes = {
   'engine_error',
   'unsupported_format',
   'output_unavailable',
+  'volume_failed',
 };
 
 /// Whether [error] says the native effects engine cannot run this source: the

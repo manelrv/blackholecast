@@ -18,6 +18,7 @@ import '../../domain/recent_errors.dart';
 import '../../domain/sponsor_chapters.dart';
 import '../errors/error_kind.dart';
 import 'just_audio_engine.dart';
+import 'native_effects_engine.dart' show NativeEngineError;
 import 'playback_engine.dart';
 import 'playback_mapping.dart';
 import 'stream_resolver.dart';
@@ -636,7 +637,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
       _connectionLost(position);
       return;
     }
-    if (_fallBackAfterEngineFailure()) return;
+    // A failed reconnect after a route change (an unplug among them): the
+    // episode moves to the standard engine PAUSED, whatever the order of the
+    // route notifications was, so it never starts on the speaker.
+    final reconnect =
+        error is NativeEngineError && error.code == 'engine_reconnect_failed';
+    if (_fallBackAfterEngineFailure(paused: reconnect)) return;
     _fail(error, stack);
   }
 
@@ -644,7 +650,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
   /// it could not restart, a read error, a failed start): the standard engine
   /// takes the episode over at the current position instead of stopping it.
   /// False when this is not such a failure (the caller reports the error).
-  bool _fallBackAfterEngineFailure() {
+  ///
+  /// With [paused] the standard engine loads the episode at the kept position
+  /// and does not start it.
+  bool _fallBackAfterEngineFailure({bool paused = false}) {
     if (!_sourceLoadedOnce ||
         _disposed ||
         identical(_engine, _standard) ||
@@ -658,11 +667,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer, ReloadsPaused {
     // own after an unplug) stays: the fallback never starts audio then.
     _update(
       (s) => s.copyWith(
-        playing: _wantPlaying && s.playing,
+        playing: !paused && _wantPlaying && s.playing,
         clearError: true,
         effectsUnavailable: true,
       ),
     );
+    if (paused) _wantPlaying = false;
     unawaited(handOver(_standard));
     return true;
   }
