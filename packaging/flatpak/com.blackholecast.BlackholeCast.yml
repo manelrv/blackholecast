@@ -6,7 +6,7 @@
 #
 # Visit the project at https://github.com/TheAppgineer/flatpak-flutter
 
-app-id: com.blackholecast.app
+app-id: com.blackholecast.BlackholeCast
 runtime: org.gnome.Platform
 runtime-version: '50'
 sdk: org.gnome.Sdk
@@ -114,9 +114,9 @@ modules:
       - mkdir -p /app/blackholecast /app/bin
       - cp -a $BUNDLE_PATH/. /app/blackholecast/
       - ln -s /app/blackholecast/blackholecast /app/bin/blackholecast
-      - install -Dm644 ../com.blackholecast.app.desktop /app/share/applications/com.blackholecast.app.desktop
-      - install -Dm644 ../com.blackholecast.app.metainfo.xml /app/share/metainfo/com.blackholecast.app.metainfo.xml
-      - install -Dm644 ../com.blackholecast.app.png /app/share/icons/hicolor/512x512/apps/com.blackholecast.app.png
+      - install -Dm644 ../com.blackholecast.BlackholeCast.desktop /app/share/applications/com.blackholecast.BlackholeCast.desktop
+      - install -Dm644 ../com.blackholecast.BlackholeCast.metainfo.xml /app/share/metainfo/com.blackholecast.BlackholeCast.metainfo.xml
+      - install -Dm644 ../com.blackholecast.BlackholeCast.png /app/share/icons/hicolor/512x512/apps/com.blackholecast.BlackholeCast.png
     sources:
       - type: dir
         path: ../../app
@@ -126,11 +126,11 @@ modules:
           - .dart_tool
           - linux/flutter/ephemeral
       - type: file
-        path: com.blackholecast.app.desktop
+        path: com.blackholecast.BlackholeCast.desktop
       - type: file
-        path: com.blackholecast.app.metainfo.xml
+        path: com.blackholecast.BlackholeCast.metainfo.xml
       - type: file
-        path: com.blackholecast.app.png
+        path: com.blackholecast.BlackholeCast.png
       - generated/sources/pubspec.json
     modules:
       - generated/modules/flutter-sdk-3.50.4.json

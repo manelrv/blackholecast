@@ -69,5 +69,33 @@ void main() {
       // The newer event wins over the stale first check.
       expect(seen.last, NetworkType.wifi);
     });
+
+    test(
+      'a change stream that fails to subscribe leaks no uncaught error',
+      () async {
+        // connectivity_plus on Linux subscribes to NetworkManager in an async
+        // onListen and rethrows there when the system bus is missing (the
+        // Flatpak sandbox), outside the stream's error channel.
+        late final StreamController<List<ConnectivityResult>> changes;
+        changes = StreamController<List<ConnectivityResult>>.broadcast(
+          onListen: () async {
+            await Future<void>.delayed(Duration.zero);
+            throw StateError('no system bus');
+          },
+        );
+        final status = ConnectivityNetworkStatus.withSource(
+          check: () async => [ConnectivityResult.wifi],
+          changes: changes.stream,
+        );
+        final seen = <NetworkType>[];
+        final errors = <Object>[];
+        final sub = status.watch().listen(seen.add, onError: errors.add);
+        await pumpEventQueue();
+        await sub.cancel();
+        await changes.close();
+        expect(seen, [NetworkType.wifi]);
+        expect(errors, isEmpty);
+      },
+    );
   });
 }

@@ -1357,6 +1357,54 @@ class FlatpakWorkflowTests(unittest.TestCase):
                 else:
                     self.assertRegex(source.get("sha256", ""), r"^[0-9a-f]{64}$")
 
+    def test_linux_app_id_is_one_id_flathub_accepts(self):
+        # T11 of odd/tasks/v1-launch.md: the GTK application id, the Flatpak
+        # app id, its file names, the AppStream id and the MPRIS desktop entry
+        # are one id, and Flathub refuses ids ending in .desktop, .app, .linux.
+        root = os.path.join(os.path.dirname(WORKFLOW), "..", "..")
+        packaging = os.path.join(root, "packaging", "flatpak")
+
+        def read(*parts):
+            with open(os.path.join(root, *parts), encoding="utf-8") as f:
+                return f.read()
+
+        app_id = re.search(
+            r'set\(APPLICATION_ID "([^"]+)"\)', read("app", "linux", "CMakeLists.txt")
+        ).group(1)
+        self.assertNotRegex(app_id, r"\.(desktop|app|linux)$")
+        self.assertIn(
+            f"const mprisDesktopEntry = '{app_id}';",
+            read("app", "lib", "data", "player", "linux_audio.dart"),
+        )
+        for manifest in ("flatpak-flutter.yml", f"{app_id}.yml"):
+            with self.subTest(manifest=manifest):
+                text = read("packaging", "flatpak", manifest)
+                self.assertRegex(text, rf"(?m)^app-id: {re.escape(app_id)}$")
+                for suffix in (".desktop", ".metainfo.xml", ".png"):
+                    self.assertIn(f"path: {app_id}{suffix}", text)
+                self.assertCountEqual(
+                    re.findall(r"(?m)^\s+- (install -Dm644 .+)$", text),
+                    [
+                        f"install -Dm644 ../{app_id}{suffix} /app/share/{directory}/{app_id}{suffix}"
+                        for suffix, directory in (
+                            (".desktop", "applications"),
+                            (".metainfo.xml", "metainfo"),
+                            (".png", "icons/hicolor/512x512/apps"),
+                        )
+                    ],
+                )
+        for suffix in (".desktop", ".metainfo.xml", ".png"):
+            self.assertTrue(os.path.isfile(os.path.join(packaging, app_id + suffix)))
+        desktop = read("packaging", "flatpak", f"{app_id}.desktop")
+        self.assertIn(f"\nIcon={app_id}\n", desktop)
+        self.assertIn(f"\nStartupWMClass={app_id}\n", desktop)
+        metainfo = read("packaging", "flatpak", f"{app_id}.metainfo.xml")
+        self.assertIn(f"<id>{app_id}</id>", metainfo)
+        self.assertIn(f'<launchable type="desktop-id">{app_id}.desktop</launchable>', metainfo)
+        workflow = self.read_workflow()
+        self.assertIn(f"flatpak-builder-lint manifest packaging/flatpak/{app_id}.yml", workflow)
+        self.assertIn(f"manifest-path: packaging/flatpak/{app_id}.yml", workflow)
+
 
 MSIX_WORKFLOW = os.path.join(os.path.dirname(WORKFLOW), "windows-msix.yml")
 
