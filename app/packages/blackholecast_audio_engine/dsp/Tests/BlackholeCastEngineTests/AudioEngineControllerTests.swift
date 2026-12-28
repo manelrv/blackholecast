@@ -497,6 +497,76 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertTrue(sink.completed)
     }
 
+    // MARK: Unsupported formats
+
+    /// A file of `channels` channels (the engine's effect nodes take 1 or 2).
+    private func writeChannels(_ channels: AVAudioChannelCount, name: String) throws -> String {
+        let url = dir.appendingPathComponent(name)
+        let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | channels)!
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, interleaved: false, channelLayout: layout)
+        let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1_600)!
+        buffer.frameLength = 1_600
+        for c in 0..<Int(channels) { for i in 0..<1_600 { buffer.floatChannelData![c][i] = 0.25 } }
+        try file.write(from: buffer)
+        return url.path
+    }
+
+    func testAFileWithMoreThanTwoChannelsFailsTheLoadBeforeTheGraphIsTouched() async throws {
+        var touched = false
+        controller.testFault = { touched = true }
+        do {
+            _ = try await controller.load(path: try writeChannels(6, name: "six.caf"), startMs: 0)
+            XCTFail("expected a failed load")
+        } catch let e as EngineFailure {
+            XCTAssertEqual(e.code, "unsupported_format")
+            XCTAssertTrue(e.message.contains("6 channels"), e.message)
+        }
+        XCTAssertFalse(touched)
+        XCTAssertEqual(sink.phases, [])
+        // A good file still loads afterwards.
+        controller.testFault = nil
+        try await load(tone(1))
+    }
+
+    func testOnlyFloatDeinterleavedMonoOrStereoInSupportedRatesPass() throws {
+        func format(_ rate: Double, _ channels: AVAudioChannelCount, _ common: AVAudioCommonFormat = .pcmFormatFloat32, interleaved: Bool = false) -> AVAudioFormat {
+            if channels > 2 {
+                let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | channels)!
+                return AVAudioFormat(commonFormat: common, sampleRate: rate, interleaved: interleaved, channelLayout: layout)
+            }
+            return AVAudioFormat(commonFormat: common, sampleRate: rate, channels: channels, interleaved: interleaved)!
+        }
+        XCTAssertNoThrow(try AudioEngineController.checkSource(format(44_100, 1)))
+        XCTAssertNoThrow(try AudioEngineController.checkSource(format(48_000, 2)))
+        XCTAssertNoThrow(try AudioEngineController.checkSource(format(8_000, 1)))
+        for bad in [format(44_100, 3), format(44_100, 8), format(7_999, 2), format(200_000, 2),
+            format(44_100, 2, .pcmFormatInt16), format(44_100, 2, interleaved: true)] {
+            XCTAssertThrowsError(try AudioEngineController.checkSource(bad)) {
+                XCTAssertEqual(($0 as? EngineFailure)?.code, "unsupported_format")
+            }
+        }
+    }
+
+    func testAnOutputThatIsNotReadyIsRefused() {
+        XCTAssertNoThrow(try AudioEngineController.checkOutput(sampleRate: 48_000, channels: 2))
+        for (rate, channels) in [(0.0, 2), (48_000.0, 0), (.nan, 2), (.infinity, 2), (-1.0, 2)] {
+            XCTAssertThrowsError(try AudioEngineController.checkOutput(sampleRate: rate, channels: AVAudioChannelCount(channels))) {
+                XCTAssertEqual(($0 as? EngineFailure)?.code, "output_unavailable")
+            }
+        }
+    }
+
+    func testLoadingASecondFileOfAnotherFormatReconnectsTheGraph() async throws {
+        try await load(speech)
+        try await controller.play()
+        // A stereo file while the engine is running.
+        _ = try await controller.load(path: try writeStereo(tone(1), tone(1), name: "s.wav"), startMs: 0)
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+    }
+
     // MARK: Route changes
 
     func testUnpluggingTheOutputPausesAndAConfigurationChangeNeverResumesIt() async throws {

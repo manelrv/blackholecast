@@ -326,6 +326,7 @@ public final class AudioEngineController: @unchecked Sendable {
             throw EngineFailure("file_open_failed", error.localizedDescription)
         }
         guard newReader.length > 0 else { throw EngineFailure("file_empty", "The file has no audio.") }
+        try Self.checkSource(newReader.processingFormat)
 
         reader = newReader
         playback = newPlayback
@@ -713,9 +714,44 @@ public final class AudioEngineController: @unchecked Sendable {
         return try result!.get()
     }
 
+    /// The formats the effect nodes are connected with: float, deinterleaved,
+    /// mono or stereo, at a sample rate the time-pitch unit supports. Anything
+    /// else (a 5.1 file, a corrupt header) is refused here, before AVAudioEngine
+    /// is given a format it may answer with an exception; the app then plays
+    /// the episode on the standard engine.
+    static func checkSource(_ format: AVAudioFormat) throws {
+        let rates = 8_000.0...192_000.0
+        guard format.commonFormat == .pcmFormatFloat32, !format.isInterleaved,
+            (1...2).contains(format.channelCount), rates.contains(format.sampleRate)
+        else {
+            throw EngineFailure(
+                "unsupported_format",
+                "Unsupported audio format: \(format.channelCount) channels at \(format.sampleRate) Hz.")
+        }
+    }
+
+    /// The output must have a usable format when the graph is wired: with the
+    /// audio session inactive or a route change in progress it can read as
+    /// 0 Hz / 0 channels, and connecting then raises.
+    static func checkOutput(sampleRate: Double, channels: AVAudioChannelCount) throws {
+        guard sampleRate.isFinite, sampleRate > 0, channels > 0 else {
+            throw EngineFailure("output_unavailable", "The audio output is not ready: \(channels) channels at \(sampleRate) Hz.")
+        }
+    }
+
     private func connectGraph(_ format: AVAudioFormat) throws {
+        try Self.checkSource(format)
         try guarded("connect") {
             testFault?()
+            // Connections change on a stopped engine only: on a running one
+            // (or one with a prepared graph) AVAudioEngine re-initialises the
+            // whole graph on every connect, and raises if any part of it fails.
+            if engine.isRunning { engine.stop() }
+            engine.reset()
+            if !offline {
+                let output = engine.outputNode.outputFormat(forBus: 0)
+                try Self.checkOutput(sampleRate: output.sampleRate, channels: output.channelCount)
+            }
             if offline && !offlineEnabled {
                 try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
                 offlineEnabled = true
