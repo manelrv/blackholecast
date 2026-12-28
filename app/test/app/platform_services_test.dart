@@ -52,10 +52,10 @@ void main() {
       },
     );
 
-    test('macOS: plain just_audio, desktop window, on-device and automatic '
+    test('macOS: native engine, desktop window, on-device and automatic '
         'transcription', () {
       const s = PlatformServices(
-        nativeAudioEngine: false,
+        nativeAudioEngine: true,
         androidEffects: false,
         backgroundRefresh: false,
         quickActions: false,
@@ -196,12 +196,24 @@ void main() {
       }
     });
 
-    test('audio effects (silence trimming, voice boost) only on iOS and '
-        'Android', () {
+    test('audio effects (silence trimming, voice boost) on iOS, macOS and '
+        'Android only', () {
       for (final p in TargetPlatform.values) {
         expect(
           platformServicesFor(p).hasAudioEffects,
-          p == TargetPlatform.iOS || p == TargetPlatform.android,
+          p == TargetPlatform.iOS ||
+              p == TargetPlatform.macOS ||
+              p == TargetPlatform.android,
+          reason: '$p',
+        );
+      }
+    });
+
+    test('the native engine (the effects router) is on iOS and macOS only', () {
+      for (final p in TargetPlatform.values) {
+        expect(
+          platformServicesFor(p).nativeAudioEngine,
+          p == TargetPlatform.iOS || p == TargetPlatform.macOS,
           reason: '$p',
         );
       }

@@ -209,6 +209,40 @@ void main() {
     expect(idle, findsOneWidget);
   });
 
+  for (final platform in [
+    TargetPlatform.macOS,
+    TargetPlatform.linux,
+    TargetPlatform.windows,
+  ]) {
+    testWidgets('${platform.name}: a streamed episode with boost on keeps the '
+        'plain chip; the sheet offers the effects on macOS only', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        await open(
+          tester,
+          global: const PlaybackEffects(boost: true),
+          applied: false,
+        );
+        expect(idle, findsOneWidget);
+        expect(
+          find.descendant(of: chip, matching: find.text('Voice boost')),
+          findsNothing,
+        );
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        final rows = platform == TargetPlatform.macOS
+            ? findsOneWidget
+            : findsNothing;
+        expect(find.text(en.settingsTrimSilences), rows);
+        expect(find.text(en.settingsVoiceBoost), rows);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
+
   group('iOS processes downloaded episodes only', () {
     testWidgets('a streamed episode shows the plain label', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;

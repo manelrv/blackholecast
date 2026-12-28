@@ -55,7 +55,7 @@ void main() {
       effects: NativeEffectsEngine(channel: channel, effects: effects),
       effectsSource: effects,
       localFiles: files,
-      isIos: () => true,
+      nativeEngine: () => true,
     );
     addTearDown(player.dispose);
   });
@@ -131,7 +131,7 @@ void main() {
       effectsSource: fx,
       localFiles: files,
       follower: fx,
-      isIos: () => true,
+      nativeEngine: () => true,
     );
     addTearDown(() async {
       await router.dispose();

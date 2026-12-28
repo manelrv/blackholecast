@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
+
 import 'package:blackholecast/data/player/effect_routing_episode_player.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/data/player/native_effects_engine.dart';
@@ -12,6 +15,7 @@ import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_effects.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_audio_engine_channel.dart';
@@ -70,7 +74,7 @@ void main() {
   });
 
   EffectRoutingEpisodePlayer router({
-    bool ios = true,
+    bool native = true,
     LocalEpisodeFiles? local,
   }) {
     final local2 = local ?? files;
@@ -79,7 +83,7 @@ void main() {
       effects: effects,
       effectsSource: source,
       localFiles: local2,
-      isIos: () => ios,
+      nativeEngine: () => native,
     );
     addTearDown(r.dispose);
     return r;
@@ -124,16 +128,17 @@ void main() {
   });
 
   group('engine choice', () {
-    // iOS, downloaded, effects on -> effects engine; anything else -> standard.
-    for (final ios in [true, false]) {
+    // A platform with the native engine (iOS, macOS), downloaded, effects on
+    // -> effects engine; anything else -> standard.
+    for (final native in [true, false]) {
       for (final downloaded in [true, false]) {
         for (final fx in [PlaybackEffects.none, trim, boost]) {
-          final expectEffects = ios && downloaded && fx.active;
-          test('ios=$ios downloaded=$downloaded $fx -> '
+          final expectEffects = native && downloaded && fx.active;
+          test('native=$native downloaded=$downloaded $fx -> '
               '${expectEffects ? 'effects' : 'standard'}', () async {
             source.set(fx);
             final r = router(
-              ios: ios,
+              native: native,
               local: downloaded ? files : FakeLocalEpisodeFiles(),
             );
             await r.play(podcast, ep);
@@ -149,6 +154,36 @@ void main() {
             expect(r.state.effectsApplied, expectEffects);
           });
         }
+      }
+    }
+
+    // Without the injected check the router follows the platform services:
+    // macOS gets the effects engine like iOS; the others stay on the core.
+    for (final platform in TargetPlatform.values) {
+      for (final downloaded in [true, false]) {
+        final expectEffects =
+            downloaded &&
+            (platform == TargetPlatform.iOS ||
+                platform == TargetPlatform.macOS);
+        test('platform=${platform.name} downloaded=$downloaded, trim on -> '
+            '${expectEffects ? 'effects' : 'standard'}', () async {
+          debugDefaultTargetPlatformOverride = platform;
+          addTearDown(() => debugDefaultTargetPlatformOverride = null);
+          source.set(trim);
+          final local = downloaded ? files : FakeLocalEpisodeFiles();
+          final r = EffectRoutingEpisodePlayer(
+            core: makeCore(local),
+            effects: effects,
+            effectsSource: source,
+            localFiles: local,
+          );
+          addTearDown(r.dispose);
+          await r.play(podcast, ep);
+          await settle();
+          expect(effects.loads, hasLength(expectEffects ? 1 : 0));
+          expect(standard.loads, hasLength(expectEffects ? 0 : 1));
+          expect(r.state.effectsApplied, expectEffects);
+        });
       }
     }
 
@@ -280,6 +315,133 @@ void main() {
       expect(r.state.effectsUnavailable, isTrue);
     });
 
+    for (final code in [
+      'engine_config_failed',
+      'unsupported_format',
+      'output_unavailable',
+    ]) {
+      test('a native load error ($code) plays the file on the standard engine '
+          'without effects, with no error', () async {
+        source.set(trim);
+        effects.loadFileError = PlatformException(
+          code: code,
+          message: 'NSInternalInconsistencyException: connect',
+        );
+        final r = router();
+        await r.play(podcast, ep);
+        await settle();
+        expect(effects.loads, hasLength(1));
+        expect(core.engine, same(standard));
+        expect(standard.loads, [('file', file, null)]);
+        expect(standard.playCalls, 1);
+        expect(r.state.error, isNull);
+        expect(r.state.effectsUnavailable, isTrue);
+        expect(r.state.effectsApplied, isFalse);
+      });
+    }
+
+    for (final failure in ['load', 'start']) {
+      test('a native $failure failure at startAt 40 s plays on the standard '
+          'engine at 40 s, with no error', () async {
+        source.set(trim);
+        const code = 'engine_config_failed';
+        if (failure == 'load') {
+          effects.loadFileError = PlatformException(code: code);
+        } else {
+          effects.playError = PlatformException(code: 'engine_start_failed');
+        }
+        final r = router();
+        final seen = <PlaybackState>[];
+        final sub = r.states.listen(seen.add);
+        addTearDown(sub.cancel);
+        await r.startAt(podcast, ep, const Duration(seconds: 40));
+        await settle();
+        expect(effects.loads, [('file', file, const Duration(seconds: 40))]);
+        expect(effects.playCalls, failure == 'start' ? 1 : 0);
+        expect(core.engine, same(standard));
+        expect(standard.loads, [('file', file, const Duration(seconds: 40))]);
+        expect(standard.playCalls, 1);
+        expect(r.state.effectsUnavailable, isTrue);
+        expect(r.state.effectsApplied, isFalse);
+        expect(r.state.error, isNull);
+        expect(seen.where((s) => s.error != null), isEmpty);
+      });
+    }
+
+    group('a failed reconnect after a route change', () {
+      Future<EffectRoutingEpisodePlayer> playing() async {
+        source.set(trim);
+        final r = router();
+        await r.play(podcast, ep);
+        await settle();
+        await effects.startedPlaying();
+        effects.positionCtl.add(const Duration(seconds: 40));
+        await settle();
+        expect(r.state.playing, isTrue);
+        return r;
+      }
+
+      void expectPausedOnStandard(EffectRoutingEpisodePlayer r) {
+        expect(core.engine, same(standard));
+        expect(standard.loads, [('file', file, const Duration(seconds: 40))]);
+        expect(standard.playCalls, 0, reason: 'never starts audio');
+        expect(r.state.playing, isFalse);
+        expect(r.state.effectsUnavailable, isTrue);
+        expect(r.state.error, isNull);
+      }
+
+      const failure = NativeEngineError('engine_reconnect_failed', 'x');
+
+      test('configuration change first: paused, then the failure', () async {
+        final r = await playing();
+        effects.statusCtl.add(const EngineStatus(playing: false));
+        effects.errorCtl.add(failure);
+        await settle();
+        expectPausedOnStandard(r);
+      });
+
+      test('unplug first: the earlier pause, then the failure', () async {
+        final r = await playing();
+        effects.statusCtl.add(const EngineStatus(playing: false)); // unplug
+        await settle();
+        effects.positionCtl.add(const Duration(seconds: 40));
+        effects.statusCtl.add(const EngineStatus(playing: false));
+        effects.errorCtl.add(failure);
+        await settle();
+        expectPausedOnStandard(r);
+      });
+
+      test('even when the failure is seen before any pause', () async {
+        final r = await playing();
+        effects.errorCtl.add(failure);
+        await settle();
+        expectPausedOnStandard(r);
+      });
+
+      test('a play-time engine failure keeps playing', () async {
+        final r = await playing();
+        effects.errorCtl.add(const NativeEngineError('read_failed', 'x'));
+        await settle();
+        expect(core.engine, same(standard));
+        expect(standard.playCalls, 1);
+        expect(r.state.playing, isTrue);
+      });
+    });
+
+    test(
+      'a session refusal is not an engine failure: it is still reported',
+      () async {
+        source.set(trim);
+        effects.playError = PlatformException(code: 'session_refused');
+        final r = router();
+        await r.play(podcast, ep);
+        await settle();
+        expect(core.engine, same(effects));
+        expect(standard.loads, isEmpty);
+        expect(r.state.error, isNotNull);
+      },
+    );
+
     test('an error while playing on the effects engine falls back to the '
         'standard one at the current position, still playing', () async {
       source.set(trim);
@@ -366,7 +528,7 @@ void main() {
         effectsSource: fx,
         localFiles: files,
         follower: fx,
-        isIos: () => true,
+        nativeEngine: () => true,
       );
       addTearDown(r.dispose);
       addTearDown(fx.dispose);
@@ -763,7 +925,7 @@ void main() {
         effects: native,
         effectsSource: source,
         localFiles: files,
-        isIos: () => true,
+        nativeEngine: () => true,
       );
       addTearDown(r.dispose);
       unawaited(r.play(podcast, ep));

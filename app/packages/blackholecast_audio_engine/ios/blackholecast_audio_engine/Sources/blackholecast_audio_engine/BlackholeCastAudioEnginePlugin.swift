@@ -1,12 +1,20 @@
 import BlackholeCastDSP
 import BlackholeCastEngine
+#if os(iOS)
 import Flutter
+#elseif os(macOS)
+import FlutterMacOS
+#endif
 
 /// Registers the engine API: the Pigeon host API over `AudioEngineController`
 /// (all the audio work lives in `BlackholeCastEngine` and `BlackholeCastDSP`).
 public final class BlackholeCastAudioEnginePlugin: NSObject, FlutterPlugin {
     public static func register(with registrar: FlutterPluginRegistrar) {
+        #if os(iOS)
         let messenger = registrar.messenger()
+        #else
+        let messenger = registrar.messenger
+        #endif
         let bridge = EventBridge(events: AudioEngineEvents(binaryMessenger: messenger))
         let api = NativeAudioEngine(controller: AudioEngineController(sink: bridge))
         AudioEngineHostApiSetup.setUp(binaryMessenger: messenger, api: api)
