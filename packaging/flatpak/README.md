@@ -198,10 +198,10 @@ flatpak install --user blackholecast-1.0.0-x86_64.flatpak   # or -aarch64
 flatpak run com.blackholecast.BlackholeCast
 ```
 
-The Flathub remote must be set up (`flatpak remote-add --if-not-exists --user
-flathub https://dl.flathub.org/repo/flathub.flatpakrepo`): the bundle names it
-as the runtime repository and `flatpak install` fetches `org.gnome.Platform//50`
-from it. Check the download with `sha256sum -c SHA256SUMS --ignore-missing`.
+The bundle names Flathub as its runtime repository, so `flatpak install`
+fetches `org.gnome.Platform//50` from it, and offers to add the Flathub remote
+when it is missing (or add it first: `flatpak remote-add --if-not-exists --user
+flathub https://dl.flathub.org/repo/flathub.flatpakrepo`). Check the download with `sha256sum -c SHA256SUMS --ignore-missing`.
 
 **Updates are by hand** until Flathub: download the new bundle and run the same
 `flatpak install --user` command (replacing an installed bundle by a newer one is

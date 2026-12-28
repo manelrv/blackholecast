@@ -35,6 +35,7 @@ jobs:
   tag:
     name: Tag
     runs-on: ubuntu-latest
+    permissions: {}
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -45,7 +46,8 @@ jobs:
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+          # [[ =~ ]] matches the whole value (grep would accept one good line).
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::The tag must look like v1.0.0 (got a different name)"
             exit 1
           fi

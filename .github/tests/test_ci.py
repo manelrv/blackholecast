@@ -1509,7 +1509,8 @@ class FlatpakReleaseWorkflowTests(unittest.TestCase):
     def test_tag_is_validated_before_anything_uses_it(self):
         tag = self.job("tag")
         self.assertIn("TAG: ${{ inputs.tag || github.ref_name }}", tag)
-        self.assertIn("grep -Eq '^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$'", tag)
+        # What it accepts is run in test_valid_tag_writes_tag_and_version and
+        # test_multiline_tag_is_rejected_without_writing_outputs.
         self.assertIn('echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"', tag)
         # Inputs reach shell scripts through env, never interpolated.
         for line in self.read_workflow().split("\n"):
@@ -1599,6 +1600,44 @@ class FlatpakReleaseWorkflowTests(unittest.TestCase):
             release,
         )
         self.assertNotIn("actions/checkout", release)
+
+    def test_multiline_tag_is_rejected_without_writing_outputs(self):
+        # Verifier round of T12 (odd/tasks/v1-launch.md): the check matches the
+        # whole tag, not any one of its lines.
+        body = self.job("tag").split("        run: |\n", 1)[1]
+        script = re.sub(r"(?m)^ {10}", "", body)
+        for tag in ("v1.0.0\ninvalid", "invalid\nv1.0.0", "v1.0.0\n"):
+            with self.subTest(tag=tag), tempfile.TemporaryDirectory() as tmp:
+                output = os.path.join(tmp, "output")
+                with open(output, "wb") as f:
+                    f.write(b"sentinel=keep\n")
+                result = subprocess.run(
+                    ["bash", "-e", "-c", script],
+                    env=dict(os.environ, TAG=tag, GITHUB_OUTPUT=output),
+                    capture_output=True, text=True,
+                )
+                with open(output, "rb") as f:
+                    self.assertEqual(
+                        (result.returncode, result.stdout, result.stderr, f.read()),
+                        (1, "::error::The tag must look like v1.0.0 "
+                            "(got a different name)\n", "", b"sentinel=keep\n"),
+                    )
+
+    def test_valid_tag_writes_tag_and_version(self):
+        body = self.job("tag").split("        run: |\n", 1)[1]
+        script = re.sub(r"(?m)^ {10}", "", body)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "output")
+            result = subprocess.run(
+                ["bash", "-e", "-c", script],
+                env=dict(os.environ, TAG="v1.0.0", GITHUB_OUTPUT=output),
+                capture_output=True, text=True,
+            )
+            with open(output, encoding="utf-8") as f:
+                self.assertEqual(
+                    (result.returncode, f.read()),
+                    (0, "tag=v1.0.0\nversion=1.0.0\n"),
+                )
 
 
 MSIX_WORKFLOW = os.path.join(os.path.dirname(WORKFLOW), "windows-msix.yml")
