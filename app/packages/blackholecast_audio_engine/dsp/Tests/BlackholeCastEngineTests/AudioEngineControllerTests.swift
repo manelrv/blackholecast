@@ -718,6 +718,44 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertEqual(sink.phases.last, .playing)
     }
 
+    func testPauseQueuedDuringUnavailableOutputCheckDoesNotStartPlayback() async throws {
+        var reads = 0
+        controller.outputProbe = { [weak controller = controller] in
+            reads += 1
+            if reads == 1 {
+                controller?.pause(completion: { _ in })
+                return (0, 0)
+            }
+            return (48_000, 2)
+        }
+        try await load(tone(1))
+        do {
+            try await controller.play()
+            XCTFail("expected output_unavailable")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "output_unavailable") }
+        controller.flush()
+        XCTAssertEqual(reads, 1)
+        XCTAssertFalse(sink.phases.contains(.playing))
+    }
+
+    func testAConfigurationChangeQueuedForARetiredEngineIsIgnored() async throws {
+        try await load(speech)
+        try await controller.play()
+        controller.testFault = { self.raise() }
+        controller.testFaultInRollback = { self.raise() }
+        _ = try? await controller.load(path: try write(tone(1), name: "n.wav"), startMs: 0)
+        XCTAssertEqual(controller.engineGeneration, 1)
+        controller.testFault = nil
+        controller.testFaultInRollback = nil
+        try await load(speech)
+        try await controller.play()
+        let mark = sink.events.count
+        controller.simulateConfigurationChange(generation: 0)
+        XCTAssertEqual(Array(sink.events[mark...]), [], "a stale generation has no effect")
+        controller.simulateConfigurationChange(generation: 1)
+        XCTAssertEqual(sink.phases.last, .paused, "the current generation is handled")
+    }
+
     func testAnOutputNotReadyAtLoadDoesNotFailTheLoad() async throws {
         controller.outputProbe = { (0, 0) }
         let duration = try await load(tone(1))

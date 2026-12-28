@@ -204,10 +204,13 @@ public final class AudioEngineController: @unchecked Sendable {
 
     private func observeEngine() {
         if let observer = configObserver { NotificationCenter.default.removeObserver(observer) }
+        // A callback already queued when the engine is replaced must not act
+        // on the new one: it carries the generation it was registered for.
+        let generation = engineGeneration
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
         ) { [weak self] _ in
-            self?.queue.async { self?.handleConfigurationChange() }
+            self?.queue.async { self?.handleConfigurationChange(generation: generation) }
         }
     }
 
@@ -538,16 +541,17 @@ public final class AudioEngineController: @unchecked Sendable {
     /// one that says why, so resuming here could put audio on the speaker
     /// right after an unplug. An explicit `play` (the app, or the user)
     /// resumes.
-    func handleConfigurationChange() {
+    func handleConfigurationChange(generation: Int? = nil) {
+        if let generation, generation != engineGeneration { return }
         guard !disposed, reader != nil, planner != nil, !completed else { return }
         let wasPlaying = wantsPlay
         if wasPlaying { updatePlayed() }
         let frame = currentSourceFrame()
         wantsPlay = false
         stopTimer()
-        player.pause()
-        engine.stop()
         if let format {
+            // `connectGraph` stops and resets the engine inside its guard.
+            _ = try? guarded("pause") { player.pause() }
             do {
                 try connectGraph(format)
             } catch {
@@ -983,7 +987,7 @@ public final class AudioEngineController: @unchecked Sendable {
 
     /// What the system's route-change notification triggers (the notification
     /// needs real hardware, so tests call this).
-    func simulateConfigurationChange() { queue.sync { handleConfigurationChange() } }
+    func simulateConfigurationChange(generation: Int? = nil) { queue.sync { handleConfigurationChange(generation: generation) } }
 
     /// What the system's route-change notification triggers (tests).
     func simulateRouteChange(_ reason: RouteChangeReason) { queue.sync { handleRouteChange(reason) } }
