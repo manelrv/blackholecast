@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <rect width="1400" height="1400" fill="#F2D9B0"/>
+  <path d="M0 700 C250 520 450 560 700 640 C950 720 1150 560 1400 600 V800 H0Z" fill="#C2571F"/><path d="M0 800 C300 680 500 740 760 780 C1000 820 1200 720 1400 740 V900 H0Z" fill="#4A2E1B" opacity=".85"/><circle cx="1000" cy="320" r="90" fill="#C2571F"/>
+  <text x="110" y="1130" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#4A2E1B" letter-spacing="-4">Cuaderno</text>
+  <text x="110" y="1290" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#C2571F" letter-spacing="-4">de Arena</text>
+</svg>

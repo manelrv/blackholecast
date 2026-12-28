@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <rect width="1400" height="1400" fill="#F4EFE4"/>
+  <g fill="none" stroke="#1B1F3B" stroke-width="4"><circle cx="700" cy="520" r="300"/><ellipse cx="700" cy="520" rx="130" ry="300"/><path d="M400 520 H1000 M440 380 H960 M440 660 H960"/></g><circle cx="860" cy="360" r="30" fill="#2FB8A0"/>
+  <text x="110" y="1130" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#1B1F3B" letter-spacing="-4">Pocket</text>
+  <text x="110" y="1290" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#2FB8A0" letter-spacing="-4">Atlas</text>
+</svg>

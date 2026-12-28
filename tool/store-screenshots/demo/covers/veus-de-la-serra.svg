@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <rect width="1400" height="1400" fill="#DCE8F0"/>
+  <path d="M0 760 L300 420 L520 620 L760 300 L1050 640 L1200 520 L1400 700 V860 H0Z" fill="#4F9A5B"/><path d="M0 860 L360 640 L620 780 L900 600 L1400 840 V940 H0Z" fill="#1B2F44" opacity=".85"/><circle cx="1090" cy="230" r="70" fill="#1B2F44" opacity=".7"/>
+  <text x="110" y="1130" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#1B2F44" letter-spacing="-4">Veus de</text>
+  <text x="110" y="1290" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#4F9A5B" letter-spacing="-4">la Serra</text>
+</svg>
