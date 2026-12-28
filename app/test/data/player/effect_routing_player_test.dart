@@ -394,17 +394,19 @@ void main() {
       });
     });
 
-    test('a session refusal is not an engine failure: it is still reported',
-        () async {
-      source.set(trim);
-      effects.playError = PlatformException(code: 'session_refused');
-      final r = router();
-      await r.play(podcast, ep);
-      await settle();
-      expect(core.engine, same(effects));
-      expect(standard.loads, isEmpty);
-      expect(r.state.error, isNotNull);
-    });
+    test(
+      'a session refusal is not an engine failure: it is still reported',
+      () async {
+        source.set(trim);
+        effects.playError = PlatformException(code: 'session_refused');
+        final r = router();
+        await r.play(podcast, ep);
+        await settle();
+        expect(core.engine, same(effects));
+        expect(standard.loads, isEmpty);
+        expect(r.state.error, isNotNull);
+      },
+    );
 
     test('an error while playing on the effects engine falls back to the '
         'standard one at the current position, still playing', () async {
