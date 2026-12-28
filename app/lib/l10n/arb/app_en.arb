@@ -1171,6 +1171,24 @@
   "@opmlErrorRead": {
     "description": "Shown when the chosen file cannot be read."
   },
+  "dropUnreadable": "Could not read {count, plural, =1{1 dropped item} other{{count} dropped items}}. Only files can be dropped here, not folders.",
+  "@dropUnreadable": {
+    "description": "Snackbar when items dropped on the Windows or Linux window cannot be read (a folder, or a file the app cannot access).",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "dropTooMany": "Too many files in one drop (up to {max}). Drop fewer files.",
+  "@dropTooMany": {
+    "description": "Snackbar when a drop on the Windows or Linux window holds more files than the limit.",
+    "placeholders": {
+      "max": {"type": "int"}
+    }
+  },
+  "dropSeveralArchives": "Drop only one .opml or .zip file at a time.",
+  "@dropSeveralArchives": {
+    "description": "Snackbar when a drop holds more than one .opml or .zip file, so it is refused as a whole."
+  },
   "opmlNoPodcastsFound": "No podcasts found in that file.",
   "@opmlNoPodcastsFound": {
     "description": "Shown when the chosen OPML file has no podcast feeds."

@@ -108,6 +108,19 @@ Get-AppxPackage com.blackholecast.app | Remove-AppxPackage
   tile logos from.
 - `sideload-test.ps1`: the build and sign script above.
 
+## File type and link
+
+`msix_config` registers two extensions in the manifest (S7 of
+`odd/tasks/v1-launch.md`): the `.opml` file type (`file_extension`, so
+double-clicking or "Open with" an OPML file starts the app with its path) and
+the `blackholecast` URL scheme (`protocol_activation`, the link the share
+page's Open button uses). Neither needs a capability. Windows starts
+`blackholecast.exe` with the path or URL as the argument, and a second launch
+hands it to the running window (`app/windows/runner/main.cpp`).
+The sideload test package has the same registrations under its own identity.
+What Windows offers when both packages are installed is not set by the
+manifest and has not been checked.
+
 ## Capabilities
 
 `internetClient` is the only one declared; `msix` adds `runFullTrust`, which a

@@ -6,7 +6,9 @@ import '../../domain/file_drop.dart';
 /// and `MainFlutterWindow.swift` (macOS).
 ///
 /// `blackholecast/file_drop`: native calls `drop` with `{files: [{path, token}]}` when
-/// files are dropped, once [listen] has collected what was dropped before
+/// files are dropped (Windows and Linux may add `unreadable: N`, items it could
+/// not turn into a local path, or send `tooMany: true` with no files for a drop
+/// over the limit: both reach `onIssue`), once [listen] has collected what was dropped before
 /// Dart was ready with `takePending` (native keeps those until then, so none
 /// is lost or evicted); Dart calls `release` with `{token}` when it is done
 /// with a file, and `unavailable` when it will never listen (the start-up
@@ -21,6 +23,7 @@ class MethodChannelFileDropSource implements FileDropSource {
   MethodChannelFileDropSource({
     MethodChannel? channel,
     MethodChannel? hoverChannel,
+    this.keepDropBoundaries = false,
   }) : _channel = channel ?? const MethodChannel('blackholecast/file_drop'),
        _hoverChannel =
            hoverChannel ?? const MethodChannel('blackholecast/file_drop_hover');
@@ -28,11 +31,17 @@ class MethodChannelFileDropSource implements FileDropSource {
   final MethodChannel _channel;
   final MethodChannel _hoverChannel;
 
+  /// Windows and Linux: each drop that waited for Dart is delivered on its
+  /// own, because Dart treats a drop as a unit (one `.opml`/`.zip` at most).
+  /// macOS merges them into one delivery, as it always did.
+  final bool keepDropBoundaries;
+
   @override
   void listen({
     required void Function(bool over) onHover,
     required void Function(List<DroppedFile> files) onDrop,
     void Function(List<DroppedFile> files)? onEarly,
+    void Function(DropIssue issue, int count)? onIssue,
   }) {
     List<DroppedFile> filesOf(Object? payload) {
       final files = payload is Map ? payload['files'] : null;
@@ -47,7 +56,17 @@ class MethodChannelFileDropSource implements FileDropSource {
       ];
     }
 
+    void issuesOf(Object? payload) {
+      if (onIssue == null || payload is! Map) return;
+      final unreadable = payload['unreadable'];
+      if (unreadable is int && unreadable > 0) {
+        onIssue(DropIssue.unreadable, unreadable);
+      }
+      if (payload['tooMany'] == true) onIssue(DropIssue.tooMany, 0);
+    }
+
     void deliver(Object? payload) {
+      issuesOf(payload);
       final list = filesOf(payload);
       if (list.isNotEmpty) onDrop(list);
     }
@@ -60,8 +79,18 @@ class MethodChannelFileDropSource implements FileDropSource {
       if (call.method == 'drop') deliver(call.arguments);
     });
     _takePending((early) {
+      final deliver = onEarly ?? onDrop;
+      if (keepDropBoundaries) {
+        for (final drop in early) {
+          issuesOf(drop);
+          final files = filesOf(drop);
+          if (files.isNotEmpty) deliver(files);
+        }
+        return;
+      }
+      early.forEach(issuesOf);
       final all = [for (final drop in early) ...filesOf(drop)];
-      if (all.isNotEmpty) (onEarly ?? onDrop)(all);
+      if (all.isNotEmpty) deliver(all);
     });
   }
 

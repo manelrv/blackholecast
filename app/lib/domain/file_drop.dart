@@ -11,6 +11,17 @@ class DroppedFile {
   final int token;
 }
 
+/// What native code could not hand over from a drop (Windows and Linux).
+enum DropIssue {
+  /// Items that are not a readable local file: a link the system could not
+  /// turn into a path (on Linux, a drop from outside the Flatpak sandbox the
+  /// document portal did not hand over), a file on another machine.
+  unreadable,
+
+  /// More files than the native limit (`maxDesktopDropFiles`) allows: the drop is refused whole.
+  tooMany,
+}
+
 /// What the native window tells Dart about files being dragged over it.
 ///
 /// `.opml` and data-export `.zip` files do not come here: the native side
@@ -26,10 +37,17 @@ abstract interface class FileDropSource {
   /// Drops that happened before this call (the app was still starting) are
   /// delivered by it, once each, all together to [onEarly]; without one they
   /// go to [onDrop] like the rest.
+  ///
+  /// [onIssue] is called when native code could not hand over (all of) a
+  /// drop, with what it could not and how many items it concerns (the
+  /// payload of `drop` may also carry `unreadable: N` or `tooMany: true`).
+  /// Only Windows and Linux send it; the user is told, never left with
+  /// nothing happening.
   void listen({
     required void Function(bool over) onHover,
     required void Function(List<DroppedFile> files) onDrop,
     void Function(List<DroppedFile> files)? onEarly,
+    void Function(DropIssue issue, int count)? onIssue,
   });
 
   /// Tells the native side that the file of the delivery [token] is no longer
@@ -49,6 +67,7 @@ class NoFileDropSource implements FileDropSource {
     required void Function(bool over) onHover,
     required void Function(List<DroppedFile> files) onDrop,
     void Function(List<DroppedFile> files)? onEarly,
+    void Function(DropIssue issue, int count)? onIssue,
   }) {}
 
   @override

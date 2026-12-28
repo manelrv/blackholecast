@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Directory, Platform;
+import 'dart:io'
+    show Directory, FileSystemEntity, FileSystemEntityType, Platform;
 import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show PlatformDispatcher;
 
@@ -38,6 +39,7 @@ import '../data/feed/feed_page_finder.dart';
 import '../data/export/archive_data_exporter.dart';
 import '../data/export/archive_data_importer.dart';
 import '../data/export/platform_data_archive_picker.dart';
+import '../data/opml/opened_file_reader.dart';
 import '../data/opml/platform_opml_files.dart';
 import '../data/database/drift_search_service.dart';
 import '../data/search/merged_search_repository.dart';
@@ -96,6 +98,7 @@ import '../domain/data_import.dart';
 import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
+import '../domain/desktop_open.dart';
 import '../domain/file_drop.dart';
 import '../domain/downloader.dart';
 import '../domain/local_files.dart';
@@ -925,7 +928,21 @@ final incomingOpmlSourceProvider = Provider<IncomingOpmlSource>(
   (ref) => const NoIncomingOpmlSource(),
 );
 
-/// Files dragged onto the window (macOS); overridden in `main` where the
+/// Reads a file the OS gave the app by path (a dropped `.opml` or `.zip` on
+/// Windows and Linux); tests override it with a fake.
+final openedFileReaderProvider = Provider<OpenedFileReader>(
+  (ref) => readOpenedFile,
+);
+
+/// Whether a dropped path is a regular file (not a folder, a device or a
+/// missing path); tests override it with a fake.
+final regularFileCheckProvider = Provider<Future<bool> Function(String path)>(
+  (ref) =>
+      (path) async =>
+          await FileSystemEntity.type(path) == FileSystemEntityType.file,
+);
+
+/// Files dragged onto the window (macOS, Windows, Linux); overridden in `main` where the
 /// platform has a native side.
 final fileDropSourceProvider = Provider<FileDropSource>(
   (ref) => const NoFileDropSource(),

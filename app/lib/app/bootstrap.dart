@@ -69,6 +69,7 @@ import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
 import '../data/file_drop/method_channel_file_drop_source.dart';
 import '../data/local_files/method_channel_watched_folder.dart';
+import '../data/desktop/desktop_open_channel.dart';
 import '../data/opml/incoming_opml_source.dart';
 import '../data/share/incoming_share_source.dart';
 import '../data/shortcuts/intents_shortcut_source.dart';
@@ -536,6 +537,10 @@ Future<List<Override>> bootstrapAudio({
     );
   }
 
+  // Windows and Linux: files and links arrive as command-line arguments.
+  final desktopOpen = currentPlatformServices.launchArguments
+      ? DesktopOpenChannel()
+      : null;
   return [
     updateRequiredFlagProvider.overrideWithValue(updateRequired),
     databaseProvider.overrideWithValue(db),
@@ -588,14 +593,18 @@ Future<List<Override>> bootstrapAudio({
       desktopWindowProvider.overrideWithValue(MethodChannelDesktopWindow()),
     if (currentPlatformServices.openedFiles)
       incomingOpmlSourceProvider.overrideWithValue(
-        MethodChannelIncomingOpmlSource(),
+        desktopOpen?.opml ?? MethodChannelIncomingOpmlSource(),
       ),
     if (currentPlatformServices.shareLinks)
       incomingShareSourceProvider.overrideWithValue(
-        MethodChannelIncomingShareSource(),
+        desktopOpen?.share ?? MethodChannelIncomingShareSource(),
       ),
     if (currentPlatformServices.fileDrop)
-      fileDropSourceProvider.overrideWithValue(MethodChannelFileDropSource()),
+      fileDropSourceProvider.overrideWithValue(
+        MethodChannelFileDropSource(
+          keepDropBoundaries: currentPlatformServices.launchArguments,
+        ),
+      ),
     if (currentPlatformServices.watchedFolder)
       watchedFolderPlatformProvider.overrideWithValue(
         MethodChannelWatchedFolder(),
