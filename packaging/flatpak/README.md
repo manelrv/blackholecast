@@ -9,6 +9,15 @@ GitHub Actions job on 2026-12-24 (run 51566251866: every module built offline,
 `flutter build linux --release --no-pub`, bundle uploaded). Running that bundle
 on a Linux desktop (audio, keyring, media keys) is still to be checked.
 
+For 1.0 this bundle is the Linux download on blackholecast.com; Flathub comes
+after the launch (D56 amendment in `docs/product-spec.md`, 2026-12-28).
+Flathub's [Generative AI policy](https://docs.flathub.org/docs/for-app-authors/requirements)
+says "Flathub manifests must not contain AI-generated or AI-assisted content"
+and forbids AI tools from opening the submission pull request or writing its
+text, so the Flathub manifest and pull request are written by the maintainer by
+hand, with the AI-assisted parts of the app disclosed. The files here are the
+project's own build, not the Flathub submission.
+
 | File | What |
 |------|------|
 | `flatpak-flutter.yml` | The input manifest, the one to edit: runtime `org.gnome.Platform`, the permissions, libmpv (ffmpeg, libass, libplacebo, mpv) and the app |
@@ -155,8 +164,11 @@ appstreamcli validate --no-net com.blackholecast.app.metainfo.xml
    `generate.sh` again.
 4. Add the metainfo `screenshots` (16:9, public URLs) and a `releases`
    entry per version; `flatpak-builder-lint` must pass on the repository too.
-5. The app id `com.blackholecast.app` needs the project's domain, or the
-   `io.github.<user>.<repo>` form, as Flathub verifies ownership.
+5. The app id: Flathub ids must not end in `.app`, so `com.blackholecast.app`
+   changes before 1.0 (T11 of `odd/tasks/v1-launch.md`); Flathub verifies the
+   `blackholecast.com` domain after acceptance.
 6. Test under GNOME on Wayland and X11, and on KDE.
 7. The manifest uses GNOME 50; the linter already suggests GNOME 51: update the
    runtime and the SDK extension branch when submitting.
+8. Write the Flathub manifest and the pull request by hand, disclosing the
+   AI-assisted parts (see above).
