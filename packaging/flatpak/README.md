@@ -13,7 +13,7 @@ on a Linux desktop (audio, keyring, media keys) is still to be checked.
 |------|------|
 | `flatpak-flutter.yml` | The input manifest, the one to edit: runtime `org.gnome.Platform`, the permissions, libmpv (ffmpeg, libass, libplacebo, mpv) and the app |
 | `com.blackholecast.app.yml` | The offline manifest, **generated** from the input (do not edit) |
-| `generated/` | Generated with it: the Flutter 3.50.3 SDK module, `sources/pubspec.json` (every pub package, the native downloads), `patches/flutter/shared.sh.patch` |
+| `generated/` | Generated with it: the Flutter 3.50.4 SDK module, `sources/pubspec.json` (every pub package, the native downloads), `patches/flutter/shared.sh.patch` |
 | `foreign.json` | Our override of the native download of `sqlite3` 3.9.1 (see below) |
 | `generate.sh` | Regenerates the three above |
 | `com.blackholecast.app.desktop` | The desktop entry (`Exec=blackholecast %U`, id = app id; `MimeType` for `.opml` files and the `blackholecast://` links the share page opens) |
@@ -68,9 +68,9 @@ git source with an SDK module (the Dart SDK and engine archives pinned by
 sha256), adds every pub package from `pubspec.lock`, and the downloads some
 plugins make at build time. What it pins for this app:
 
-- **Flutter 3.50.3.** The tool ships ready-made SDK modules only up to 3.44.1;
+- **Flutter 3.50.4.** The tool ships ready-made SDK modules only up to 3.44.1;
   for any other tag it generates the module itself from the Flutter checkout
-  (`flutter_sdk_generator`), which is how `generated/modules/flutter-sdk-3.50.3.json`
+  (`flutter_sdk_generator`), which is how `generated/modules/flutter-sdk-3.50.4.json`
   was made. Keep the tag in `generate.sh` equal to `flutter-version` in
   `.github/workflows/ci.yml`.
 - **`media_kit_libs_linux`**: the mimalloc archive its CMake downloads (the

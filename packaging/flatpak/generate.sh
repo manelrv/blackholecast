@@ -43,7 +43,7 @@ mod = next(x for x in m['modules'] if x['name'] == 'blackholecast')
 mod['sources'] = [
     {'type': 'git', 'url': f'file://{root}', 'commit': head},
     # Replaced by the SDK module of this tag; keep it equal to CI's flutter-version.
-    {'type': 'git', 'url': 'https://github.com/flutter/flutter.git', 'tag': '3.50.3', 'dest': 'flutter'},
+    {'type': 'git', 'url': 'https://github.com/flutter/flutter.git', 'tag': '3.50.4', 'dest': 'flutter'},
 ]
 yaml.safe_dump(m, open(dst, 'w'), sort_keys=False)
 PY
