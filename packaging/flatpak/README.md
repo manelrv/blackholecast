@@ -116,6 +116,7 @@ tree and puts the `dir` source back afterwards.
 ```sh
 flatpak install flathub org.gnome.Platform//50 org.gnome.Sdk//50 org.freedesktop.Sdk.Extension.llvm20//25.08
 cd packaging/flatpak
+printf '{}' > dart_defines.json   # the build reads it (see "Dart defines"); never commit it
 flatpak-builder --user --install --force-clean build-dir com.blackholecast.BlackholeCast.yml
 flatpak run com.blackholecast.BlackholeCast
 ```
@@ -131,19 +132,85 @@ decoder shows as an episode that does not play: add it).
 
 ## CI
 
-`.github/workflows/flatpak.yml` builds the offline manifest on `ubuntu-latest`
-(x86_64) in Flathub's `flatpak-github-actions:gnome-50` image (pinned by
-digest) with `flatpak/flatpak-github-actions/flatpak-builder` (pinned by commit).
+`.github/workflows/flatpak.yml` builds the offline manifest as a matrix, x86_64
+on `ubuntu-latest` and aarch64 on `ubuntu-24.04-arm` (jobs `Build (x86_64)` and
+`Build (aarch64)`), in Flathub's `flatpak-github-actions:gnome-50` image (pinned
+by digest; the digest is a multi-arch index with amd64 and arm64) with
+`flatpak/flatpak-github-actions/flatpak-builder` (pinned by commit).
 It runs by hand (Actions > Flatpak > Run workflow), and on pushes and pull
 requests that change `packaging/flatpak/**`, `app/linux/**`, `app/packages/**`
 (the app's own plugins, such as whisper_engine's Linux build),
-`app/pubspec.yaml`, `app/pubspec.lock` or the workflow. The job is privileged
-(flatpak-builder's sandbox) and has no secrets; a bundle built from a pull
-request is untrusted and is never promoted to a release. It
-lints the manifest with `flatpak-builder-lint` (errors fail the job), builds,
-uploads `blackholecast.flatpak` as an artifact, and lints the repository (report
-only until the metainfo has screenshots and a release entry). No secrets,
-`contents: read`.
+`app/pubspec.yaml`, `app/pubspec.lock` or the workflow. The jobs are privileged
+(flatpak-builder's sandbox) and have no secrets; a bundle built from a pull
+request is untrusted and is never promoted to a release. Each lints the manifest
+with `flatpak-builder-lint` (errors fail the job), writes an empty
+`dart_defines.json`, builds, uploads `blackholecast.flatpak` as an artifact, and
+lints the repository (report only until the metainfo has screenshots and a
+release entry). No secrets, `contents: read`.
+
+### Dart defines
+
+The app reads its production API URL and app token from `--dart-define`s, as on
+the other platforms. The Flatpak build is offline, so the manifest passes them
+as a file source: `flutter build linux --release --no-pub
+--dart-define-from-file=../dart_defines.json`, with `dart_defines.json` a
+`type: file` source next to the manifest. The file is never committed (it is
+written by CI or by you): `{}` for checks and local builds, the production
+defines for release bundles. It is a build source, not part of `/app`, so it is
+not in the bundle; only the compiled app carries the values, as in the Windows,
+Android and iOS builds. If you edit `flatpak-flutter.yml`, `generate.sh` keeps
+the `file` source.
+
+## Release bundles
+
+`.github/workflows/flatpak-release.yml` (T12, S15 of `odd/tasks/v1-launch.md`)
+makes the files the website links to. It runs when a tag `v*` is pushed, or by
+hand (Actions > Flatpak release > Run workflow, with the tag of an existing
+tag); never on a pull request.
+
+1. Job `Tag` checks the name (`v1.0.0`, optionally with a `-rc.1` suffix) and
+   gives the version without the `v`.
+2. Job `Bundle (x86_64)` and `Bundle (aarch64)` check out the tag, lint the
+   manifest, write the repository secret `DART_DEFINES_PROD_JSON` (the contents
+   of `app/dart_defines.prod.json`; the job fails with a clear error when it is
+   empty or missing; the value is never printed) to
+   `packaging/flatpak/dart_defines.json`, build with flatpak-builder, and
+   delete the file again (also on failure). The bundle is built with
+   `--runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo`
+   (`repository-url` of the action), so installing it fetches GNOME 50 from
+   Flathub by itself. Output: `blackholecast-<version>-x86_64.flatpak` and
+   `blackholecast-<version>-aarch64.flatpak`, uploaded as run artifacts for 7
+   days (no step cache: it would keep the sources).
+3. Job `GitHub Release` (the only one with `contents: write`, no secret) writes
+   `SHA256SUMS` and attaches both bundles to the GitHub Release of the tag,
+   creating it as a **draft** when it does not exist. Publish it from the
+   Releases page after checking the bundles. No signing secrets: the bundles
+   are not GPG-signed (Flathub signs what it serves).
+
+Setup, once: the repository secret `DART_DEFINES_PROD_JSON`
+(Settings > Secrets and variables > Actions). Not checked by the author: the
+real builds run only in CI after the push.
+
+### Installing a release bundle (users)
+
+```sh
+flatpak install --user blackholecast-1.0.0-x86_64.flatpak   # or -aarch64
+flatpak run com.blackholecast.BlackholeCast
+```
+
+The bundle names Flathub as its runtime repository, so `flatpak install`
+fetches `org.gnome.Platform//50` from it, and offers to add the Flathub remote
+when it is missing (or add it first: `flatpak remote-add --if-not-exists --user
+flathub https://dl.flathub.org/repo/flathub.flatpakrepo`). Check the download with `sha256sum -c SHA256SUMS --ignore-missing`.
+
+**Updates are by hand** until Flathub: download the new bundle and run the same
+`flatpak install --user` command (replacing an installed bundle by a newer one is
+to be confirmed on a desktop; `flatpak uninstall --user --keep-data` first is the fallback). When the app moves to
+Flathub it keeps the same id, `com.blackholecast.BlackholeCast`, so the data in
+`~/.var/app/com.blackholecast.BlackholeCast` stays and nothing is lost; remove
+the bundle install (`flatpak uninstall --user --keep-data
+com.blackholecast.BlackholeCast`, or just install from Flathub over it) when
+switching.
 
 Check the files without building:
 

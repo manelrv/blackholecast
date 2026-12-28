@@ -32,3 +32,6 @@ spike/
 
 # Store screenshots: generated demo podcasts (tool/store-screenshots/demo)
 tool/store-screenshots/demo/out/
+
+# Dart defines written for a Flatpak build (CI writes {} or the production secret)
+packaging/flatpak/dart_defines.json

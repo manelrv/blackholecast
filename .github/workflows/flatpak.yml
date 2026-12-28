@@ -2,12 +2,14 @@ name: Flatpak
 
 # Builds the Linux Flatpak offline (T18, S18 of odd/tasks/launch-fixes.md) from
 # packaging/flatpak/com.blackholecast.BlackholeCast.yml: every source is pinned in the
-# manifest and generated/, no build module has network access. x86_64 on a
-# GitHub-hosted runner, in the Flathub build image for GNOME 50. By hand
+# manifest and generated/, no build module has network access. x86_64 and
+# aarch64 (T12, S15 of odd/tasks/v1-launch.md), each on a GitHub-hosted runner
+# of its own architecture, in the Flathub build image for GNOME 50. By hand
 # (Actions > Flatpak > Run workflow) or when something the Flatpak build reads
 # changes. The bundle is uploaded as an artifact (flatpak-builder action).
 # Never pull_request_target: pull request code must not run with secrets. No
-# secrets are used.
+# secrets are used: the app is built with empty dart defines. The release
+# bundles (production defines, a version tag) are flatpak-release.yml.
 on:
   workflow_dispatch:
   push:
@@ -36,9 +38,17 @@ concurrency:
 
 jobs:
   build:
-    name: Build (x86_64)
-    runs-on: ubuntu-latest
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
     container:
       # Pinned by digest (multi-arch index of the gnome-50 tag, 2026-12-24):
       # the job is privileged, so the image must not change under us.
@@ -50,6 +60,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The manifest reads this file (--dart-define-from-file): empty here, the
+      # production defines only in flatpak-release.yml.
+      - name: Write empty dart defines
+        run: printf '{}' > packaging/flatpak/dart_defines.json
+
       # Flathub's linter on the manifest: errors fail the job.
       - name: Lint the manifest
         run: flatpak-builder-lint manifest packaging/flatpak/com.blackholecast.BlackholeCast.yml
@@ -59,7 +74,7 @@ jobs:
           bundle: blackholecast.flatpak
           manifest-path: packaging/flatpak/com.blackholecast.BlackholeCast.yml
           repo-dir: repo
-          arch: x86_64
+          arch: ${{ matrix.arch }}
 
       # Report only until the metainfo has screenshots and a release entry
       # (packaging/flatpak/README.md, "Before submitting to Flathub").
