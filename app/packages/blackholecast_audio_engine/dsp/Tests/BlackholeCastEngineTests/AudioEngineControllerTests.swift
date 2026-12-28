@@ -945,6 +945,63 @@ final class AudioEngineControllerTests: XCTestCase {
     }
 
     #if os(macOS)
+    func testFailedMacSwitchReportsOnceInEitherNotificationOrder() async throws {
+        for defaultFirst in [true, false] {
+            let events = Recorder()
+            let c = AudioEngineController(sink: events, offline: true)
+            _ = try await c.load(path: try write(speech, name: "f\(defaultFirst).wav"), startMs: 200)
+            try await c.play()
+            let generation = c.engineGeneration
+            let mark = events.events.count
+            c.testFault = { self.raise() }
+            let first = { defaultFirst ? c.simulateDefaultOutputChange() : c.simulateConfigurationChange() }
+            let second = { defaultFirst ? c.simulateConfigurationChange() : c.simulateDefaultOutputChange() }
+            first()
+            XCTAssertEqual(
+                Array(events.events[mark...]),
+                [.position(200), .phase(.paused), .failure("engine_reconnect_failed")],
+                "defaultFirst=\(defaultFirst)")
+            XCTAssertEqual(c.engineGeneration, generation)
+            let after = events.events.count
+            second()
+            XCTAssertEqual(events.events.count, after, "no second report, defaultFirst=\(defaultFirst)")
+            try await c.dispose()
+        }
+    }
+
+    func testSecondMacSwitchAfterPlayPausesAgain() async throws {
+        try await load(speech, startMs: 200)
+        try await controller.play()
+        let mark = sink.events.count
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(Array(sink.events[mark...]), [.position(200), .phase(.paused)])
+        try await controller.play()
+        XCTAssertEqual(sink.phases.last, .playing)
+        _ = controller.renderOffline(frames: 4_000)
+        controller.tick(); controller.flush()
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.phases.filter { $0 == .paused }.count, 2)
+        XCTAssertGreaterThan(sink.positions.last!, 200)
+        XCTAssertEqual(sink.phases.last, .paused)
+    }
+
+    func testDisposedMacListenerCannotReregisterOrReport() async throws {
+        controller.registerDefaultOutputListener()
+        try await load(speech)
+        try await controller.play()
+        controller.registerDefaultOutputListener()
+        XCTAssertEqual(controller.defaultOutputRegistrations, 1)
+        try await controller.dispose()
+        try await controller.dispose()
+        controller.registerDefaultOutputListener()
+        XCTAssertFalse(controller.defaultOutputListenerActive)
+        XCTAssertEqual(controller.defaultOutputRegistrations, 1)
+        let mark = sink.events.count
+        controller.simulateDefaultOutputChange()
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.events.count, mark)
+    }
+
     func testTheDefaultOutputListenerIsRegisteredOnceAcrossReplaceEngine() async throws {
         XCTAssertFalse(controller.defaultOutputListenerActive, "offline controllers register nothing in init")
         controller.registerDefaultOutputListener()

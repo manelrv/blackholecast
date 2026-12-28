@@ -610,6 +610,15 @@ public final class AudioEngineController: @unchecked Sendable {
     func handleConfigurationChange(generation: Int? = nil) {
         if let generation, generation != engineGeneration { return }
         guard !disposed, reader != nil, planner != nil, !completed else { return }
+        #if os(macOS)
+        // One device switch can arrive as the default-output event and as the
+        // configuration change, in either order. A graph already rolled back
+        // after a reported reconnect failure, with nothing playing, was handed
+        // over paused: the second trigger has nothing left to pause and must
+        // not report it again. A load or a successful rebuild makes the graph
+        // ready again, so a later real switch is handled.
+        if failed, !graphReady, !wantsPlay { return }
+        #endif
         let wasPlaying = wantsPlay
         if wasPlaying { updatePlayed() }
         let frame = currentSourceFrame()
@@ -653,10 +662,6 @@ public final class AudioEngineController: @unchecked Sendable {
     /// the engine got a configuration change for it: the same outcome as one,
     /// paused at the same source position until Play. Runs on the queue.
     func handleDefaultOutputChange() {
-        // A graph already rolled back with nothing playing was handed over
-        // paused (`engine_reconnect_failed`): a second trigger for the same
-        // switch has nothing left to pause and must not report it again.
-        guard graphReady || wantsPlay else { return }
         handleConfigurationChange()
     }
 
