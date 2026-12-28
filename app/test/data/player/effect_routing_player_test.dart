@@ -12,6 +12,7 @@ import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_effects.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_audio_engine_channel.dart';
@@ -279,6 +280,31 @@ void main() {
       await settle();
       expect(r.state.effectsUnavailable, isTrue);
     });
+
+    for (final code in [
+      'engine_config_failed',
+      'unsupported_format',
+      'output_unavailable',
+    ]) {
+      test('a native load error ($code) plays the file on the standard engine '
+          'without effects, with no error', () async {
+        source.set(trim);
+        effects.loadFileError = PlatformException(
+          code: code,
+          message: 'NSInternalInconsistencyException: connect',
+        );
+        final r = router();
+        await r.play(podcast, ep);
+        await settle();
+        expect(effects.loads, hasLength(1));
+        expect(core.engine, same(standard));
+        expect(standard.loads, [('file', file, null)]);
+        expect(standard.playCalls, 1);
+        expect(r.state.error, isNull);
+        expect(r.state.effectsUnavailable, isTrue);
+        expect(r.state.effectsApplied, isFalse);
+      });
+    }
 
     test('an error while playing on the effects engine falls back to the '
         'standard one at the current position, still playing', () async {
