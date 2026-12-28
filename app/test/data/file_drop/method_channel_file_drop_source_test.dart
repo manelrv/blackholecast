@@ -51,6 +51,46 @@ void main() {
     ]);
   });
 
+  test('what native could not hand over reaches onIssue, with the files it '
+      'could', () async {
+    final issues = <(DropIssue, int)>[];
+    final drops = <List<DroppedFile>>[];
+    MethodChannelFileDropSource().listen(
+      onHover: (_) {},
+      onDrop: drops.add,
+      onIssue: (issue, count) => issues.add((issue, count)),
+    );
+    await native(channel, 'drop', {
+      'files': [_file('/a/One.mp3', 1)],
+      'unreadable': 2,
+    });
+    await native(channel, 'drop', {'files': [], 'tooMany': true});
+    await native(channel, 'drop', {'files': [], 'unreadable': 0});
+    expect(issues, [(DropIssue.unreadable, 2), (DropIssue.tooMany, 0)]);
+    expect(drops.map(_view), [
+      [('/a/One.mp3', 1)],
+    ]);
+  });
+
+  test('an early drop that only carries an issue reaches onIssue', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return [
+        {'files': [], 'unreadable': 3},
+      ];
+    });
+    final issues = <(DropIssue, int)>[];
+    final early = <List<DroppedFile>>[];
+    MethodChannelFileDropSource(keepDropBoundaries: true).listen(
+      onHover: (_) {},
+      onDrop: (_) {},
+      onEarly: early.add,
+      onIssue: (issue, count) => issues.add((issue, count)),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(issues, [(DropIssue.unreadable, 3)]);
+    expect(early, isEmpty);
+  });
+
   test('listening collects the drops that came before, all together', () async {
     var asked = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {

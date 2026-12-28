@@ -19,6 +19,7 @@ class FakeFileDropSource implements FileDropSource {
   void Function(bool over)? _onHover;
   void Function(List<DroppedFile> files)? _onDrop;
   void Function(List<DroppedFile> files)? _onEarly;
+  void Function(DropIssue issue, int count)? _onIssue;
 
   List<DroppedFile> _deliver(List<String> paths) {
     final files = [
@@ -37,8 +38,10 @@ class FakeFileDropSource implements FileDropSource {
     required void Function(bool over) onHover,
     required void Function(List<DroppedFile> files) onDrop,
     void Function(List<DroppedFile> files)? onEarly,
+    void Function(DropIssue issue, int count)? onIssue,
   }) {
     listenCalls++;
+    _onIssue = onIssue;
     _onHover = onHover;
     _onDrop = onDrop;
     _onEarly = onEarly;
@@ -52,6 +55,9 @@ class FakeFileDropSource implements FileDropSource {
   void hover(bool over) => _onHover!(over);
 
   void drop(List<String> paths) => _onDrop!(_deliver(paths));
+
+  /// Native code could not hand over (all of) a drop.
+  void issue(DropIssue issue, [int count = 0]) => _onIssue!(issue, count);
 
   /// A drop that happened while the app was starting.
   void dropEarly(List<String> paths) => _onEarly!(_deliver(paths));

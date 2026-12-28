@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:material_ui/material_ui.dart' show ScaffoldMessenger, SnackBar;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/desktop_open.dart';
 import '../domain/file_drop.dart';
 import '../domain/local_file_picker.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../state/my_files.dart';
 import '../state/providers.dart';
 import '../ui/my_files/open_my_files.dart';
@@ -35,7 +37,12 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
   @override
   void initState() {
     super.initState();
-    _source.listen(onHover: _onHover, onDrop: _onDrop, onEarly: _onEarly);
+    _source.listen(
+      onHover: _onHover,
+      onDrop: _onDrop,
+      onEarly: _onEarly,
+      onIssue: _onIssue,
+    );
   }
 
   void _onHover(bool over) {
@@ -51,6 +58,28 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
   /// once.
   void _onEarly(List<DroppedFile> files) {
     SchedulerBinding.instance.addPostFrameCallback((_) => _onDrop(files));
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  /// What native could not hand over, or refused, is said in a snackbar after
+  /// the frame (it may arrive before the first one): a drop never ends in
+  /// nothing happening.
+  void _onIssue(DropIssue issue, int count) {
+    _say(
+      (l10n) => switch (issue) {
+        DropIssue.unreadable => l10n.dropUnreadable(count),
+        DropIssue.tooMany => l10n.dropTooMany(maxDesktopDropFiles),
+      },
+    );
+  }
+
+  void _say(String Function(AppLocalizations l10n) message) {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message(AppLocalizations.of(context)))),
+      );
+    });
     SchedulerBinding.instance.ensureVisualUpdate();
   }
 
@@ -74,6 +103,7 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
         for (final file in files) {
           source.release(file.token);
         }
+        _onIssue(DropIssue.tooMany, files.length);
         return;
       }
       unawaited(_screenThenRoute(files));
@@ -86,13 +116,16 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
     final source = _source;
     final isFile = ref.read(regularFileCheckProvider);
     final regular = <DroppedFile>[];
+    var skipped = 0;
     for (final file in files) {
       if (await isFile(file.path)) {
         regular.add(file);
       } else {
+        skipped++;
         source.release(file.token);
       }
     }
+    if (skipped > 0 && mounted) _onIssue(DropIssue.unreadable, skipped);
     if (!mounted) {
       for (final file in regular) {
         source.release(file.token);
@@ -109,6 +142,7 @@ class _FileDropAutomationState extends ConsumerState<FileDropAutomation> {
       for (final file in files) {
         source.release(file.token);
       }
+      _say((l10n) => l10n.dropSeveralArchives);
       return;
     }
     final archive = plan.archive;

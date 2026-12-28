@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:blackholecast/domain/file_drop.dart';
 import 'package:blackholecast/domain/opml_files.dart';
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/my_files/my_files_screen.dart';
+import 'package:material_ui/material_ui.dart' show SnackBar;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -96,12 +98,66 @@ void main() {
     );
   });
 
+  testWidgets('files that the document portal hands over under '
+      '/run/user/<uid>/doc/ route like any other path, with no message', (
+    tester,
+  ) async {
+    const opml = '/run/user/1000/doc/a1b2c3d4/Mis-Feeds.opml';
+    const mp3 = '/run/user/1000/doc/e5f6a7b8/Episodio.mp3';
+    final (drop, library, read) = await _pump(
+      tester,
+      files: {opml: _opmlFile('Mis-Feeds.opml')},
+    );
+    drop.drop([opml, mp3]);
+    await tester.pumpAndSettle();
+
+    expect(read, [opml]);
+    expect(library.imported, ['Episodio.mp3']);
+    expect(find.text(l10n.opmlImportTitle), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(
+      drop.released,
+      unorderedEquals([drop.tokenOf(opml), drop.tokenOf(mp3)]),
+    );
+  });
+
+  testWidgets('items native could not read show the message with their '
+      'count, and nothing is imported', (tester) async {
+    final (drop, library, read) = await _pump(tester);
+    drop.issue(DropIssue.unreadable, 2);
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.dropUnreadable(2)), findsOneWidget);
+    expect(library.imported, isEmpty);
+    expect(read, isEmpty);
+    expect(drop.released, isEmpty);
+  });
+
+  testWidgets('one unreadable item uses the singular', (tester) async {
+    final (drop, _, _) = await _pump(tester);
+    drop.issue(DropIssue.unreadable, 1);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.dropUnreadable(1)), findsOneWidget);
+    expect(l10n.dropUnreadable(1), contains('1 dropped item'));
+  });
+
+  testWidgets('a drop native refused for its size shows the limit', (
+    tester,
+  ) async {
+    final (drop, library, _) = await _pump(tester);
+    drop.issue(DropIssue.tooMany);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.dropTooMany(256)), findsOneWidget);
+    expect(library.imported, isEmpty);
+  });
+
   testWidgets('more than one .opml/.zip is refused as a whole: nothing is '
       'read or imported and every file is given back', (tester) async {
     final (drop, library, read) = await _pump(tester);
     drop.drop(['/m/a.opml', '/m/b.zip', '/m/c.mp3']);
     await tester.pumpAndSettle();
 
+    expect(find.text(l10n.dropSeveralArchives), findsOneWidget);
     expect(read, isEmpty);
     expect(library.imported, isEmpty);
     expect(find.text(l10n.opmlImportTitle), findsNothing);
@@ -144,6 +200,8 @@ void main() {
     drop.drop(['/m/One.mp3', '/m/Folder', '/m/x.opml']);
     await tester.pumpAndSettle();
 
+    // Two items were not regular files: said, while the rest imports.
+    expect(find.text(l10n.dropUnreadable(2)), findsOneWidget);
     expect(library.imported, ['One.mp3']);
     expect(read, isEmpty);
     expect(find.text(l10n.opmlImportTitle), findsNothing);
@@ -157,10 +215,13 @@ void main() {
     );
   });
 
-  testWidgets('a drop of only non-files does nothing', (tester) async {
+  testWidgets('a drop of only non-files imports nothing and says so', (
+    tester,
+  ) async {
     final (drop, library, _) = await _pump(tester, isFile: (_) => false);
     drop.drop(['/m/Folder']);
     await tester.pumpAndSettle();
+    expect(find.text(l10n.dropUnreadable(1)), findsOneWidget);
     expect(library.imported, isEmpty);
     expect(find.byType(MyFilesScreen), findsNothing);
     expect(drop.released, [1]);
@@ -171,6 +232,7 @@ void main() {
     final (drop, library, read) = await _pump(tester);
     drop.drop([for (var i = 0; i < 257; i++) '/m/f$i.mp3']);
     await tester.pumpAndSettle();
+    expect(find.text(l10n.dropTooMany(256)), findsOneWidget);
     expect(library.imported, isEmpty);
     expect(read, isEmpty);
     expect(drop.released, hasLength(257));
