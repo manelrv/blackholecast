@@ -1,0 +1,155 @@
+name: Flatpak release
+
+# Release bundles of the Linux Flatpak (T12, S15 of odd/tasks/v1-launch.md):
+# blackholecast-<version>-x86_64.flatpak and blackholecast-<version>-aarch64.flatpak,
+# attached with a SHA256SUMS file to the GitHub Release of the tag (created as a
+# draft when it does not exist; the maintainer publishes it). The bundles name
+# Flathub as their runtime repository, so `flatpak install` fetches GNOME 50 by
+# itself. No signing secrets.
+#
+# The app is built with the production defines (the production API URL and app
+# token), the repository secret DART_DEFINES_PROD_JSON, which must never reach a
+# pull request: this workflow runs only when a tag v* is pushed or by hand
+# (Actions > Flatpak release > Run workflow, with an existing tag), never on
+# pull_request, never on pull_request_target. Only the `build` job sees the
+# secret; only the `release` job can write to the repository.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and release (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flatpak-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Check the tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::The tag must look like v1.0.0 (got a different name)"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Bundle (${{ matrix.arch }})
+    needs: tag
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    container:
+      # The same image, pinned by digest, as flatpak.yml (a multi-arch index:
+      # amd64 and arm64): the job is privileged, so it must not change under us.
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50@sha256:bdafe63f9ef39536acbf997f5d409fd17bb55805c9b4af2730ae85cdfe24d6f0
+      # flatpak-builder needs a privileged container for its sandbox.
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.tag }}
+          persist-credentials: false
+
+      - name: Lint the manifest
+        run: flatpak-builder-lint manifest packaging/flatpak/com.blackholecast.BlackholeCast.yml
+
+      # The offline build reads the defines as a `file` source (the manifest
+      # passes --dart-define-from-file=../dart_defines.json). The value is
+      # never printed. The file is outside the bundle (/app); the compiled app
+      # carries the defines, as the Windows, Android and iOS builds do.
+      - name: Write the production defines
+        env:
+          DART_DEFINES_PROD_JSON: ${{ secrets.DART_DEFINES_PROD_JSON }}
+        run: |
+          if [ -z "$DART_DEFINES_PROD_JSON" ]; then
+            echo "::error::The repository secret DART_DEFINES_PROD_JSON is empty or missing. Add it in Settings > Secrets and variables > Actions, with the contents of app/dart_defines.prod.json."
+            exit 1
+          fi
+          printf '%s' "$DART_DEFINES_PROD_JSON" > packaging/flatpak/dart_defines.json
+
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          bundle: blackholecast-${{ needs.tag.outputs.version }}-${{ matrix.arch }}.flatpak
+          manifest-path: packaging/flatpak/com.blackholecast.BlackholeCast.yml
+          repo-dir: repo
+          arch: ${{ matrix.arch }}
+          # The runtime repository the bundle names: `flatpak install` of the
+          # bundle fetches GNOME 50 from Flathub.
+          repository-url: https://dl.flathub.org/repo/flathub.flatpakrepo
+          # No step cache (it would keep the source folder with the defines)
+          # and no artifact of the action (the next step uploads the bundle).
+          cache: false
+          upload-artifact: false
+
+      - name: Delete the production defines
+        if: always()
+        run: rm -f packaging/flatpak/dart_defines.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blackholecast-${{ needs.tag.outputs.version }}-${{ matrix.arch }}.flatpak
+          path: blackholecast-${{ needs.tag.outputs.version }}-${{ matrix.arch }}.flatpak
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: GitHub Release
+    needs: [tag, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.tag.outputs.tag }}
+      VERSION: ${{ needs.tag.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: blackholecast-*.flatpak
+          merge-multiple: true
+          path: bundles
+
+      - name: SHA-256 sums
+        working-directory: bundles
+        run: |
+          sha256sum "blackholecast-$VERSION-x86_64.flatpak" "blackholecast-$VERSION-aarch64.flatpak" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attach to the release
+        working-directory: bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --verify-tag --title "BlackholeCast $VERSION" \
+              --notes "Linux Flatpak bundles (x86_64 and aarch64) and their SHA-256 sums. Install: flatpak install --user blackholecast-$VERSION-x86_64.flatpak (packaging/flatpak/README.md)."
+          fi
+          gh release upload "$TAG" "blackholecast-$VERSION-x86_64.flatpak" "blackholecast-$VERSION-aarch64.flatpak" SHA256SUMS --clobber

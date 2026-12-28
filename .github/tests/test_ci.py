@@ -1357,6 +1357,51 @@ class FlatpakWorkflowTests(unittest.TestCase):
                 else:
                     self.assertRegex(source.get("sha256", ""), r"^[0-9a-f]{64}$")
 
+    def test_build_is_a_matrix_of_both_architectures(self):
+        # T12 of odd/tasks/v1-launch.md (S15): the check builds x86_64 and
+        # aarch64 (native arm runner); the job names stay "Build (<arch>)".
+        workflow = self.read_workflow()
+        self.assertIn("name: Build (${{ matrix.arch }})", workflow)
+        self.assertIn("runs-on: ${{ matrix.os }}", workflow)
+        self.assertRegex(
+            workflow,
+            r"(?m)^          - os: ubuntu-latest\n            arch: x86_64\n"
+            r"          - os: ubuntu-24\.04-arm\n            arch: aarch64\n",
+        )
+        self.assertIn("arch: ${{ matrix.arch }}", workflow)
+
+    def test_check_has_no_secrets_and_builds_without_production_defines(self):
+        workflow = "\n".join(
+            line for line in self.read_workflow().split("\n")
+            if not line.lstrip().startswith("#")
+        )
+        self.assertNotIn("secrets.", workflow)
+        self.assertNotIn("DART_DEFINES_PROD_JSON", workflow)
+        self.assertNotIn("pull_request_target", workflow)
+        self.assertRegex(workflow, r"(?m)^permissions:\n  contents: read\n")
+        self.assertRegex(
+            workflow,
+            r"printf '\{\}' > packaging/flatpak/dart_defines\.json",
+        )
+
+    def test_both_manifests_read_the_defines_file_next_to_them(self):
+        # The build is offline: the defines reach it as a `file` source
+        # (dart_defines.json, written by CI, empty `{}` unless it is a release).
+        root = os.path.join(os.path.dirname(WORKFLOW), "..", "..", "packaging", "flatpak")
+        for manifest in ("flatpak-flutter.yml", "com.blackholecast.BlackholeCast.yml"):
+            with self.subTest(manifest=manifest):
+                with open(os.path.join(root, manifest), encoding="utf-8") as f:
+                    text = f.read()
+                self.assertIn(
+                    "flutter build linux --release --no-pub"
+                    " --dart-define-from-file=../dart_defines.json",
+                    text,
+                )
+                self.assertRegex(
+                    text, r"(?m)^      - type: file\n        path: dart_defines\.json$"
+                )
+                self.assertNotIn("dart_defines.prod", text)
+
     def test_linux_app_id_is_one_id_flathub_accepts(self):
         # T11 of odd/tasks/v1-launch.md: the GTK application id, the Flatpak
         # app id, its file names, the AppStream id and the MPRIS desktop entry
@@ -1404,6 +1449,156 @@ class FlatpakWorkflowTests(unittest.TestCase):
         workflow = self.read_workflow()
         self.assertIn(f"flatpak-builder-lint manifest packaging/flatpak/{app_id}.yml", workflow)
         self.assertIn(f"manifest-path: packaging/flatpak/{app_id}.yml", workflow)
+
+
+FLATPAK_RELEASE_WORKFLOW = os.path.join(os.path.dirname(WORKFLOW), "flatpak-release.yml")
+
+
+class FlatpakReleaseWorkflowTests(unittest.TestCase):
+    """T12 (S15): release bundles need the production defines (a secret), so
+    the workflow runs on a version tag or by hand, never on a pull request."""
+
+    def read_workflow(self):
+        with open(FLATPAK_RELEASE_WORKFLOW, encoding="utf-8") as workflow:
+            return workflow.read()
+
+    def job(self, name):
+        text = self.read_workflow()
+        block = re.search(
+            r"(?ms)^  " + re.escape(name) + r":\n(.*?)(?=^  [\w-]+:\n|\Z)",
+            text.split("\njobs:\n", 1)[1],
+        )
+        self.assertIsNotNone(block, "no job %s" % name)
+        return block.group(1)
+
+    def test_triggers_are_version_tags_and_manual_only(self):
+        text = self.read_workflow()
+        on_block = re.search(r"(?m)^on:\n((?:[ ]+.*\n|\n)+)", text)
+        self.assertIsNotNone(on_block, "no top-level on: block")
+        self.assertEqual(
+            re.findall(r"(?m)^  ([a-z_]+):", on_block.group(1)),
+            ["push", "workflow_dispatch"],
+        )
+        self.assertRegex(on_block.group(1), r"(?m)^  push:\n    tags:\n      - 'v\*'\n")
+        self.assertNotIn("branches", on_block.group(1))
+        code = "\n".join(l for l in text.split("\n") if not l.lstrip().startswith("#"))
+        self.assertNotIn("pull_request", code)
+
+    def test_token_is_read_only_except_on_the_release_job(self):
+        text = self.read_workflow()
+        self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n")
+        self.assertEqual(len(re.findall(r"(?m)^\s+[a-z-]+: write\s*$", text)), 1)
+        self.assertRegex(self.job("release"), r"(?m)^    permissions:\n      contents: write\n")
+        self.assertNotIn("contents: write", self.job("build"))
+        self.assertNotIn("contents: write", self.job("tag"))
+
+    def test_every_action_is_pinned_by_full_sha(self):
+        uses = re.findall(r"(?m)^\s*(?:- )?uses: (\S+)", self.read_workflow())
+        self.assertTrue(uses)
+        for ref in uses:
+            with self.subTest(uses=ref):
+                self.assertRegex(ref, r"@[0-9a-f]{40}$")
+
+    def test_checkout_keeps_no_credentials_and_builds_the_tag(self):
+        text = self.read_workflow()
+        checkouts = len(re.findall(r"uses: actions/checkout@", text))
+        self.assertEqual(checkouts, 1)
+        self.assertEqual(text.count("persist-credentials: false"), checkouts)
+        self.assertIn("ref: refs/tags/${{ needs.tag.outputs.tag }}", text)
+
+    def test_tag_is_validated_before_anything_uses_it(self):
+        tag = self.job("tag")
+        self.assertIn("TAG: ${{ inputs.tag || github.ref_name }}", tag)
+        self.assertIn("grep -Eq '^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$'", tag)
+        self.assertIn('echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"', tag)
+        # Inputs reach shell scripts through env, never interpolated.
+        for line in self.read_workflow().split("\n"):
+            if line.lstrip().startswith("#"):
+                continue
+            if "${{ inputs." in line or "${{ github.ref_name" in line:
+                self.assertNotRegex(line, r"^\s+(run:|echo|gh )", line)
+
+    def test_both_architectures_are_built_natively(self):
+        build = self.job("build")
+        self.assertIn("name: Bundle (${{ matrix.arch }})", build)
+        self.assertRegex(
+            build,
+            r"(?m)^          - os: ubuntu-latest\n            arch: x86_64\n"
+            r"          - os: ubuntu-24\.04-arm\n            arch: aarch64\n",
+        )
+        self.assertIn("arch: ${{ matrix.arch }}", build)
+        self.assertRegex(
+            build,
+            r"(?m)^      image: ghcr\.io/flathub-infra/flatpak-github-actions"
+            r"(?::[\w.-]+)?@sha256:[0-9a-f]{64}$",
+        )
+        self.assertIn("options: --privileged", build)
+        self.assertIn("flatpak-builder-lint manifest", build)
+
+    def test_bundles_are_named_by_version_and_arch_with_flathub_runtime_repo(self):
+        build = self.job("build")
+        name = "blackholecast-${{ needs.tag.outputs.version }}-${{ matrix.arch }}.flatpak"
+        self.assertIn("bundle: " + name, build)
+        self.assertIn("repository-url: https://dl.flathub.org/repo/flathub.flatpakrepo", build)
+        self.assertIn("path: " + name, build)
+        self.assertIn("name: " + name, build)
+        self.assertRegex(build, r"(?m)^          upload-artifact: false$")
+        # The step cache would keep the source folder with the defines.
+        self.assertRegex(build, r"(?m)^          cache: false$")
+        self.assertIn("retention-days: 7", build)
+
+    def test_secret_is_only_in_the_build_job_and_never_echoed(self):
+        text = self.read_workflow()
+        self.assertEqual(text.count("secrets.DART_DEFINES_PROD_JSON"), 1)
+        self.assertIn("secrets.DART_DEFINES_PROD_JSON", self.job("build"))
+        self.assertNotIn("secrets.", self.job("release"))
+        self.assertNotIn("secrets.", self.job("tag"))
+        self.assertRegex(
+            text,
+            r"(?m)^          DART_DEFINES_PROD_JSON: \$\{\{ secrets\.DART_DEFINES_PROD_JSON \}\}$",
+        )
+        self.assertRegex(
+            text,
+            r"printf '%s' \"\$DART_DEFINES_PROD_JSON\" > packaging/flatpak/dart_defines\.json",
+        )
+        self.assertIn('-z "$DART_DEFINES_PROD_JSON"', text)
+        self.assertIn("::error::The repository secret DART_DEFINES_PROD_JSON is empty or missing", text)
+        for line in text.split("\n"):
+            with self.subTest(line=line.strip()):
+                if re.search(r"\$\{?DART_DEFINES_PROD_JSON", line):
+                    self.assertNotRegex(line, r"\b(echo|cat|tee)\b")
+        self.assertNotRegex(text, r"\bcat\b.*dart_defines")
+        self.assertNotRegex(text, r"(?m)^\s*(set -[a-z]*x|run: .*-x)")
+        self.assertNotIn("verbose: true", text)
+
+    def test_defines_file_is_deleted_even_on_failure_before_the_upload(self):
+        build = self.job("build")
+        self.assertRegex(
+            build,
+            r"(?s)if: always\(\)\n\s+run: rm -f packaging/flatpak/dart_defines\.json",
+        )
+        self.assertLess(
+            build.index("rm -f packaging/flatpak/dart_defines.json"),
+            build.index("actions/upload-artifact@"),
+        )
+        self.assertLess(
+            build.index("printf '%s' \"$DART_DEFINES_PROD_JSON\""),
+            build.index("flatpak/flatpak-github-actions/flatpak-builder@"),
+        )
+
+    def test_release_is_a_draft_with_both_bundles_and_sha256_sums(self):
+        release = self.job("release")
+        self.assertIn("needs: [tag, build]", release)
+        self.assertIn("GH_REPO: ${{ github.repository }}", release)
+        self.assertIn('sha256sum "blackholecast-$VERSION-x86_64.flatpak" "blackholecast-$VERSION-aarch64.flatpak" > SHA256SUMS', release)
+        self.assertIn("gh release create \"$TAG\" --draft --verify-tag", release)
+        self.assertIn("gh release view \"$TAG\"", release)
+        self.assertIn(
+            'gh release upload "$TAG" "blackholecast-$VERSION-x86_64.flatpak"'
+            ' "blackholecast-$VERSION-aarch64.flatpak" SHA256SUMS --clobber',
+            release,
+        )
+        self.assertNotIn("actions/checkout", release)
 
 
 MSIX_WORKFLOW = os.path.join(os.path.dirname(WORKFLOW), "windows-msix.yml")

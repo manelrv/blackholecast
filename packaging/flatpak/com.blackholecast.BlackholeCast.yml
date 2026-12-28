@@ -110,7 +110,7 @@ modules:
         PUB_CACHE: /run/build/blackholecast/.pub-cache
     build-commands:
       - setup-flutter.sh
-      - flutter build linux --release --no-pub
+      - flutter build linux --release --no-pub --dart-define-from-file=../dart_defines.json
       - mkdir -p /app/blackholecast /app/bin
       - cp -a $BUNDLE_PATH/. /app/blackholecast/
       - ln -s /app/blackholecast/blackholecast /app/bin/blackholecast
@@ -131,6 +131,8 @@ modules:
         path: com.blackholecast.BlackholeCast.metainfo.xml
       - type: file
         path: com.blackholecast.BlackholeCast.png
+      - type: file
+        path: dart_defines.json
       - generated/sources/pubspec.json
     modules:
       - generated/modules/flutter-sdk-3.50.4.json
