@@ -21,13 +21,13 @@ project's own build, not the Flathub submission.
 | File | What |
 |------|------|
 | `flatpak-flutter.yml` | The input manifest, the one to edit: runtime `org.gnome.Platform`, the permissions, libmpv (ffmpeg, libass, libplacebo, mpv) and the app |
-| `com.blackholecast.app.yml` | The offline manifest, **generated** from the input (do not edit) |
+| `com.blackholecast.BlackholeCast.yml` | The offline manifest, **generated** from the input (do not edit) |
 | `generated/` | Generated with it: the Flutter 3.50.4 SDK module, `sources/pubspec.json` (every pub package, the native downloads), `patches/flutter/shared.sh.patch` |
 | `foreign.json` | Our override of the native download of `sqlite3` 3.9.1 (see below) |
 | `generate.sh` | Regenerates the three above |
-| `com.blackholecast.app.desktop` | The desktop entry (`Exec=blackholecast %U`, id = app id; `MimeType` for `.opml` files and the `blackholecast://` links the share page opens) |
-| `com.blackholecast.app.metainfo.xml` | The AppStream metadata Flathub shows |
-| `com.blackholecast.app.png` | The icon, 512 px (the macOS app icon) |
+| `com.blackholecast.BlackholeCast.desktop` | The desktop entry (`Exec=blackholecast %U`, id = app id; `MimeType` for `.opml` files and the `blackholecast://` links the share page opens) |
+| `com.blackholecast.BlackholeCast.metainfo.xml` | The AppStream metadata Flathub shows |
+| `com.blackholecast.BlackholeCast.png` | The icon, 512 px (the macOS app icon) |
 
 ## Permissions (`finish-args`)
 
@@ -107,7 +107,7 @@ packaging/flatpak/generate.sh
 
 It needs network, git and Python 3.9+, clones the tool at the commit pinned in
 the script into a temporary folder (it names it; delete it afterwards), and
-rewrites `com.blackholecast.app.yml` and `generated/`. Review the diff and commit
+rewrites `com.blackholecast.BlackholeCast.yml` and `generated/`. Review the diff and commit
 it. The tool reads git sources only, so the script points it at the committed
 tree and puts the `dir` source back afterwards.
 
@@ -116,8 +116,8 @@ tree and puts the `dir` source back afterwards.
 ```sh
 flatpak install flathub org.gnome.Platform//50 org.gnome.Sdk//50 org.freedesktop.Sdk.Extension.llvm20//25.08
 cd packaging/flatpak
-flatpak-builder --user --install --force-clean build-dir com.blackholecast.app.yml
-flatpak run com.blackholecast.app
+flatpak-builder --user --install --force-clean build-dir com.blackholecast.BlackholeCast.yml
+flatpak run com.blackholecast.BlackholeCast
 ```
 
 Add `--sandbox` to prove the build is offline (it also refuses sources outside
@@ -148,8 +148,8 @@ only until the metainfo has screenshots and a release entry). No secrets,
 Check the files without building:
 
 ```sh
-desktop-file-validate com.blackholecast.app.desktop
-appstreamcli validate --no-net com.blackholecast.app.metainfo.xml
+desktop-file-validate com.blackholecast.BlackholeCast.desktop
+appstreamcli validate --no-net com.blackholecast.BlackholeCast.metainfo.xml
 ```
 
 ## Before submitting to Flathub
@@ -164,9 +164,10 @@ appstreamcli validate --no-net com.blackholecast.app.metainfo.xml
    `generate.sh` again.
 4. Add the metainfo `screenshots` (16:9, public URLs) and a `releases`
    entry per version; `flatpak-builder-lint` must pass on the repository too.
-5. The app id: Flathub ids must not end in `.app`, so `com.blackholecast.app`
-   changes before 1.0 (T11 of `odd/tasks/v1-launch.md`); Flathub verifies the
-   `blackholecast.com` domain after acceptance.
+5. The app id is `com.blackholecast.BlackholeCast` on Linux (Flathub refuses ids
+   ending in `.app`, so it differs from the store id `com.blackholecast.app`;
+   T11 of `odd/tasks/v1-launch.md`); Flathub verifies the `blackholecast.com`
+   domain after acceptance.
 6. Test under GNOME on Wayland and X11, and on KDE.
 7. The manifest uses GNOME 50; the linter already suggests GNOME 51: update the
    runtime and the SDK extension branch when submitting.

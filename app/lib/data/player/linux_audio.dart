@@ -46,7 +46,7 @@ const mprisBusName = 'blackholecast';
 
 /// The desktop entry of the app (the `.desktop` file without its extension),
 /// which is the application id.
-const mprisDesktopEntry = 'com.blackholecast.app';
+const mprisDesktopEntry = 'com.blackholecast.BlackholeCast';
 
 /// Registers the MPRIS media session (`audio_service_mpris`): the desktop's
 /// media controls, the media keys and `playerctl` drive the audio handler like

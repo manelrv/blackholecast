@@ -1,7 +1,7 @@
 name: Flatpak
 
 # Builds the Linux Flatpak offline (T18, S18 of odd/tasks/launch-fixes.md) from
-# packaging/flatpak/com.blackholecast.app.yml: every source is pinned in the
+# packaging/flatpak/com.blackholecast.BlackholeCast.yml: every source is pinned in the
 # manifest and generated/, no build module has network access. x86_64 on a
 # GitHub-hosted runner, in the Flathub build image for GNOME 50. By hand
 # (Actions > Flatpak > Run workflow) or when something the Flatpak build reads
@@ -52,12 +52,12 @@ jobs:
 
       # Flathub's linter on the manifest: errors fail the job.
       - name: Lint the manifest
-        run: flatpak-builder-lint manifest packaging/flatpak/com.blackholecast.app.yml
+        run: flatpak-builder-lint manifest packaging/flatpak/com.blackholecast.BlackholeCast.yml
 
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           bundle: blackholecast.flatpak
-          manifest-path: packaging/flatpak/com.blackholecast.app.yml
+          manifest-path: packaging/flatpak/com.blackholecast.BlackholeCast.yml
           repo-dir: repo
           arch: x86_64
 

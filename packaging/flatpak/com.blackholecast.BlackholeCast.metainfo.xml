@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.blackholecast.app</id>
+  <id>com.blackholecast.BlackholeCast</id>
   <name>BlackholeCast</name>
   <summary>Open-source podcast player</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -18,7 +18,7 @@
       <li>No ads and no trackers.</li>
     </ul>
   </description>
-  <launchable type="desktop-id">com.blackholecast.app.desktop</launchable>
+  <launchable type="desktop-id">com.blackholecast.BlackholeCast.desktop</launchable>
   <categories>
     <category>AudioVideo</category>
     <category>Audio</category>

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the offline manifest (com.blackholecast.app.yml) and everything
+# Regenerates the offline manifest (com.blackholecast.BlackholeCast.yml) and everything
 # under generated/ from flatpak-flutter.yml and app/pubspec.lock. Needs network,
 # git and python3 (3.9+). Run it after any change to app/pubspec.lock, the
 # Flutter version or flatpak-flutter.yml, and commit the result.
@@ -52,7 +52,7 @@ PY
   --app-module blackholecast flatpak-flutter.yml)
 
 # Back to the `dir` source (and the metadata files) of the input manifest.
-"$work/venv/bin/python" - "$here/flatpak-flutter.yml" "$work/gen/com.blackholecast.app.yml" <<'PY'
+"$work/venv/bin/python" - "$here/flatpak-flutter.yml" "$work/gen/com.blackholecast.BlackholeCast.yml" <<'PY'
 import sys, yaml
 class Dumper(yaml.Dumper):
     def increase_indent(self, flow=False, *a, **k):
@@ -72,7 +72,7 @@ with open(out, 'w') as f:
     yaml.dump(m, f, indent=2, sort_keys=False, Dumper=Dumper)
 PY
 
-cp "$work/gen/com.blackholecast.app.yml" "$here/"
+cp "$work/gen/com.blackholecast.BlackholeCast.yml" "$here/"
 # A fresh generated/: files of an earlier run (a dropped patch) must not stay.
 rm -rf "$here/generated"
 mkdir "$here/generated"
