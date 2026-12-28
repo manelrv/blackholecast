@@ -2,8 +2,9 @@
 // Flutter plugin package for macOS (Swift Package Manager integration).
 //
 // The same sources as the iOS package, shared through symlinks (nothing is
-// copied): Sources/BlackholeCastDSP and Sources/BlackholeCastEngine point to
-// ../../dsp/Sources, and Sources/blackholecast_audio_engine (the Pigeon
+// copied): Sources/BlackholeCastDSP, Sources/BlackholeCastEngine and
+// Sources/BlackholeCastObjC point to ../../dsp/Sources, and
+// Sources/blackholecast_audio_engine (the Pigeon
 // adapter and its generated file, which import Flutter or FlutterMacOS under
 // #if os(...)) points to the iOS package's. `swift test` in ../../dsp covers
 // the DSP and the engine on this platform.
@@ -23,7 +24,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "BlackholeCastDSP"),
-        .target(name: "BlackholeCastEngine", dependencies: ["BlackholeCastDSP"]),
+        .target(name: "BlackholeCastObjC"),
+        .target(name: "BlackholeCastEngine", dependencies: ["BlackholeCastDSP", "BlackholeCastObjC"]),
         .target(
             name: "blackholecast_audio_engine",
             dependencies: [
