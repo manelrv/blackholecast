@@ -469,6 +469,34 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertFalse(sink.phases.contains(.ready))
     }
 
+    // MARK: AVAudioEngine exceptions
+
+    func testAnNSExceptionRaisedWhileConnectingFailsTheLoadInsteadOfCrashing() async throws {
+        controller.testFault = {
+            NSException(name: .internalInconsistencyException, reason: "required condition is false: format", userInfo: nil).raise()
+        }
+        do {
+            _ = try await controller.load(path: try write(speech), startMs: 0)
+            XCTFail("expected a failed load")
+        } catch let e as EngineFailure {
+            XCTAssertEqual(e.code, "engine_config_failed")
+            XCTAssertTrue(e.message.contains("NSInternalInconsistencyException"), e.message)
+            XCTAssertTrue(e.message.contains("required condition is false: format"), e.message)
+        }
+        XCTAssertEqual(sink.phases, [.loading])
+        // Nothing stays loaded.
+        do {
+            try await controller.play()
+            XCTFail("expected no_source")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "no_source") }
+        // And the engine still loads and plays once the fault is gone.
+        controller.testFault = nil
+        try await load(tone(1))
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+    }
+
     // MARK: Route changes
 
     func testUnpluggingTheOutputPausesAndAConfigurationChangeNeverResumesIt() async throws {

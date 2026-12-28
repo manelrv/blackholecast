@@ -1,5 +1,6 @@
 import AVFoundation
 import BlackholeCastDSP
+import BlackholeCastObjC
 
 /// What the engine is doing, as reported to the app.
 public enum EnginePhase: Equatable {
@@ -7,7 +8,7 @@ public enum EnginePhase: Equatable {
 }
 
 /// A command that failed; `code` is the engine error code the app sees.
-public struct EngineFailure: Error, Equatable {
+public struct EngineFailure: LocalizedError, Equatable {
     public let code: String
     public let message: String
 
@@ -15,6 +16,9 @@ public struct EngineFailure: Error, Equatable {
         self.code = code
         self.message = message
     }
+
+    /// Wrapping code reads `localizedDescription`: it must be the message.
+    public var errorDescription: String? { message }
 }
 
 /// Where the controller reports to. Called on the controller's queue, so an
@@ -233,7 +237,9 @@ public final class AudioEngineController: @unchecked Sendable {
     public func setVolume(_ value: Double, completion: @escaping Completion<Void>) {
         submitIgnoringDisposal({
             self.volume = Float(min(max(value.isFinite ? value : 1, 0), 1))
-            self.engine.mainMixerNode.outputVolume = self.volume
+            // The first use of the main mixer wires it to the output, which
+            // can raise.
+            try? self.guarded("volume") { self.engine.mainMixerNode.outputVolume = self.volume }
         }, completion)
     }
 
@@ -364,11 +370,11 @@ public final class AudioEngineController: @unchecked Sendable {
         wantsPlay = true
         do {
             try startEngine()
+            try guarded("play") { player.play() }
         } catch {
             wantsPlay = false
             throw EngineFailure("engine_start_failed", error.localizedDescription)
         }
-        player.play()
         startTimer()
         sink?.phase(.playing)
         completeIfDone()
@@ -485,11 +491,11 @@ public final class AudioEngineController: @unchecked Sendable {
         wantsPlay = true
         do {
             try startEngine()
+            try guarded("play") { player.play() }
         } catch {
             fail(code: "engine_start_failed", message: error.localizedDescription)
             return
         }
-        player.play()
         startTimer()
     }
 
@@ -581,15 +587,22 @@ public final class AudioEngineController: @unchecked Sendable {
                     samples.withUnsafeBufferPointer { data[channel].update(from: $0.baseAddress!, count: n) }
                 }
             }
+            do {
+                try guarded("schedule") {
+                    player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                        self?.queue.async {
+                            guard let self, self.epoch == token else { return }
+                            self.pendingBuffers -= 1
+                            self.completeIfDone()
+                        }
+                    }
+                }
+            } catch {
+                fail(code: "engine_error", message: error.localizedDescription)
+                return false
+            }
             scheduledFrames += Int64(buffer.frameLength)
             pendingBuffers += 1
-            player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-                self?.queue.async {
-                    guard let self, self.epoch == token else { return }
-                    self.pendingBuffers -= 1
-                    self.completeIfDone()
-                }
-            }
         }
         return true
     }
@@ -686,26 +699,45 @@ public final class AudioEngineController: @unchecked Sendable {
 
     // MARK: Engine plumbing
 
+    /// Runs `body`, which calls AVAudioEngine API that can raise an
+    /// NSException (Swift cannot catch it: the app would abort). A raise
+    /// becomes an `EngineFailure("engine_exception", ...)`; a Swift error
+    /// thrown by `body` passes through unchanged.
+    private func guarded<T>(_ what: String, _ body: () throws -> T) throws -> T {
+        var result: Result<T, Error>?
+        do {
+            try BHCExceptionCatcher.perform { result = Result { try body() } }
+        } catch {
+            throw EngineFailure("engine_exception", "\(what): \(error.localizedDescription)")
+        }
+        return try result!.get()
+    }
+
     private func connectGraph(_ format: AVAudioFormat) throws {
-        if offline && !offlineEnabled {
-            try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
-            offlineEnabled = true
+        try guarded("connect") {
+            testFault?()
+            if offline && !offlineEnabled {
+                try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
+                offlineEnabled = true
+            }
+            if !graphAttached {
+                engine.attach(player)
+                engine.attach(timePitch)
+                engine.attach(dynamics)
+                graphAttached = true
+            }
+            engine.connect(player, to: timePitch, format: format)
+            engine.connect(timePitch, to: dynamics, format: format)
+            engine.connect(dynamics, to: engine.mainMixerNode, format: format)
         }
-        if !graphAttached {
-            engine.attach(player)
-            engine.attach(timePitch)
-            engine.attach(dynamics)
-            graphAttached = true
-        }
-        engine.connect(player, to: timePitch, format: format)
-        engine.connect(timePitch, to: dynamics, format: format)
-        engine.connect(dynamics, to: engine.mainMixerNode, format: format)
     }
 
     private func startEngine() throws {
         if !engine.isRunning {
-            engine.prepare()
-            try engine.start()
+            try guarded("start") {
+                engine.prepare()
+                try engine.start()
+            }
         }
     }
 
@@ -777,6 +809,10 @@ public final class AudioEngineController: @unchecked Sendable {
 
     /// What the system's route-change notification triggers (tests).
     func simulateRouteChange(_ reason: RouteChangeReason) { queue.sync { handleRouteChange(reason) } }
+
+    /// Test seam: runs inside the guard of `connectGraph` (a test raises an
+    /// NSException here, as AVAudioEngine does).
+    var testFault: (() -> Void)?
 
     /// Test seam: make every `schedule` fail as a read error would.
     var failScheduling = false
