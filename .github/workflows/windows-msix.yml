@@ -48,12 +48,12 @@ jobs:
             exit 1
           fi
           echo "Clang tools found in $found"
-      - name: Install Flutter 3.50.3
+      - name: Install Flutter 3.50.4
         # Same install as the windows-build job in ci.yml: Flutter publishes no
         # Windows ARM64 archive, so both architectures clone the release tag.
         working-directory: ${{ github.workspace }}
         run: |
-          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Install dependencies (also generates localizations)
         run: flutter pub get

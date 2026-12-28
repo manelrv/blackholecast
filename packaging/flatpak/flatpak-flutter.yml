@@ -5,7 +5,7 @@
 #
 # Differences from a hand-written manifest: the app module has a `subdir` and
 # builds with `--no-pub`; the Flutter SDK is not a module here, flatpak-flutter
-# adds the 3.50.3 SDK module (every download pinned by sha256) and the pub
+# adds the 3.50.4 SDK module (every download pinned by sha256) and the pub
 # packages (generated/sources/pubspec.json); the build has no network.
 app-id: com.blackholecast.app
 runtime: org.gnome.Platform
