@@ -1,10 +1,10 @@
 /// Version name from `pubspec.yaml` (without the build number); a test keeps
 /// both in sync.
-const appVersion = '0.1.2';
+const appVersion = '1.0.0';
 
 /// Build number from `pubspec.yaml` (the part after `+`); a test keeps both in
 /// sync.
-const appBuild = 21;
+const appBuild = 22;
 
 /// Where "Report a problem" sends the message.
 const reportAddress = 'hola@blackholecast.com';
