@@ -160,14 +160,30 @@ void main() {
     expect(find.text(en.settingsEffectsNoteAll), findsNothing);
   });
 
-  testWidgets('a platform without an engine hides the settings', (
-    tester,
-  ) async {
-    await open(tester, platform: TargetPlatform.macOS);
-    expect(find.text(en.settingsSectionPlayback), findsOneWidget);
-    expect(find.text(en.settingsTrimSilences), findsNothing);
-    expect(find.text(en.settingsVoiceBoost), findsNothing);
+  testWidgets('macOS shows both settings with the downloaded-only note, '
+      'and they save', (tester) async {
+    final store = await open(tester, platform: TargetPlatform.macOS);
+    expect(find.text(en.settingsTrimSilences), findsOneWidget);
+    expect(find.text(en.settingsVoiceBoost), findsOneWidget);
+    expect(find.text(en.settingsEffectsNote), findsOneWidget);
+    expect(find.text(en.settingsEffectsNoteAll), findsNothing);
+    await tester.tap(find.text(en.settingsTrimSilences));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(en.trimLevelStrong));
+    await tester.pumpAndSettle();
+    expect(store.current.trim, TrimLevel.strong);
   });
+
+  for (final platform in [TargetPlatform.linux, TargetPlatform.windows]) {
+    testWidgets('$platform has no engine: the settings are hidden', (
+      tester,
+    ) async {
+      await open(tester, platform: platform);
+      expect(find.text(en.settingsSectionPlayback), findsOneWidget);
+      expect(find.text(en.settingsTrimSilences), findsNothing);
+      expect(find.text(en.settingsVoiceBoost), findsNothing);
+    });
+  }
 
   for (final locale in ['es', 'ca']) {
     testWidgets('$locale has its own strings', (tester) async {

@@ -165,13 +165,13 @@ class _PlaybackSettingsSectionState
     final settings =
         ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
     final repository = ref.read(playbackSettingsRepositoryProvider);
-    // Only the platforms with an engine that applies them show them (iOS and
-    // Android): a setting that does nothing is not shown. Android's standard
-    // engine also processes streamed episodes; iOS only downloaded ones so
-    // far.
-    final showEffects =
-        defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.android;
+    // Only the platforms with an engine that applies them show them (iOS,
+    // macOS and Android): a setting that does nothing is not shown. Android's
+    // standard engine also processes streamed episodes; the native engine of
+    // iOS and macOS only downloaded ones so far.
+    final showEffects = ref.watch(
+      platformServicesProvider.select((s) => s.hasAudioEffects),
+    );
     final effectsOnStreams = defaultTargetPlatform == TargetPlatform.android;
     final effects =
         ref.watch(playbackEffectsProvider).value ??

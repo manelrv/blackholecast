@@ -1,8 +1,8 @@
 // swift-tools-version: 5.9
 // Pure-Swift DSP for the BlackholeCast audio engine (no UIKit, no Flutter),
 // and the AVAudioEngine controller on top of it. `swift test` runs on macOS;
-// the iOS plugin package compiles these same sources
-// (ios/blackholecast_audio_engine/Sources/BlackholeCastDSP and
+// the iOS and macOS plugin packages compile these same sources
+// (ios|macos/blackholecast_audio_engine/Sources/BlackholeCastDSP,
 // .../BlackholeCastEngine and .../BlackholeCastObjC are symlinks to the Sources here).
 
 import PackageDescription

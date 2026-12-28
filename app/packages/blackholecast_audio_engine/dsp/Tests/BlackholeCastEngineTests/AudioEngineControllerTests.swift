@@ -843,6 +843,226 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(sink.positions.filter { $0 >= at }.count, 1)
     }
 
+    // MARK: Default output device (macOS)
+
+    func testADefaultOutputSwitchWithNoConfigurationChangePausesAtThePosition() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        let at = sink.positions.last!
+        XCTAssertGreaterThan(at, 0)
+        XCTAssertTrue(controller.renderOffline(frames: 4_096).allSatisfy { $0 == 0 })
+        // The configuration change that may follow changes nothing.
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertGreaterThanOrEqual(sink.positions.last!, at)
+    }
+
+    func testADefaultOutputSwitchWhilePausedReportsNothing() async throws {
+        try await load(speech)
+        let before = sink.events
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.events, before)
+    }
+
+    /// One output switch on the Mac can fire both the default-output listener
+    /// and the configuration change, in either order: only one pause is
+    /// reported and nothing resumes until Play.
+    func testBothOutputNotificationsReportOnlyOnePauseInEitherOrder() async throws {
+        for defaultFirst in [true, false] {
+            try await load(speech)
+            try await controller.play()
+            _ = render(seconds: 1.0)
+
+            if defaultFirst {
+                controller.simulateDefaultOutputChange()
+            } else {
+                controller.simulateConfigurationChange()
+            }
+            XCTAssertEqual(sink.phases.last, .paused)
+            let afterFirst = sink.events
+
+            if defaultFirst {
+                controller.simulateConfigurationChange()
+            } else {
+                controller.simulateDefaultOutputChange()
+            }
+            XCTAssertEqual(sink.events, afterFirst)
+        }
+    }
+
+    /// Makes the controller discard its engine (a failed load whose cleanup
+    /// fails too), then loads and plays again on the fresh one.
+    private func replaceTheEngineAndPlay() async throws {
+        controller.testFault = { self.raise() }
+        controller.testFaultInRollback = { self.raise() }
+        _ = try? await controller.load(path: try write(tone(1), name: "r.wav"), startMs: 0)
+        controller.testFault = nil
+        controller.testFaultInRollback = nil
+        XCTAssertEqual(controller.engineGeneration, 1)
+        try await load(speech)
+        try await controller.play()
+    }
+
+    func testADefaultOutputSwitchAfterTheEngineWasReplacedPausesOnceAtThePosition() async throws {
+        try await load(speech)
+        try await controller.play()
+        try await replaceTheEngineAndPlay()
+        _ = render(seconds: 1.0)
+        let mark = sink.events.count
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertEqual(sink.events[mark...].filter { $0 == .phase(.paused) }.count, 1)
+        XCTAssertGreaterThan(sink.positions.last!, 0)
+        XCTAssertTrue(controller.renderOffline(frames: 4_096).allSatisfy { $0 == 0 })
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+    }
+
+    func testAFailedReconnectOnADefaultOutputSwitchIsTheSamePausedHandover() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        let kept = try XCTUnwrap(sink.positions.last)
+        let mark = sink.events.count
+        controller.testFault = { self.raise() }
+        controller.simulateDefaultOutputChange()
+        let after = Array(sink.events[mark...])
+        XCTAssertEqual(sink.positions.last, kept)
+        let paused = try XCTUnwrap(after.firstIndex(of: .phase(.paused)))
+        let failure = try XCTUnwrap(after.firstIndex(of: .failure("engine_reconnect_failed")))
+        XCTAssertLessThan(paused, failure)
+        // A second trigger for the same switch reports nothing more.
+        let again = sink.events.count
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.events.count, again)
+    }
+
+    #if os(macOS)
+    func testFailedMacSwitchReportsOnceInEitherNotificationOrder() async throws {
+        for defaultFirst in [true, false] {
+            let events = Recorder()
+            let c = AudioEngineController(sink: events, offline: true)
+            _ = try await c.load(path: try write(speech, name: "f\(defaultFirst).wav"), startMs: 200)
+            try await c.play()
+            let generation = c.engineGeneration
+            let mark = events.events.count
+            c.testFault = { self.raise() }
+            let first = { defaultFirst ? c.simulateDefaultOutputChange() : c.simulateConfigurationChange() }
+            let second = { defaultFirst ? c.simulateConfigurationChange() : c.simulateDefaultOutputChange() }
+            first()
+            XCTAssertEqual(
+                Array(events.events[mark...]),
+                [.position(200), .phase(.paused), .failure("engine_reconnect_failed")],
+                "defaultFirst=\(defaultFirst)")
+            XCTAssertEqual(c.engineGeneration, generation)
+            let after = events.events.count
+            second()
+            XCTAssertEqual(events.events.count, after, "no second report, defaultFirst=\(defaultFirst)")
+            // Play on the rolled-back graph fails cleanly and reports nothing.
+            let quiet = events.events
+            do {
+                try await c.play()
+                XCTFail("Play must not start on the rolled-back graph")
+            } catch let error as EngineFailure {
+                XCTAssertEqual(error.code, "engine_config_failed")
+            }
+            second()
+            XCTAssertEqual(events.events, quiet, "defaultFirst=\(defaultFirst)")
+            // A reload re-arms the pause for the next real switch.
+            c.testFault = nil
+            _ = try await c.load(path: try write(speech, name: "reload\(defaultFirst).wav"), startMs: 650)
+            try await c.play()
+            XCTAssertEqual(events.phases.last, .playing)
+            let ready = events.events.count
+            second()
+            XCTAssertEqual(Array(events.events.dropFirst(ready)), [.position(650), .phase(.paused)])
+            try await c.dispose()
+        }
+    }
+
+    func testSecondMacSwitchAfterPlayPausesAgain() async throws {
+        try await load(speech, startMs: 200)
+        try await controller.play()
+        let mark = sink.events.count
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(Array(sink.events[mark...]), [.position(200), .phase(.paused)])
+        try await controller.play()
+        XCTAssertEqual(sink.phases.last, .playing)
+        _ = controller.renderOffline(frames: 4_000)
+        controller.tick(); controller.flush()
+        controller.simulateDefaultOutputChange()
+        XCTAssertEqual(sink.phases.filter { $0 == .paused }.count, 2)
+        XCTAssertGreaterThan(sink.positions.last!, 200)
+        XCTAssertEqual(sink.phases.last, .paused)
+    }
+
+    func testDisposedMacListenerCannotReregisterOrReport() async throws {
+        controller.registerDefaultOutputListener()
+        try await load(speech)
+        try await controller.play()
+        controller.registerDefaultOutputListener()
+        XCTAssertEqual(controller.defaultOutputRegistrations, 1)
+        try await controller.dispose()
+        try await controller.dispose()
+        controller.registerDefaultOutputListener()
+        XCTAssertFalse(controller.defaultOutputListenerActive)
+        XCTAssertEqual(controller.defaultOutputRegistrations, 1)
+        let mark = sink.events.count
+        controller.simulateDefaultOutputChange()
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.events.count, mark)
+    }
+
+    func testTheDefaultOutputListenerIsRegisteredOnceAcrossReplaceEngine() async throws {
+        XCTAssertFalse(controller.defaultOutputListenerActive, "offline controllers register nothing in init")
+        controller.registerDefaultOutputListener()
+        XCTAssertEqual(controller.defaultOutputRegistrations, 1)
+        try await load(speech)
+        try await controller.play()
+        try await replaceTheEngineAndPlay()
+        controller.registerDefaultOutputListener()
+        XCTAssertEqual(controller.defaultOutputRegistrations, 1)
+        XCTAssertTrue(controller.defaultOutputListenerActive)
+        try await controller.dispose()
+        XCTAssertFalse(controller.defaultOutputListenerActive, "removed on dispose")
+    }
+    #endif
+
+    // MARK: Sleep (macOS)
+
+    func testSleepPausesAtTheSamePositionAndPlayResumesAfterWaking() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateSystemSleep()
+        XCTAssertEqual(sink.phases.last, .paused)
+        let at = sink.positions.last!
+        XCTAssertGreaterThan(at, 0)
+        let silent = controller.renderOffline(frames: 4_096)
+        XCTAssertTrue(silent.allSatisfy { $0 == 0 }, "nothing plays while asleep")
+        // Waking up changes nothing by itself; the app's play resumes.
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertGreaterThanOrEqual(sink.positions.last!, at)
+    }
+
+    func testSleepWhilePausedReportsNothing() async throws {
+        try await load(speech)
+        let before = sink.events
+        controller.simulateSystemSleep()
+        XCTAssertEqual(sink.events, before)
+    }
+
     func testOnlyAVanishedOutputBlocksResume() {
         XCTAssertFalse(RouteChangeReason.oldDeviceUnavailable.allowsResume)
         XCTAssertTrue(RouteChangeReason.other.allowsResume)

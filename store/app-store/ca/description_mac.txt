@@ -1,7 +1,7 @@
 BlackholeCast és un reproductor de podcasts de codi obert que respecta la teva privadesa: sense anuncis, sense rastrejadors i sense analítica. Tota l'app funciona sense compte.
 
 Escolta millor
-• Cada podcast recorda la seva pròpia velocitat (de 0,5× a 3×)
+• Retalla silencis i reforça la veu als episodis descarregats; cada podcast recorda la seva pròpia velocitat (de 0,5× a 3×)
 • Capítols, temporitzador per dormir, salt d'introduccions i finals, i salt de capítols de patrocini
 • Cua «Següent» i marcadors amb notes
 • Descàrregues per escoltar sense xarxa

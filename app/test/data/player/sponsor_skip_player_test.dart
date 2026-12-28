@@ -418,7 +418,7 @@ void main() {
       effects: fx,
       effectsSource: source,
       localFiles: files,
-      isIos: () => true,
+      nativeEngine: () => true,
     );
     addTearDown(router.dispose);
     settings.seed(feed, on);

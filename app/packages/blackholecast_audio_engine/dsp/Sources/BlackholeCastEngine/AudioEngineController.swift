@@ -1,5 +1,9 @@
 import AVFoundation
 import BlackholeCastDSP
+#if os(macOS)
+import AppKit
+import CoreAudio
+#endif
 import BlackholeCastObjC
 
 /// What the engine is doing, as reported to the app.
@@ -91,6 +95,16 @@ enum Tuning {
 /// It never touches the audio session (the app sets its category) nor the
 /// now playing info. A route change (`AVAudioEngineConfigurationChange`)
 /// rebuilds the schedule at the same source position and goes on.
+///
+/// macOS has no `AVAudioSession`: the output device the system default points
+/// at is followed by the engine, and a change of it (headphones plugged or
+/// unplugged, AirPlay, a display with speakers) is observed two ways: the
+/// configuration change (the SDK only guarantees it for a change of channel
+/// count or sample rate) and a listener on the system's default output device
+/// property, which covers every switch. Either one pauses at the same source
+/// position and waits for Play (the old output cannot be told apart from a
+/// new one). Going to sleep pauses too, so waking up never starts audio by
+/// itself.
 public final class AudioEngineController: @unchecked Sendable {
     public typealias Completion<T> = (Result<T, EngineFailure>) -> Void
 
@@ -115,6 +129,14 @@ public final class AudioEngineController: @unchecked Sendable {
     private var volumePending = false
     private var configObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
+    private var sleepObserver: NSObjectProtocol?
+    #if os(macOS)
+    private var outputListener: AudioObjectPropertyListenerBlock?
+    private static var defaultOutputAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    #endif
     private var timer: DispatchSourceTimer?
     private var disposed = false
 
@@ -174,8 +196,41 @@ public final class AudioEngineController: @unchecked Sendable {
                 self?.queue.async { self?.handleRouteChange(reason) }
             }
             #endif
+            #if os(macOS)
+            sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.willSleepNotification, object: nil, queue: nil
+            ) { [weak self] _ in
+                self?.queue.async { self?.handleSystemSleep() }
+            }
+            registerDefaultOutputListener()
+            #endif
         }
     }
+
+    #if os(macOS)
+    /// How many times the default-output listener was registered with the
+    /// system (tests: it must stay one for the life of the controller).
+    private(set) var defaultOutputRegistrations = 0
+    var defaultOutputListenerActive: Bool { queue.sync { outputListener != nil } }
+
+    /// Listens to the system's default output device for the life of the
+    /// controller: registered once here in `init` (never by `replaceEngine`,
+    /// which only rebinds the engine's own observer) and removed in
+    /// `disposeLocked`. The block runs on the controller's queue, so the
+    /// handler acts on whatever engine is current. A second call does nothing.
+    func registerDefaultOutputListener() {
+        guard outputListener == nil, !disposed else { return }
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            self?.handleDefaultOutputChange()
+        }
+        if AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject), &Self.defaultOutputAddress, queue, listener
+        ) == noErr {
+            outputListener = listener
+            defaultOutputRegistrations += 1
+        }
+    }
+    #endif
 
     private static func makeDynamics() -> AVAudioUnitEffect {
         AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
@@ -527,6 +582,17 @@ public final class AudioEngineController: @unchecked Sendable {
         configObserver = nil
         if let observer = routeObserver { NotificationCenter.default.removeObserver(observer) }
         routeObserver = nil
+        #if os(macOS)
+        if let observer = sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        #endif
+        sleepObserver = nil
+        #if os(macOS)
+        if let listener = outputListener {
+            AudioObjectRemovePropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject), &Self.defaultOutputAddress, queue, listener)
+        }
+        outputListener = nil
+        #endif
         reader = nil
         playback = nil
         planner = nil
@@ -544,6 +610,15 @@ public final class AudioEngineController: @unchecked Sendable {
     func handleConfigurationChange(generation: Int? = nil) {
         if let generation, generation != engineGeneration { return }
         guard !disposed, reader != nil, planner != nil, !completed else { return }
+        #if os(macOS)
+        // One device switch can arrive as the default-output event and as the
+        // configuration change, in either order. A graph already rolled back
+        // after a reported reconnect failure, with nothing playing, was handed
+        // over paused: the second trigger has nothing left to pause and must
+        // not report it again. A load or a successful rebuild makes the graph
+        // ready again, so a later real switch is handled.
+        if failed, !graphReady, !wantsPlay { return }
+        #endif
         let wasPlaying = wantsPlay
         if wasPlaying { updatePlayed() }
         let frame = currentSourceFrame()
@@ -580,6 +655,21 @@ public final class AudioEngineController: @unchecked Sendable {
     /// configuration change never resumes either).
     func handleRouteChange(_ reason: RouteChangeReason) {
         guard !disposed, !reason.allowsResume else { return }
+        if wantsPlay { pauseLocked() }
+    }
+
+    /// The system's default output device changed (macOS only), whether or not
+    /// the engine got a configuration change for it: the same outcome as one,
+    /// paused at the same source position until Play. Runs on the queue.
+    func handleDefaultOutputChange() {
+        handleConfigurationChange()
+    }
+
+    /// The Mac is going to sleep (macOS only; nothing posts it on iOS): pause
+    /// where playback is, so the output hardware coming back at wake-up finds
+    /// a paused player and an explicit `play` resumes it.
+    func handleSystemSleep() {
+        guard !disposed else { return }
         if wantsPlay { pauseLocked() }
     }
 
@@ -991,6 +1081,8 @@ public final class AudioEngineController: @unchecked Sendable {
 
     /// What the system's route-change notification triggers (tests).
     func simulateRouteChange(_ reason: RouteChangeReason) { queue.sync { handleRouteChange(reason) } }
+    func simulateDefaultOutputChange() { queue.sync { handleDefaultOutputChange() } }
+    func simulateSystemSleep() { queue.sync { handleSystemSleep() } }
 
     /// Test seam: runs inside the guard of `connectGraph` (a test raises an
     /// NSException here, as AVAudioEngine does).

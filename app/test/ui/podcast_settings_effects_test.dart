@@ -43,7 +43,7 @@ Future<void> open(WidgetTester tester, TargetPlatform platform) async {
 }
 
 void main() {
-  for (final platform in [TargetPlatform.linux, TargetPlatform.macOS]) {
+  for (final platform in [TargetPlatform.linux, TargetPlatform.windows]) {
     testWidgets('$platform has no silence trimming, voice boost or their '
         'note, and keeps the rest of Playback', (tester) async {
       await open(tester, platform);
@@ -55,7 +55,11 @@ void main() {
     });
   }
 
-  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+  ]) {
     testWidgets('$platform keeps both rows and the note', (tester) async {
       await open(tester, platform);
       expect(find.text(l10n.settingsTrimSilences), findsOneWidget);
