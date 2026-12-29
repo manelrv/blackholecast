@@ -1,0 +1,7 @@
+Welcome to BlackholeCast 1.0, an open-source podcast player with no ads, no trackers and no analytics.
+
+New in 1.0:
+• Search starts with browsing: "For you", Radio and categories. Tap a category to see what's trending in it.
+• Podcasts whose title matches what you typed come first.
+• Episode lists label trailers with "Trailer".
+• Mac: silence trimming and voice boost now work on downloaded episodes, as on iPhone.

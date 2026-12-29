@@ -1,0 +1,1 @@
+BlackholeCast 1.0: un reproductor de podcasts de codi obert, sense anuncis, sense rastrejadors i sense analítica. Destacat: Cerca comença per explorar («Per a tu», Ràdio, categories); els títols que coincideixen surten primer; etiqueta «Tràiler» als episodis.

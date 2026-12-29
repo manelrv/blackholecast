@@ -3,6 +3,8 @@ Capítulos, temporizador de sueño y salto de intros
 Cola «Siguiente» y marcadores con notas
 Descargas para escuchar sin red
 Transcripciones en tu PC con Whisper
-Carpetas, listas inteligentes y OPML
+Carpetas, listas inteligentes y OPML (importa, exporta, abre desde el sistema)
+Buscar empieza por explorar: Para ti, Radio, categorías
+Abre enlaces compartidos; arrastra audios o .opml a la ventana
 Sincronización opcional solo con tu correo
 Código abierto, sin anuncios ni rastreadores

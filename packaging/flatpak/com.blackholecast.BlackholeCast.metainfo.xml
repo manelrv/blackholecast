@@ -15,6 +15,8 @@
       <li>Up Next queue, playback speed, skip buttons and a sleep timer.</li>
       <li>Media keys and desktop media controls.</li>
       <li>Search across your podcasts and episodes, with a Ctrl+K action palette and keyboard shortcuts.</li>
+      <li>Search starts with browsing: "For you", Radio, categories and what's trending.</li>
+      <li>Open .opml files and BlackholeCast share links from your system, and drop files on the window.</li>
       <li>No ads and no trackers.</li>
     </ul>
   </description>
@@ -38,10 +40,20 @@
   <url type="homepage">https://blackholecast.com/</url>
   <url type="bugtracker">https://github.com/manelrv/blackholecast/issues</url>
   <url type="vcs-browser">https://github.com/manelrv/blackholecast</url>
-  <!-- Flathub also needs <screenshots> (a 16:9 image each, at a public URL)
-       and a <releases> entry for the version it ships; both are added with
-       the launch candidate. -->
+  <!-- Flathub also needs <screenshots> (a 16:9 image each, at a public URL);
+       they are added with the Flathub submission (S17 of the v1 launch plan). -->
   <releases>
+    <!-- Set the real launch date on launch day (T16 of the v1 launch plan) -->
+    <release version="1.0.0" date="2027-01-12">
+      <description>
+        <p>First public release.</p>
+        <ul>
+          <li>Search starts with browsing: "For you", Radio and categories.</li>
+          <li>Titles that match what you type come first, and episode lists label trailers.</li>
+          <li>Open .opml files and BlackholeCast share links from your system, and drop audio or .opml files on the window.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-02"/>
   </releases>
 </component>

@@ -1,0 +1,7 @@
+BlackholeCast 1.0 és un reproductor de podcasts de codi obert, sense anuncis, sense rastrejadors i sense analítica. Tota l'app funciona sense compte.
+
+Novetats de la 1.0:
+• Cerca comença per explorar: «Per a tu», Ràdio i categories. Obre una categoria per veure què és tendència.
+• Els podcasts amb un títol que coincideix amb el que has escrit surten primer.
+• Les llistes d'episodis marquen els tràilers amb l'etiqueta «Tràiler».
+• Obre fitxers .opml des del sistema, obre enllaços compartits de BlackholeCast i arrossega àudios o fitxers .opml a la finestra.

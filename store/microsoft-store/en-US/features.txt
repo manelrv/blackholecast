@@ -3,6 +3,8 @@ Chapters, sleep timer and intro skipping
 Up Next queue and bookmarks with notes
 Downloads for listening offline
 Transcripts on your own PC with Whisper
-Folders, smart lists and OPML
+Folders, smart lists and OPML (import, export, open from your system)
+Search starts with browsing: For you, Radio, categories
+Open share links; drop audio or .opml files on the window
 Optional sync with just your email
 Open source, no ads, no trackers

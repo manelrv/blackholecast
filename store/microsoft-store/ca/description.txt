@@ -6,6 +6,11 @@ Escolta millor
 • Cua «Següent» i marcadors amb notes
 • Descàrregues per escoltar sense xarxa
 
+Descobreix
+• Cerca comença per explorar: «Per a tu», Ràdio, categories i què és tendència a cadascuna
+• Els títols que coincideixen amb el que escrius surten primer
+• Els tràilers es marquen a les llistes d'episodis
+
 Transcripcions i cerca
 • Transcriu episodis al teu propi PC amb Whisper: l'àudio no surt mai del teu ordinador
 • Cerca dins de les transcripcions i salta directament a la línia
@@ -15,6 +20,7 @@ La teva biblioteca, a la teva manera
 • Carpetes i llistes intel·ligents
 • Feeds privats amb usuari o token
 • Importa i exporta les teves subscripcions en OPML
+• Obre fitxers .opml i enllaços compartits de BlackholeCast des del sistema, i arrossega fitxers a la finestra
 • Historial i estadístiques d'escolta
 
 Sincronització opcional
