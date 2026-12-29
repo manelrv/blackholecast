@@ -8,8 +8,12 @@
 # ad-hoc signed), so it runs in its own sandbox container and never touches
 # the installed BlackholeCast or its data (com.blackholecast.app). Its window
 # is placed at 1440x900 pt on the built-in Retina display through the window
-# frame autosave, passed as a launch argument (the NSArgumentDomain of
-# UserDefaults), and each picture is the window alone (`screencapture -l`).
+# frame autosave, written into that app's own preferences before the launch
+# (the runner reads it with setFrameUsingName, which ignores launch arguments),
+# while a small helper window holds the focus on the built-in display during
+# the launch (AppKit places a restored frame on the focused screen, so without
+# it the window opens on the display of the terminal), and each picture is the window alone (`screencapture -l`). The pictures are checked
+# in a temp dir; the stored set is replaced only when all 8 are 2880x1800.
 # Needs Xcode, Flutter, the demo content (generated on the first run, see
 # run.sh), Python 3, the MacBook lid open and Screen Recording permission for
 # the terminal. No Accessibility permission is needed.
@@ -39,6 +43,7 @@ fi
 out="$(mktemp -d)"
 cleanup() {
   kill "${server:-0}" 2>/dev/null || true
+  if [ -n "${anchor:-}" ]; then kill "$anchor" 2>/dev/null || true; fi
   pkill -P "${watcher:-0}" 2>/dev/null || true
   kill "${watcher:-0}" 2>/dev/null || true
   wait "${server:-}" "${watcher:-}" 2>/dev/null || true
@@ -74,17 +79,24 @@ flutter build macos --profile --target=integration_test/store_screenshots_test.d
 built_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
 [ "$built_id" = "$bundle_id" ] || { echo "built bundle id is $built_id, want $bundle_id; not launching" >&2; exit 1; }
 
-echo "Keep the mouse on the MacBook's built-in display and do not touch the app window until the run ends (about 2 minutes)."
+# The runner restores its window with setFrameUsingName, which reads the saved
+# preference, not the launch arguments. Seed it in the screenshots app's own
+# preferences (the installed app's are another bundle id).
+defaults delete "$bundle_id" "NSWindow Frame BlackholeCastMainWindow" 2>/dev/null || true
+defaults write "$bundle_id" "NSWindow Frame BlackholeCastMainWindow" -string "$frame"
+
+echo "Keep the MacBook lid open and do not touch the app window until the run ends (about 2 minutes)."
 
 # flutter drive does not exit when the test fails: watch the log, stop at the
 # first failure and at 15 minutes at the latest.
 log="$out/drive.log"
+"$out/macos_window" anchor &
+anchor=$!
+sleep 2
 flutter drive --profile \
   --driver=test_driver/integration_test.dart \
   --target=integration_test/store_screenshots_test.dart \
   -d macos \
-  "--dart-entrypoint-args=-NSWindow Frame BlackholeCastMainWindow" \
-  "--dart-entrypoint-args=$frame" \
   "${defines[@]}" >"$log" 2>&1 &
 drive=$!
 # Takes the app window whenever the test logs `SCREENSHOT <name>`; the test
@@ -105,6 +117,24 @@ drive=$!
 watcher=$!
 started=$SECONDS
 while kill -0 "$drive" 2>/dev/null; do
+  # Once the app window exists on the built-in display, the helper is not needed.
+  if [ -n "$anchor" ]; then
+    pid="$(pgrep -f "$app/Contents/MacOS/BlackholeCast" | head -n 1 || true)"
+    if [ -n "$pid" ] && "$out/macos_window" id "$pid" >/dev/null 2>&1; then
+      kill "$anchor" 2>/dev/null || true
+      anchor=
+    fi
+  fi
+  # Fail on the first wrong-sized picture instead of running to the end.
+  if [ -s "$out/01-player.png" ]; then
+    size="$(sips -g pixelWidth -g pixelHeight "$out/01-player.png" | awk '/pixel/ {printf "%s ", $2}')"
+    if [ "$size" != "$want" ]; then
+      kill "$drive" 2>/dev/null || true
+      keep_log=1
+      echo "01-player.png is $size, want $want: the window was not on the built-in display at 2x; stored screenshots left unchanged (log: $log)" >&2
+      exit 1
+    fi
+  fi
   if grep -qE 'Test failed|\[E\]|Failure Details' "$log"; then
     kill "$drive" 2>/dev/null || true
     tail -50 "$log" >&2
@@ -125,16 +155,18 @@ status=0
 wait "$drive" || status=$?
 [ "$status" -eq 0 ] || { tail -50 "$log" >&2; keep_log=1; echo "flutter drive failed ($status)" >&2; exit "$status"; }
 
+# Check all 8 pictures before the stored set is touched.
+count=0
+for f in "$out"/*.png; do
+  size="$(sips -g pixelWidth -g pixelHeight "$f" | awk '/pixel/ {printf "%s ", $2}')"
+  echo "$(basename "$f"): $size"
+  [ "$size" = "$want" ] || { echo "unexpected size (want $want): the window was not on the built-in display at 2x; stored screenshots left unchanged" >&2; exit 1; }
+  count=$((count + 1))
+done
+[ "$count" -eq 8 ] || { echo "expected 8 screenshots, got $count; stored screenshots left unchanged" >&2; exit 1; }
+
 dest="$root/store/app-store/screenshots/$listing/mac"
 mkdir -p "$dest"
 rm -f "$dest"/*.png
 cp "$out"/*.png "$dest"/
-count=0
-for f in "$dest"/*.png; do
-  size="$(sips -g pixelWidth -g pixelHeight "$f" | awk '/pixel/ {printf "%s ", $2}')"
-  echo "$f: $size"
-  [ "$size" = "$want" ] || { echo "unexpected size (want $want): was the window on the built-in display?" >&2; exit 1; }
-  count=$((count + 1))
-done
-[ "$count" -eq 8 ] || { echo "expected 8 screenshots, got $count" >&2; exit 1; }
 echo "The screenshots build has its own container: ~/Library/Containers/$bundle_id (delete it when done)."

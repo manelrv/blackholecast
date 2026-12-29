@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <rect width="1400" height="1400" fill="#C2571F"/>
+  <rect x="260" y="540" width="880" height="40" rx="12" fill="#FFF4E0"/><path d="M340 580 V760 M1060 580 V760" stroke="#FFF4E0" stroke-width="30"/><circle cx="520" cy="460" r="70" fill="#FFF4E0"/><circle cx="700" cy="440" r="80" fill="#FFF4E0" opacity=".7"/><circle cx="880" cy="460" r="70" fill="#FFF4E0"/>
+  <text x="110" y="1130" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#FFF4E0" letter-spacing="-4">Taula</text>
+  <text x="110" y="1290" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#1B1F3B" letter-spacing="-4">Llarga</text>
+</svg>

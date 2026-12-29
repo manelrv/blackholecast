@@ -15,13 +15,15 @@ import 'package:blackholecast/app/app.dart';
 import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/domain/appearance_mode.dart';
+import 'package:blackholecast/domain/discover.dart';
 import 'package:blackholecast/domain/folder.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/smart_list.dart';
+import 'package:blackholecast/state/discover.dart';
 import 'package:blackholecast/state/first_run.dart';
 import 'package:blackholecast/state/providers.dart';
-import 'package:blackholecast/ui/bookmarks/bookmarks_screen.dart';
+import 'package:blackholecast/state/whats_new.dart';
 import 'package:blackholecast/ui/home/home_screen.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
@@ -117,6 +119,87 @@ const _queue = [
   ('frecuencias', 2),
 ];
 
+/// The directory behind Discover (trending, new shows, categories): our own
+/// fictional shows, whose covers are served next to the demo feeds. They have
+/// no feed: nothing opens them in the pictures.
+class _DemoDirectory implements DiscoverApi {
+  _DemoDirectory(this._base);
+
+  final String _base;
+
+  static const _science = DiscoverCategory(67, 'Science');
+  static const _society = DiscoverCategory(77, 'Society & Culture');
+  static const _history = DiscoverCategory(28, 'History');
+  static const _leisure = DiscoverCategory(42, 'Leisure');
+  static const _fiction = DiscoverCategory(26, 'Fiction');
+  static const _health = DiscoverCategory(29, 'Health & Fitness');
+
+  // (slug, title, author, language, category), most trending first.
+  static const _shows = [
+    ('lanternfish-weekly', 'Lanternfish Weekly', 'Maya Okafor', 'en', _science),
+    ('cuaderno-de-arena', 'Cuaderno de Arena', 'Irene Solís', 'es', _history),
+    ('taula-llarga', 'Taula Llarga', 'Pau Ferrer', 'ca', _leisure),
+    ('the-quiet-orchard', 'The Quiet Orchard', 'Tom Hale', 'en', _leisure),
+    ('voces-del-tranvia', 'Voces del Tranvía', 'Marta Ibáñez', 'es', _society),
+    ('veus-de-la-serra', 'Veus de la Serra', 'Jordi Vidal', 'ca', _society),
+    ('pocket-atlas', 'Pocket Atlas', 'Lena Brandt', 'en', _history),
+    ('mothlight', 'Mothlight', 'Ada Whitfield', 'en', _fiction),
+    ('la-hora-lenta', 'La Hora Lenta', 'Carmen Roda', 'es', _health),
+  ];
+
+  List<DiscoverPodcast> _podcasts(Iterable<int> order, {int? category}) => [
+    for (final i in order)
+      if (category == null || _shows[i].$5.id == category)
+        DiscoverPodcast(
+          feedUrl: Uri.parse('$_base/feeds/${_shows[i].$1}.xml'),
+          title: _shows[i].$2,
+          author: _shows[i].$3,
+          imageUrl: Uri.parse('$_base/covers/${_shows[i].$1}.png'),
+          language: _shows[i].$4,
+          categories: [_shows[i].$5],
+          podcastGuid: 'demo-${_shows[i].$1}',
+          trendScore: 100.0 - i,
+        ),
+  ];
+
+  @override
+  Future<List<DiscoverPodcast>> trending({
+    required List<String> languages,
+    int? category,
+    int max = 30,
+  }) async =>
+      _podcasts(List.generate(_shows.length, (i) => i), category: category);
+
+  @override
+  Future<List<DiscoverPodcast>> newShows({
+    required List<String> languages,
+    int max = 30,
+  }) async =>
+      _podcasts(List.generate(_shows.length, (i) => _shows.length - 1 - i));
+
+  @override
+  Future<List<DiscoverCategory>> categories() async => [
+    _science,
+    _society,
+    _history,
+    _leisure,
+    _fiction,
+    _health,
+  ];
+
+  @override
+  Future<List<DiscoverPodcast>> homeSuggestions({
+    String? language,
+    int max = 8,
+  }) async => const [];
+
+  @override
+  Future<DiscoverPodcast?> byGuid(String guid) async => null;
+
+  @override
+  Future<List<DiscoverPodcast>> byPerson(String name) async => const [];
+}
+
 Uri _feed(String slug) => Uri.parse('$_base/feeds/$slug.xml');
 
 /// Episode [n] (1 = newest) of [podcast].
@@ -132,7 +215,10 @@ void main() {
   testWidgets('store screenshots ($_locale)', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final container = ProviderContainer(
-      overrides: [...await bootstrapAudio(database: db)],
+      overrides: [
+        ...await bootstrapAudio(database: db),
+        discoverApiProvider.overrideWithValue(_DemoDirectory(_base)),
+      ],
     );
     addTearDown(container.dispose);
 
@@ -159,6 +245,10 @@ void main() {
     // The seeded library already has subscriptions, so the welcome would not
     // show; say it anyway, so the pictures never depend on that rule.
     await container.read(welcomeRepositoryProvider).markSeen();
+    // Same for the what's-new sheet of this build.
+    await container
+        .read(whatsNewRepositoryProvider)
+        .record(container.read(appBuildProvider));
 
     final folders = container.read(folderRepositoryProvider);
     final learning = await folders.create(
@@ -365,11 +455,19 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
     await shot('03-home');
 
-    // 04 Library with folders.
-    await tab(1);
-    await shot('04-library');
+    // 04 Discover (the Search tab before typing): explore first, then trending.
+    await tab(3);
+    await settle(2500);
+    // The search field takes the focus on opening: no keyboard, no caret.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(1500);
+    await shot('04-discover');
 
-    // 05 A podcast page.
+    // 05 Library with folders.
+    await tab(1);
+    await shot('05-library');
+
+    // 06 A podcast page.
     final shell = find.byType(NavigationBar).evaluate().isNotEmpty
         ? find.byType(NavigationBar)
         : find.byKey(const ValueKey('sidebar'));
@@ -383,33 +481,34 @@ void main() {
     );
     await settle(2000);
     expect(find.byType(PodcastScreen), findsOneWidget);
-    // Scroll past the header so the episodes show.
+    // Scroll a little: the cover and the episode list both show.
     await tester.dragFrom(
       tester.getCenter(find.byType(PodcastScreen)),
-      const Offset(0, -330),
+      const Offset(0, -120),
     );
-    await shot('05-podcast');
+    await settle(500);
+    await shot('06-podcast');
     navigator.pop();
     await settle(800);
 
-    // 06 Up Next.
+    // 07 Up Next.
     await tab(2);
-    await shot('06-up-next');
+    await shot('07-up-next');
 
-    // 07 Bookmarks, 08 Statistics (the screens of the Home activity tiles).
-    Future<void> open(Widget screen) async {
-      unawaited(
-        navigator.push<void>(MaterialPageRoute(builder: (_) => screen)),
-      );
-      await settle(2500);
-    }
-
-    await open(const BookmarksScreen());
-    await shot('07-bookmarks');
-    navigator.pop();
-    await settle(800);
-
-    await open(const StatsScreen());
+    // 08 Statistics (the screen of a Home activity tile).
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute(builder: (_) => const StatsScreen()),
+      ),
+    );
+    await settle(2500);
+    // The month: a week that has just started has hardly any bars.
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is Text && (w.data == 'Month' || w.data == 'Mes'),
+      ),
+    );
+    await settle(1500);
     await shot('08-stats');
     debugPrint('store screenshots done');
   });

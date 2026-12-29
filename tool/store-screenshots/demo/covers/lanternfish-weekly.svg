@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <rect width="1400" height="1400" fill="#12263A"/>
+  <circle cx="700" cy="480" r="260" fill="none" stroke="#F4EFE4" stroke-width="4" opacity=".4"/><circle cx="700" cy="480" r="150" fill="none" stroke="#F4EFE4" stroke-width="4" opacity=".6"/><circle cx="700" cy="480" r="62" fill="#F2A33A"/><path d="M700 542 L700 760" stroke="#F2A33A" stroke-width="8"/>
+  <text x="110" y="1130" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#F4EFE4" letter-spacing="-4">Lanternfish</text>
+  <text x="110" y="1290" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="170" font-weight="700" fill="#F2A33A" letter-spacing="-4">Weekly</text>
+</svg>

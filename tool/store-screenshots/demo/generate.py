@@ -104,12 +104,14 @@ async def render_covers(out):
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         page = await browser.new_page(viewport={"width": 1400, "height": 1400})
-        for pod in PODCASTS:
-            svg = (HERE / "covers" / f"{pod['slug']}.svg").read_text()
+        # Every cover: the demo podcasts and the Discover-only shows of the
+        # screenshot test (covers without a feed).
+        for cover in sorted((HERE / "covers").glob("*.svg")):
+            svg = cover.read_text()
             await page.set_content(
                 "<style>html,body{margin:0}svg{display:block;width:1400px;height:1400px}</style>" + svg
             )
-            await page.screenshot(path=str(out / "covers" / f"{pod['slug']}.png"))
+            await page.screenshot(path=str(out / "covers" / f"{cover.stem}.png"))
         await browser.close()
 
 
