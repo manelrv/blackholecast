@@ -6,6 +6,11 @@ Escucha mejor
 • Cola «Siguiente» y marcadores con notas
 • Descargas para escuchar sin red y accesos rápidos desde el icono de la app
 
+Descubre
+• Buscar empieza por explorar: «Para ti», Radio, categorías y lo que es tendencia en cada una
+• Los títulos que coinciden con lo que escribes salen primero
+• Los tráilers se marcan en las listas de episodios
+
 Transcripciones y búsqueda
 • Transcribe episodios en tu propio dispositivo con Whisper: el audio nunca sale de tu móvil
 • Busca dentro de las transcripciones y salta directamente a la línea

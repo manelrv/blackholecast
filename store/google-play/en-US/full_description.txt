@@ -6,6 +6,11 @@ Listen better
 • Up Next queue and bookmarks with notes
 • Downloads for listening offline, Android Auto and home-screen widgets
 
+Discover
+• Search starts with browsing: "For you", Radio, categories and what's trending in each one
+• Titles that match what you type come first
+• Trailers are labelled in episode lists
+
 Transcripts and search
 • Transcribe episodes on your own device with Whisper: the audio never leaves your phone
 • Search inside transcripts and jump straight to the line

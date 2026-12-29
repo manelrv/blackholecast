@@ -6,6 +6,7 @@ run in throwaway git repositories. Standard library only.
 
 Run: python3 -I .github/tests/test_ci.py
 """
+import glob
 import json
 import os
 import re
@@ -1770,6 +1771,54 @@ class WindowsMsixWorkflowTests(unittest.TestCase):
             'if [ "${{ matrix.arch }}" = arm64 ]; then mkdir -p '
             "build/windows/arm64/arm64; fi", workflow)
         self.assertIn("Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset", workflow)
+
+STORE = os.path.join(os.path.dirname(WORKFLOW), "..", "..", "store")
+
+# Path pattern under store/ -> most characters allowed (len of the stripped
+# file). Limits: store/README.md, store/microsoft-store/README.md and each
+# store's console.
+STORE_LIMITS = {
+    "google-play/*/short_description.txt": 80,
+    "google-play/*/full_description.txt": 4000,
+    "google-play/*/release_notes.txt": 500,
+    "app-store/*/name.txt": 30,
+    "app-store/*/subtitle.txt": 30,
+    "app-store/*/promotional_text.txt": 170,
+    "app-store/*/keywords.txt": 100,
+    "app-store/*/description.txt": 4000,
+    "app-store/*/description_mac.txt": 4000,
+    "app-store/*/whats_new.txt": 4000,
+    "microsoft-store/*/description.txt": 4000,
+    "microsoft-store/*/short_description.txt": 270,
+    "microsoft-store/*/whats_new.txt": 1500,
+}
+
+
+class StoreTextLimitTests(unittest.TestCase):
+    """Store texts stay within each console's limit, so a later edit cannot
+    overflow a field."""
+
+    def test_every_store_text_fits_its_limit(self):
+        for pattern, limit in STORE_LIMITS.items():
+            files = sorted(glob.glob(os.path.join(STORE, pattern)))
+            # en-US, es-ES and ca: a renamed or missing file is a failure.
+            self.assertEqual(len(files), 3, pattern)
+            for path in files:
+                with self.subTest(path=os.path.relpath(path, STORE)):
+                    with open(path, encoding="utf-8") as text:
+                        self.assertLessEqual(len(text.read().strip()), limit)
+
+    def test_microsoft_features_and_keywords_fit(self):
+        for lang in ("en-US", "es-ES", "ca"):
+            base = os.path.join(STORE, "microsoft-store", lang)
+            for name, lines, width in (("features.txt", 20, 200), ("keywords.txt", 7, 40)):
+                with self.subTest(lang=lang, name=name):
+                    with open(os.path.join(base, name), encoding="utf-8") as text:
+                        rows = text.read().strip().split("\n")
+                    self.assertLessEqual(len(rows), lines)
+                    for row in rows:
+                        self.assertLessEqual(len(row), width, row)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,1 @@
+BlackholeCast 1.0: an open-source podcast player with no ads, no trackers and no analytics. New: Search starts with browsing ("For you", Radio, categories); titles that match come first; a "Trailer" label on episodes; steadier playback.

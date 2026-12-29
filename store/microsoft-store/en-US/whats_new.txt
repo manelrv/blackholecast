@@ -1,0 +1,8 @@
+BlackholeCast 1.0 is an open-source podcast player with no ads, no trackers and no analytics. The whole app works without an account.
+
+New in 1.0:
+• Search starts with browsing: "For you", Radio and categories. Open a category to see what's trending in it.
+• Podcasts whose title matches what you typed come first.
+• Episode lists label trailers with "Trailer".
+• Open .opml files from your system, open BlackholeCast share links, and drop audio or .opml files onto the window.
+• Steadier playback.

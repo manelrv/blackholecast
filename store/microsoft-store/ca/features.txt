@@ -3,6 +3,8 @@ Capítols, temporitzador per dormir i salt d'introduccions
 Cua «Següent» i marcadors amb notes
 Descàrregues per escoltar sense xarxa
 Transcripcions al teu PC amb Whisper
-Carpetes, llistes intel·ligents i OPML
+Carpetes, llistes intel·ligents i OPML (importa, exporta, obre des del sistema)
+Cerca comença per explorar: Per a tu, Ràdio, categories
+Obre enllaços compartits; arrossega àudios o .opml a la finestra
 Sincronització opcional només amb el correu
 Codi obert, sense anuncis ni rastrejadors

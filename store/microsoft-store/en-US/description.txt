@@ -6,6 +6,11 @@ Listen better
 • Up Next queue and bookmarks with notes
 • Downloads for listening offline
 
+Discover
+• Search starts with browsing: "For you", Radio, categories and what's trending in each one
+• Titles that match what you type come first
+• Trailers are labelled in episode lists
+
 Transcripts and search
 • Transcribe episodes on your own PC with Whisper: the audio never leaves your computer
 • Search inside transcripts and jump straight to the line
@@ -15,6 +20,7 @@ Your library, your way
 • Folders and smart lists
 • Private feeds with a username or token
 • Import and export your subscriptions as OPML
+• Open .opml files and BlackholeCast share links from your system, and drop files on the window
 • Listening history and statistics
 
 Optional sync
