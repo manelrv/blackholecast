@@ -5,4 +5,3 @@ New in 1.0:
 • Podcasts whose title matches what you typed come first.
 • Episode lists label trailers with "Trailer".
 • Mac: silence trimming and voice boost now work on downloaded episodes, as on iPhone.
-• Steadier playback: if the audio effects can't start, the episode plays anyway instead of closing the app.

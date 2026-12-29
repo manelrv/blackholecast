@@ -5,4 +5,3 @@ New in 1.0:
 • Podcasts whose title matches what you typed come first.
 • Episode lists label trailers with "Trailer".
 • Open .opml files from your system, open BlackholeCast share links, and drop audio or .opml files onto the window.
-• Steadier playback.

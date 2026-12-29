@@ -5,4 +5,3 @@ Novetats de la 1.0:
 • Els podcasts amb un títol que coincideix amb el que has escrit surten primer.
 • Les llistes d'episodis marquen els tràilers amb l'etiqueta «Tràiler».
 • Mac: la retallada de silencis i el reforç de veu ja funcionen als episodis baixats, com a l'iPhone.
-• Reproducció més estable: si els efectes d'àudio no poden arrencar, l'episodi sona igualment, sense tancar l'app.

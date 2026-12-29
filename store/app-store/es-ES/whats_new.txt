@@ -5,4 +5,3 @@ Novedades de la 1.0:
 • Los podcasts cuyo título coincide con lo que escribiste salen primero.
 • Las listas de episodios marcan los tráilers con la etiqueta «Tráiler».
 • Mac: el recorte de silencios y el refuerzo de voz ya funcionan en los episodios descargados, como en el iPhone.
-• Reproducción más estable: si los efectos de audio no pueden arrancar, el episodio suena igual, sin cerrar la app.

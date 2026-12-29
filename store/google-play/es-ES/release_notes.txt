@@ -1,1 +1,1 @@
-BlackholeCast 1.0: un reproductor de podcasts de código abierto, sin anuncios, sin rastreadores y sin analítica. Novedades: Buscar empieza por explorar («Para ti», Radio, categorías); los títulos que coinciden salen primero; etiqueta «Tráiler» en los episodios; reproducción más estable.
+BlackholeCast 1.0: un reproductor de podcasts de código abierto, sin anuncios, sin rastreadores y sin analítica. Destacado: Buscar empieza por explorar («Para ti», Radio, categorías); los títulos que coinciden salen primero; etiqueta «Tráiler» en los episodios.
