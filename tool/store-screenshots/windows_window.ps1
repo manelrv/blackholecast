@@ -37,6 +37,7 @@ public static class BhcWin {
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint param, out RECT r, uint flags);
@@ -63,6 +64,16 @@ public static class BhcWin {
     SelectObject(dc, old); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen);
     if (!ok) { DeleteObject(bmp); return IntPtr.Zero; }
     return bmp;
+  }
+
+  // Takes the foreground for the window. A task started by the scheduler may
+  // not (SetForegroundWindow is refused), and then a Start/Search flyout that
+  // was open stays drawn over the window; an Alt key press first lets the
+  // call through, and the flyout closes when the window is active.
+  public static void Focus(IntPtr h) {
+    keybd_event(0x12, 0, 0, UIntPtr.Zero);
+    keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    SetForegroundWindow(h);
   }
 
   public static void DpiAware() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
@@ -137,8 +148,8 @@ function Save-BhcClient([IntPtr]$Window, [string]$Path) {
   $cw = $c.Right - $c.Left; $ch = $c.Bottom - $c.Top
   # The window goes on top for the copy, so nothing else is in front of it.
   [void][BhcWin]::SetWindowPos($Window, [IntPtr](-1), 0, 0, 0, 0, 0x0003)  # TOPMOST, NOSIZE|NOMOVE
-  [void][BhcWin]::SetForegroundWindow($Window)
-  Start-Sleep -Milliseconds 400
+  [BhcWin]::Focus($Window)
+  Start-Sleep -Milliseconds 700
   $hbitmap = [BhcWin]::Capture($origin.X, $origin.Y, $cw, $ch)
   if ($hbitmap -eq [IntPtr]::Zero) { throw "the capture of the window failed" }
   try { $shot = [System.Drawing.Image]::FromHbitmap($hbitmap) } finally { [void][BhcWin]::DeleteObject($hbitmap) }
