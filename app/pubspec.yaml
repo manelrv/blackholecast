@@ -1,7 +1,7 @@
 name: blackholecast
 description: "Open-source podcast player"
 publish_to: 'none'
-version: 1.0.0+22
+version: 1.0.0+23
 
 environment:
   sdk: ^3.14.0
@@ -138,8 +138,8 @@ flutter:
 #   switched off from the command line (msix 3.18.0 treats --no-store as set),
 #   and sideload-test.ps1 needs a signed package, so it stays out of this file.
 # - `architecture`: both scripts pass --architecture.
-# - the version: both pass --version (Store: <major>.<minor>.<patch>.0 from the
-#   version name above, sideload: a clock-based version); msix_version is only
+# - the version: both pass --version (Store: <major>.<minor>.<build>.0 from the
+#   version above, sideload: a clock-based version); msix_version is only
 #   the fallback for a bare `dart run msix:create`.
 # The sideload test keeps its own identity and signs with its own certificate
 # (it passes --identity-name and --publisher), so it installs next to the Store

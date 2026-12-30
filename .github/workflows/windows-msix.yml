@@ -59,22 +59,31 @@ jobs:
         run: flutter pub get
       - name: Package version
         # Store packages need revision 0 and a higher version on every
-        # submission: <major>.<minor>.<patch>.0 from the pubspec version name
-        # (the build number after the + is not used).
+        # submission, and the app keeps showing its version name (1.0.0), so the
+        # build number rides in the third part: <major>.<minor>.<build>.0 from
+        # `version: <major>.<minor>.<patch>+<build>` in the pubspec. It rises
+        # with every build, which the version name does not.
         id: version
         run: |
-          fail() { echo "::error::Cannot read one MAJOR.MINOR.PATCH version name (each 0-65535) from app/pubspec.yaml"; exit 1; }
+          fail() { echo "::error::$1"; exit 1; }
+          bad="Cannot read MAJOR.MINOR.PATCH+BUILD (each 0-65535) from the one version: line of app/pubspec.yaml"
           lines="$(grep -c '^version:' pubspec.yaml || true)"
-          [ "$lines" = 1 ] || fail
-          name="$(sed -n 's/^version: \([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)\(+[0-9][0-9]*\)\{0,1\}$/\1.\2.\3/p' pubspec.yaml)"
-          [ -n "$name" ] || fail
-          IFS=. read -r major minor patch <<< "$name"
-          for part in "$major" "$minor" "$patch"; do
-            [ "${#part}" -le 5 ] && [ "$((10#$part))" -le 65535 ] || fail
+          [ "$lines" = 1 ] || fail "$bad"
+          grep -q '^version: [0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$' pubspec.yaml \
+            && fail "app/pubspec.yaml has no build number: write version: <major>.<minor>.<patch>+<build>"
+          parts="$(sed -n 's/^version: \([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)+\([0-9][0-9]*\)$/\1 \2 \3 \4/p' pubspec.yaml)"
+          [ -n "$parts" ] || fail "$bad"
+          read -r major minor patch build <<< "$parts"
+          for part in "$major" "$minor" "$patch" "$build"; do
+            [ "${#part}" -le 5 ] && [ "$((10#$part))" -le 65535 ] || fail "$bad"
           done
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "msix=$name.0" >> "$GITHUB_OUTPUT"
-          echo "Store package version $name.0"
+          msix="$major.$minor.$((10#$build)).0"
+          {
+            echo "name=$major.$minor.$patch"
+            echo "build=$((10#$build))"
+            echo "msix=$msix"
+          } >> "$GITHUB_OUTPUT"
+          echo "Store package version $msix"
       - name: Write the production defines
         env:
           DART_DEFINES_PROD_JSON: ${{ secrets.DART_DEFINES_PROD_JSON }}
@@ -98,13 +107,13 @@ jobs:
           if [ "${{ matrix.arch }}" = arm64 ]; then mkdir -p build/windows/arm64/arm64; fi
           dart run msix:create --store --build-windows false --architecture ${{ matrix.arch }} --version "$MSIX_VERSION" --output-path build/msix
           test -f build/msix/blackholecast.msix || { echo "::error::build/msix/blackholecast.msix was not created"; exit 1; }
-          mv build/msix/blackholecast.msix "build/msix/blackholecast-${{ steps.version.outputs.name }}-${{ matrix.arch }}.msix"
+          mv build/msix/blackholecast.msix "build/msix/blackholecast-${{ steps.version.outputs.msix }}-${{ matrix.arch }}.msix"
       - name: Delete the production defines
         if: always()
         run: rm -f dart_defines.prod.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: blackholecast-${{ steps.version.outputs.name }}-${{ matrix.arch }}.msix
-          path: app/build/msix/blackholecast-${{ steps.version.outputs.name }}-${{ matrix.arch }}.msix
+          name: blackholecast-${{ steps.version.outputs.msix }}-${{ matrix.arch }}.msix
+          path: app/build/msix/blackholecast-${{ steps.version.outputs.msix }}-${{ matrix.arch }}.msix
           if-no-files-found: error
           retention-days: 14

@@ -4,7 +4,7 @@ const appVersion = '1.0.0';
 
 /// Build number from `pubspec.yaml` (the part after `+`); a test keeps both in
 /// sync.
-const appBuild = 22;
+const appBuild = 23;
 
 /// Where "Report a problem" sends the message.
 const reportAddress = 'hola@blackholecast.com';
