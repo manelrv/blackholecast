@@ -64,6 +64,10 @@ class DriftPodcastRepository implements PodcastRepository {
   final _episodeCache = <String, _FeedEpisodes>{};
   var _watchers = 0;
 
+  /// Episode reads that are running, per feed, with the signature they are
+  /// for (see [_withEpisodes]).
+  final _reading = <String, _PendingRead>{};
+
   @override
   Stream<List<Podcast>> watchSubscriptions() {
     // Re-read on a change of `podcasts` or of `episodes`: an episode row that
@@ -131,6 +135,19 @@ class DriftPodcastRepository implements PodcastRepository {
     };
   }
 
+  Future<Map<String, List<Episode>>> _readEpisodes(List<String> feeds) async {
+    final rows =
+        await (_db.select(_db.episodes)
+              ..where((e) => e.feedUrl.isIn(feeds))
+              ..orderBy([(e) => OrderingTerm.asc(e.feedIndex)]))
+            .get();
+    final byFeed = <String, List<Episode>>{for (final f in feeds) f: []};
+    for (final e in rows) {
+      byFeed[e.feedUrl]!.add(episodeFromRow(e));
+    }
+    return byFeed;
+  }
+
   /// The podcasts with their episodes. [_episodeCache] holds, per feed, the
   /// episodes of the last call and the signature they were read at; a feed
   /// with the same signature reuses that list, and feeds no longer in [rows]
@@ -154,14 +171,35 @@ class DriftPodcastRepository implements PodcastRepository {
       }
     }
     if (stale.isNotEmpty) {
+      // A read already running for the same signature is shared, so listeners
+      // that start together get the same Episode objects.
+      final reads = <Future<Map<String, List<Episode>>>>{};
+      final missing = <String>[];
+      for (final feed in stale) {
+        final pending = _reading[feed];
+        if (pending != null && pending.signature == signatures[feed]) {
+          reads.add(pending.read);
+        } else {
+          missing.add(feed);
+        }
+      }
+      if (missing.isNotEmpty) {
+        final read = _readEpisodes(missing);
+        for (final feed in missing) {
+          _reading[feed] = _PendingRead(signatures[feed]!, read);
+        }
+        unawaited(
+          read.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+            for (final feed in missing) {
+              if (identical(_reading[feed]?.read, read)) _reading.remove(feed);
+            }
+          }),
+        );
+        reads.add(read);
+      }
       final fresh = <String, List<Episode>>{};
-      final episodes =
-          await (_db.select(_db.episodes)
-                ..where((e) => e.feedUrl.isIn(stale))
-                ..orderBy([(e) => OrderingTerm.asc(e.feedIndex)]))
-              .get();
-      for (final e in episodes) {
-        (fresh[e.feedUrl] ??= []).add(episodeFromRow(e));
+      for (final read in reads) {
+        fresh.addAll(await read);
       }
       for (final feed in stale) {
         lists[feed] = fresh[feed] ?? const [];
@@ -1128,6 +1166,15 @@ class _FeedEpisodes {
 
   final String signature;
   final List<Episode> episodes;
+}
+
+/// An episode read of [DriftPodcastRepository._withEpisodes] that is running,
+/// for the feeds' signature [signature].
+class _PendingRead {
+  _PendingRead(this.signature, this.read);
+
+  final String signature;
+  final Future<Map<String, List<Episode>>> read;
 }
 
 /// State of one [DriftPodcastRepository.watchSubscriptions] listener.

@@ -193,7 +193,15 @@ void main() {
           stampStore: store ?? stamp,
         );
 
-    setUp(() => stamp = FakeRefreshStampStore());
+    setUp(() {
+      stamp = FakeRefreshStampStore();
+      // The default run fetched some feeds.
+      repository.refreshAllResult = const RefreshSummary(
+        newEpisodes: [],
+        failed: 0,
+        attempted: 3,
+      );
+    });
 
     test('a cold start within staleAfter of the last refresh does not '
         'refresh', () async {

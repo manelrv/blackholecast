@@ -55,6 +55,7 @@ import '../support/fake_episode_chapters.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_refresh_stamp_store.dart';
 import '../support/queue_repository_contract.dart'
     show contractAlpha, contractBravo;
 
@@ -823,6 +824,9 @@ void main() {
           ),
           folderRepositoryProvider.overrideWithValue(FakeFolderRepository()),
           autoDownloaderProvider.overrideWithValue(FakeAutoDownloader()),
+          // The real controller reads its last refresh time from the real
+          // database, a query that never completes in fake async.
+          refreshStampStoreProvider.overrideWithValue(FakeRefreshStampStore()),
           // Home with no subscriptions suggests trending podcasts: the
           // directory's cache is a database read here.
           discoverRepositoryProvider.overrideWithValue(

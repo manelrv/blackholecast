@@ -112,7 +112,10 @@ class FeedRefreshController {
       future.then<void>((summary) {
         if (!summary.allFailed || summary.reachedNetwork) {
           _lastStarted = started;
-          _storeStamp(started);
+          // Only a run that fetched feeds is remembered across starts: an
+          // empty library or all feeds skipped must not postpone the next
+          // start's refresh.
+          if (summary.attempted > 0) _storeStamp(started);
         }
       }, onError: (Object _) {}),
     );

@@ -94,20 +94,32 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
     );
   }
 
-  /// Completes when [subscriptionsProvider] has a value or an error. Listens
-  /// itself, since a provider nobody listens to is paused and would never
-  /// answer.
+  /// Completes when [subscriptionsProvider] has a value or an error, or when
+  /// the repository's stream closes without either (nothing will arrive: the
+  /// refresh must not wait for ever). Listens itself, since a provider nobody
+  /// listens to is paused and would never answer; a provider reports no close,
+  /// so the stream is watched for that too (its data is ignored: it is the
+  /// shared read of the provider's).
   Future<void> _storedRead() {
     final current = ref.read(subscriptionsProvider);
     if (current.hasValue || current.hasError) return Future.value();
     final done = Completer<void>();
     late final ProviderSubscription<AsyncValue<Object?>> subscription;
+    late final StreamSubscription<Object?> closed;
+    void finish() {
+      if (done.isCompleted) return;
+      done.complete();
+      subscription.close();
+      unawaited(closed.cancel());
+    }
+
     subscription = ref.listenManual(subscriptionsProvider, (_, next) {
-      if ((next.hasValue || next.hasError) && !done.isCompleted) {
-        done.complete();
-        subscription.close();
-      }
+      if (next.hasValue || next.hasError) finish();
     });
+    closed = ref
+        .read(podcastRepositoryProvider)
+        .watchSubscriptions()
+        .listen((_) {}, onError: (Object _) {}, onDone: finish);
     return done.future;
   }
 
