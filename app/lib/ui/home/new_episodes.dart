@@ -49,7 +49,7 @@ String newEpisodeWhen(
 /// The new episodes of every subscription at [now], newest first; null while
 /// the subscriptions or the episode states load.
 List<NewEpisodeItem>? watchNewEpisodes(WidgetRef ref, DateTime now) {
-  final podcasts = ref.watch(subscriptionsProvider).value;
+  final podcasts = ref.watch(homePodcastsProvider).value;
   final states = ref.watch(newEpisodeStatesProvider);
   if (podcasts == null || states == null) return null;
   return newEpisodes(podcasts, states, now);

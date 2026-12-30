@@ -64,6 +64,9 @@ class ScriptedRepository implements PodcastRepository {
   Stream<List<Podcast>> watchSubscriptions() => const Stream.empty();
 
   @override
+  Stream<List<Podcast>> watchHomePodcasts() => const Stream.empty();
+
+  @override
   Future<void> unsubscribe(Uri feedUrl) async {}
 
   @override

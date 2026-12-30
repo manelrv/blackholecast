@@ -976,6 +976,17 @@ final subscriptionsProvider = StreamProvider<List<Podcast>>((ref) {
   return ref.watch(podcastRepositoryProvider).watchSubscriptions();
 });
 
+/// What Home reads of the subscriptions (T2b of `odd/tasks/build-23.md`): the
+/// podcasts with only the episodes Home can show, see
+/// [PodcastRepository.watchHomePodcasts]. It is cheap where the full list is
+/// the read of every episode, so Home does not wait for that. Only Home's
+/// new episodes, continue listening and subscription count may use it: a
+/// podcast from here is not the whole podcast.
+final homePodcastsProvider = StreamProvider<List<Podcast>>((ref) {
+  ref.watch(localDayProvider);
+  return ref.watch(podcastRepositoryProvider).watchHomePodcasts();
+});
+
 /// Foreground audio player, disposed with the container.
 ///
 /// Production overrides this with the player `bootstrapAudio` builds (just_audio
@@ -1534,11 +1545,11 @@ final startedEpisodesProvider = StreamProvider<List<StartedEpisode>>(
   (ref) => ref.watch(episodeStateRepositoryProvider).watchStarted(),
 );
 
-/// The "Continue listening" row of the library: empty until both the started
-/// episodes and the subscriptions have loaded.
+/// The "Continue listening" row of Home: empty until both the started
+/// episodes and the subscriptions ([homePodcastsProvider]) have loaded.
 final continueListeningProvider = Provider<List<ContinueItem>>((ref) {
   final started = ref.watch(startedEpisodesProvider).value;
-  final podcasts = ref.watch(subscriptionsProvider).value;
+  final podcasts = ref.watch(homePodcastsProvider).value;
   if (started == null || podcasts == null) return const [];
   return continueListening(
     started,

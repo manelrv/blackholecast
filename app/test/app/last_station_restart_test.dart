@@ -100,7 +100,7 @@ void main() {
       next.listen(resumeStationProvider, (_, _) {});
       next.listen(continueListeningProvider, (_, _) {});
       await next.read(startedEpisodesProvider.future);
-      await next.read(subscriptionsProvider.future);
+      await next.read(homePodcastsProvider.future);
       expect(
         next.read(continueListeningProvider).first.position,
         elapsed + const Duration(seconds: 1),

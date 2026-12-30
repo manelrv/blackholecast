@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
 import '../../domain/credential_store.dart';
 import '../../domain/download_manager.dart';
 import '../../domain/feed_refresh.dart';
+import '../../domain/new_episode.dart' show newEpisodeWindow;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../feed/feed_fetcher.dart';
@@ -86,6 +87,39 @@ class DriftPodcastRepository implements PodcastRepository {
     });
   }
 
+  @override
+  Stream<List<Podcast>> watchHomePodcasts() {
+    return Stream.multi(isBroadcast: true, (controller) {
+      final watch = _SubscriptionsWatch(this, controller, home: true);
+      controller.onCancel = watch.close;
+      watch.start();
+    });
+  }
+
+  /// The episodes [watchHomePodcasts] carries, by feed URL, in feed order:
+  /// published after [since], or started and not finished (position above
+  /// zero, not played: a superset of the continue-listening list and of what
+  /// the new-episode rule can need). No index: the scan is cheap next to
+  /// building every episode.
+  Future<Map<String, List<Episode>>> _homeEpisodes(DateTime since) async {
+    final result = await _db
+        .customSelect(
+          'SELECT e.* FROM episodes e WHERE e.published_at >= ?1 OR EXISTS ('
+          'SELECT 1 FROM episode_states s WHERE s.feed_url = e.feed_url '
+          'AND s.guid = e.guid AND s.position_ms > 0 AND s.played = 0) '
+          'ORDER BY e.feed_index',
+          variables: [Variable<DateTime>(since)],
+          readsFrom: {_db.episodes, _db.episodeStates},
+        )
+        .get();
+    final byFeed = <String, List<Episode>>{};
+    for (final r in result) {
+      final row = _db.episodes.map(r.data);
+      (byFeed[row.feedUrl] ??= []).add(episodeFromRow(row));
+    }
+    return byFeed;
+  }
+
   List<PodcastRow> _byTitle(List<PodcastRow> rows) => [...rows]
     ..sort((a, b) {
       final byTitle = a.title.toLowerCase().compareTo(b.title.toLowerCase());
@@ -153,9 +187,11 @@ class DriftPodcastRepository implements PodcastRepository {
   /// with the same signature reuses that list, and feeds no longer in [rows]
   /// are dropped. Nothing is cached once no listener is open.
   ///
-  /// A list is never older than the signature it is kept under: the signature
-  /// is read before the episodes, so two runs that interleave at most leave an
-  /// entry that the next run reads again.
+  /// A feed's list comes only from the read started for that feed's own
+  /// signature (see [_reading]), so an older batch that ends late never
+  /// replaces or is cached under a newer signature. The signature is read
+  /// before the episodes: a list can be newer than its signature (the next run
+  /// reads it again), never older.
   Future<List<Podcast>> _withEpisodes(
     List<PodcastRow> rows,
     Map<String, String> signatures,
@@ -172,13 +208,16 @@ class DriftPodcastRepository implements PodcastRepository {
     }
     if (stale.isNotEmpty) {
       // A read already running for the same signature is shared, so listeners
-      // that start together get the same Episode objects.
-      final reads = <Future<Map<String, List<Episode>>>>{};
+      // that start together get the same Episode objects. Each feed takes its
+      // list only from the read that was started for its own signature: a
+      // batch can carry feeds of other signatures (read earlier), and those
+      // must never be taken from it.
+      final source = <String, Future<Map<String, List<Episode>>>>{};
       final missing = <String>[];
       for (final feed in stale) {
         final pending = _reading[feed];
         if (pending != null && pending.signature == signatures[feed]) {
-          reads.add(pending.read);
+          source[feed] = pending.read;
         } else {
           missing.add(feed);
         }
@@ -187,6 +226,7 @@ class DriftPodcastRepository implements PodcastRepository {
         final read = _readEpisodes(missing);
         for (final feed in missing) {
           _reading[feed] = _PendingRead(signatures[feed]!, read);
+          source[feed] = read;
         }
         unawaited(
           read.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
@@ -195,11 +235,11 @@ class DriftPodcastRepository implements PodcastRepository {
             }
           }),
         );
-        reads.add(read);
       }
       final fresh = <String, List<Episode>>{};
-      for (final read in reads) {
-        fresh.addAll(await read);
+      for (final feed in stale) {
+        final read = await source[feed]!;
+        fresh[feed] = read[feed] ?? const [];
       }
       for (final feed in stale) {
         lists[feed] = fresh[feed] ?? const [];
@@ -1188,7 +1228,10 @@ class _PendingRead {
 /// After [close] nothing is queried; when the database is closed the update
 /// stream ends and the listener's stream completes.
 class _SubscriptionsWatch {
-  _SubscriptionsWatch(this._repository, this._controller);
+  _SubscriptionsWatch(this._repository, this._controller, {this.home = false});
+
+  /// Emits [DriftPodcastRepository.watchHomePodcasts] instead of the full list.
+  final bool home;
 
   final DriftPodcastRepository _repository;
   final MultiStreamController<List<Podcast>> _controller;
@@ -1198,6 +1241,7 @@ class _SubscriptionsWatch {
   /// The rows of the last emission as [_shown] them.
   List<PodcastRow>? _lastRows;
   Map<String, String>? _lastSignatures;
+  List<String>? _lastHomeKeys;
   bool _closed = false;
   bool _running = false;
   bool _again = false;
@@ -1207,7 +1251,11 @@ class _SubscriptionsWatch {
   void start() {
     _updates = _db
         .tableUpdates(
-          TableUpdateQuery.onAllTables([_db.podcasts, _db.episodes]),
+          TableUpdateQuery.onAllTables([
+            _db.podcasts,
+            _db.episodes,
+            if (home) _db.episodeStates,
+          ]),
         )
         // The update stream ends when the database is closed: complete the
         // listener's stream and read nothing more.
@@ -1259,6 +1307,47 @@ class _SubscriptionsWatch {
     revision: 0,
   );
 
+  /// Home's stream: the rows and signatures decide as above, and the episodes
+  /// it carries (which a started episode can change without any write to
+  /// `episodes`) too; a run that finds all the same emits nothing, so a
+  /// position save during playback wakes no listener.
+  Future<void> _emitHome(
+    List<PodcastRow> rows,
+    List<PodcastRow> shown,
+    Map<String, String> signatures,
+  ) async {
+    final since = _repository._clock().toUtc().subtract(
+      newEpisodeWindow + const Duration(days: 1),
+    );
+    final byFeed = await _repository._homeEpisodes(since);
+    if (_closed) return;
+    final keys = [
+      for (final r in rows)
+        for (final e in byFeed[r.feedUrl] ?? const <Episode>[])
+          '${r.feedUrl}\n${e.guid}',
+    ];
+    final lastRows = _lastRows;
+    final lastSignatures = _lastSignatures;
+    final lastKeys = _lastHomeKeys;
+    if (lastRows != null &&
+        lastSignatures != null &&
+        lastKeys != null &&
+        listEquals(lastRows, shown) &&
+        mapEquals(lastSignatures, signatures) &&
+        listEquals(lastKeys, keys)) {
+      return;
+    }
+    _lastRows = shown;
+    _lastSignatures = signatures;
+    _lastHomeKeys = keys;
+    _controller.addSync(
+      List.unmodifiable([
+        for (final r in rows)
+          podcastFromRow(r, byFeed[r.feedUrl] ?? const <Episode>[]),
+      ]),
+    );
+  }
+
   Future<void> _emitCurrent() async {
     if (_closed) return;
     try {
@@ -1273,6 +1362,10 @@ class _SubscriptionsWatch {
       final signatures = await _repository._signatures(rows);
       if (_closed) return;
       final shown = [for (final r in rows) _shown(r)];
+      if (home) {
+        await _emitHome(rows, shown, signatures);
+        return;
+      }
       final lastRows = _lastRows;
       final lastSignatures = _lastSignatures;
       if (lastRows != null &&

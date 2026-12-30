@@ -87,7 +87,15 @@ class FakePodcastRepository implements PodcastRepository {
   }
 
   @override
-  Stream<List<Podcast>> watchSubscriptions() {
+  Stream<List<Podcast>> watchSubscriptions() => _subscriptionsStream();
+
+  /// The same data as [watchSubscriptions] (the fake has no cost to save);
+  /// a test that subclasses [watchSubscriptions] to stay silent still gets
+  /// Home's stream.
+  @override
+  Stream<List<Podcast>> watchHomePodcasts() => _subscriptionsStream();
+
+  Stream<List<Podcast>> _subscriptionsStream() {
     late final StreamController<List<Podcast>> controller;
     StreamSubscription<List<Podcast>>? sub;
     controller = StreamController<List<Podcast>>(

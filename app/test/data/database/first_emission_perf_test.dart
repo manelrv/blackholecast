@@ -31,6 +31,30 @@ final _skip = Platform.environment['BHC_PERF'] == null
 int episodeCount(int i) =>
     i % 20 == 0 ? 1000 + (i * 37) % 2001 : 100 + (i * 53) % 201;
 
+/// Episode [e] of a feed was published [e] days ago (about 7 per feed are
+/// within Home's window).
+String _pubDate(int e) {
+  final t = DateTime.now().toUtc().subtract(Duration(days: e));
+  const d = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const m = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d[t.weekday - 1]}, ${two(t.day)} ${m[t.month - 1]} ${t.year} '
+      '${two(t.hour)}:${two(t.minute)}:00 GMT';
+}
+
 String feedXml(int i, int version) {
   final b = StringBuffer(
     '<?xml version="1.0"?><rss version="2.0"><channel><title>Perf $i</title>'
@@ -40,7 +64,7 @@ String feedXml(int i, int version) {
     b.write(
       '<item><title>Episode $e of $i v$version</title><guid>g$i-$e</guid>'
       '<description>${'text ' * int.parse(Platform.environment['DESC'] ?? '40')}</description>'
-      '<pubDate>Mon, 01 Jan 2026 10:00:00 GMT</pubDate>'
+      '<pubDate>${_pubDate(e)}</pubDate>'
       '<enclosure url="https://cdn.example.com/$i/$e.mp3" length="1000" type="audio/mpeg"/></item>',
     );
   }
@@ -122,6 +146,27 @@ void main() {
       final mapped = [for (final e in eps) episodeFromRow(e)];
       print(
         'breakdown episodeFromRow x${mapped.length} (UI isolate, blocks): ${t.elapsedMilliseconds} ms ${rows.length}',
+      );
+      await db.close();
+
+      // Home's stream (T2b): cold, no refresh, then the full stream for contrast.
+      db = AppDatabase(NativeDatabase.createInBackground(file));
+      r = repo(db);
+      var home = Stopwatch()..start();
+      final homeList = await r.watchHomePodcasts().first;
+      print(
+        'H home stream first emission: ${home.elapsedMilliseconds} ms, '
+        '${homeList.length} podcasts, '
+        '${homeList.fold<int>(0, (n, p) => n + p.episodes.length)} episodes',
+      );
+      home.reset();
+      await r.watchHomePodcasts().first;
+      print('H home stream again: ${home.elapsedMilliseconds} ms');
+      home.reset();
+      final fullList = await r.watchSubscriptions().first;
+      print(
+        'H full stream after it: ${home.elapsedMilliseconds} ms, '
+        '${fullList.fold<int>(0, (n, p) => n + p.episodes.length)} episodes',
       );
       await db.close();
 

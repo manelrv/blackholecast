@@ -40,6 +40,9 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
   late final AppLifecycleListener _listener;
   Timer? _timer;
 
+  /// Gates still waiting (see [_storedRead]); released on dispose.
+  final _gates = <void Function()>{};
+
   @override
   void initState() {
     super.initState();
@@ -109,9 +112,12 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
     void finish() {
       if (done.isCompleted) return;
       done.complete();
+      _gates.remove(finish);
       subscription.close();
       unawaited(closed.cancel());
     }
+
+    _gates.add(finish);
 
     subscription = ref.listenManual(subscriptionsProvider, (_, next) {
       if (next.hasValue || next.hasError) finish();
@@ -126,6 +132,9 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
   @override
   void dispose() {
     _timer?.cancel();
+    for (final finish in [..._gates]) {
+      finish();
+    }
     _listener.dispose();
     super.dispose();
   }
