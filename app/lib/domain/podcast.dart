@@ -46,6 +46,7 @@ class Podcast {
     this.episodes = const [],
     this.totalEpisodes,
     this.episodeCap,
+    this.partial = false,
   });
 
   /// Feed URL the podcast was read from. Sync key for subscriptions.
@@ -94,6 +95,35 @@ class Podcast {
   /// How many of the newest episodes are kept; set exactly when
   /// [totalEpisodes] is.
   final int? episodeCap;
+
+  /// [episodes] is only what Home shows (see
+  /// `PodcastRepository.watchHomePodcasts`), not the stored list. Such a
+  /// podcast is never a stand-in for the stored one: a screen or action that
+  /// needs every episode (the podcast screen, bulk actions, selection) must
+  /// resolve the stored podcast from `subscriptionsProvider` first.
+  final bool partial;
+
+  /// This podcast marked [partial].
+  Podcast asPartial() => Podcast(
+    feedUrl: feedUrl,
+    title: title,
+    author: author,
+    description: description,
+    link: link,
+    imageUrl: imageUrl,
+    language: language,
+    type: type,
+    fundingUrl: fundingUrl,
+    fundingText: fundingText,
+    podroll: podroll,
+    people: people,
+    categories: categories,
+    addedAt: addedAt,
+    episodes: episodes,
+    totalEpisodes: totalEpisodes,
+    episodeCap: episodeCap,
+    partial: true,
+  );
 }
 
 class Episode {

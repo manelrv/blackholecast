@@ -436,6 +436,18 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         ),
       );
     }
+    // A podcast that came from Home carries only the episodes Home shows
+    // ([Podcast.partial]): never shown or acted on as the podcast. Until the
+    // stored one has loaded there is only a loading state.
+    if (stored == null && widget._initial.partial) {
+      return Scaffold(
+        appBar: BhcAppBar(),
+        body: const Center(
+          key: ValueKey('podcast-loading'),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
     final podcast = stored ?? widget._initial;
     final ownFeed = ref
         .watch(ivooxOwnFeedProvider(normalizeFeedUrl(podcast.feedUrl)))

@@ -984,7 +984,12 @@ final subscriptionsProvider = StreamProvider<List<Podcast>>((ref) {
 /// podcast from here is not the whole podcast.
 final homePodcastsProvider = StreamProvider<List<Podcast>>((ref) {
   ref.watch(localDayProvider);
-  return ref.watch(podcastRepositoryProvider).watchHomePodcasts();
+  // Marked here, whatever the repository: nothing from this stream may stand
+  // in for the stored podcast (see [Podcast.partial]).
+  return ref
+      .watch(podcastRepositoryProvider)
+      .watchHomePodcasts()
+      .map((list) => [for (final p in list) p.asPartial()]);
 });
 
 /// Foreground audio player, disposed with the container.
