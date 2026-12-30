@@ -169,15 +169,53 @@ class DriftPodcastRepository implements PodcastRepository {
     };
   }
 
+  /// Most episode rows one query of [_readEpisodes] returns (a feed with more
+  /// is read alone).
+  static const _readBatchRows = 3000;
+
+  /// Reads the episodes of [feeds] in batches of about [_readBatchRows] rows,
+  /// one after the other. The database has one connection and runs a query to
+  /// its end before the next: one query for every episode of a big library
+  /// held it for seconds on a phone, and everything else (Home's own query,
+  /// the episode states, a play action) waited behind it. Between batches
+  /// those take their turn. A feed is never split, so each list is read at one
+  /// moment.
   Future<Map<String, List<Episode>>> _readEpisodes(List<String> feeds) async {
-    final rows =
-        await (_db.select(_db.episodes)
-              ..where((e) => e.feedUrl.isIn(feeds))
-              ..orderBy([(e) => OrderingTerm.asc(e.feedIndex)]))
-            .get();
+    final counts = <String, int>{};
+    for (final r
+        in await _db
+            .customSelect(
+              'SELECT feed_url, COUNT(*) AS n FROM episodes GROUP BY feed_url',
+              readsFrom: {_db.episodes},
+            )
+            .get()) {
+      counts[r.read<String>('feed_url')] = r.read<int>('n');
+    }
+    final batches = <List<String>>[];
+    var current = <String>[];
+    var rowsInBatch = 0;
+    for (final feed in feeds) {
+      final n = counts[feed] ?? 0;
+      if (current.isNotEmpty && rowsInBatch + n > _readBatchRows) {
+        batches.add(current);
+        current = [];
+        rowsInBatch = 0;
+      }
+      current.add(feed);
+      rowsInBatch += n;
+    }
+    if (current.isNotEmpty) batches.add(current);
+
     final byFeed = <String, List<Episode>>{for (final f in feeds) f: []};
-    for (final e in rows) {
-      byFeed[e.feedUrl]!.add(episodeFromRow(e));
+    for (final batch in batches) {
+      final rows =
+          await (_db.select(_db.episodes)
+                ..where((e) => e.feedUrl.isIn(batch))
+                ..orderBy([(e) => OrderingTerm.asc(e.feedIndex)]))
+              .get();
+      for (final e in rows) {
+        byFeed[e.feedUrl]!.add(episodeFromRow(e));
+      }
     }
     return byFeed;
   }

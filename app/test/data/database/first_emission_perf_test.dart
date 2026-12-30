@@ -15,14 +15,17 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
 import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
+import 'package:drift/drift.dart' hide Column;
 import 'package:drift/native.dart';
-import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:blackholecast/data/database/row_mapping.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import '../../support/seed_library.dart';
 
 final _skip = Platform.environment['BHC_PERF'] == null
     ? 'a measurement: set BHC_PERF=1'
@@ -272,4 +275,79 @@ void main() {
     timeout: const Timeout(Duration(minutes: 10)),
     skip: _skip,
   );
+
+  test(
+    'round 4: episode states first value with and without a full read, '
+    'and the longest single query of the full read',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('first_emission_r4');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/db.sqlite');
+      final seed = AppDatabase(NativeDatabase.createInBackground(file));
+      await seedLibrary(
+        seed,
+        feeds: feeds,
+        perFeed: 300,
+        descriptionBytes: int.parse(Platform.environment['DESC'] ?? '40') * 5,
+      );
+      await seed.close();
+      final timer = _QueryTimes();
+      final db = AppDatabase(
+        NativeDatabase.createInBackground(file).interceptWith(timer),
+      );
+      addTearDown(db.close);
+      DriftPodcastRepository fresh() => DriftPodcastRepository(
+        db,
+        FeedFetcher(
+          client: MockClient((_) async => throw StateError('offline')),
+          userAgent: 'test',
+        ),
+      );
+      final states = DriftEpisodeStateRepository(db);
+      await states.watchAll().first;
+      var sw = Stopwatch()..start();
+      await states.watchAll().first;
+      print('R4 states first value alone: ${sw.elapsedMilliseconds} ms');
+      sw.reset();
+      await fresh().watchSubscriptions().first;
+      print(
+        'R4 full read alone: ${sw.elapsedMilliseconds} ms, longest single '
+        'episodes query ${timer.longestMs} ms (${timer.longestRows} rows)',
+      );
+      sw.reset();
+      final full = fresh().watchSubscriptions().first;
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+      final st = Stopwatch()..start();
+      await states.watchAll().first;
+      print(
+        'R4 states first value during a full read: ${st.elapsedMilliseconds} ms',
+      );
+      await full;
+      print('R4 that full read: ${sw.elapsedMilliseconds} ms');
+    },
+    timeout: const Timeout(Duration(minutes: 10)),
+    skip: _skip,
+  );
+}
+
+/// The longest `episodes` select and its row count.
+class _QueryTimes extends QueryInterceptor {
+  int longestMs = 0;
+  int longestRows = 0;
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String sql,
+    List<Object?> args,
+  ) async {
+    final sw = Stopwatch()..start();
+    final result = await super.runSelect(executor, sql, args);
+    if (sql.toUpperCase().contains('FROM "EPISODES"') &&
+        sw.elapsedMilliseconds >= longestMs) {
+      longestMs = sw.elapsedMilliseconds;
+      longestRows = result.length;
+    }
+    return result;
+  }
 }
