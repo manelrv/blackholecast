@@ -88,7 +88,8 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
       // long query another reader starts between them (the full subscriptions
       // read held the connection for seconds on a phone). They are awaited one
       // by one so a failure reaches the stream as the original error and stack
-      // (Future.wait would wrap it); the other select's outcome is then unused.
+      // (the record `.wait` would wrap it in a ParallelWaitError); if both
+      // fail, the states error wins and the archive one is ignored.
       final statesRead = _db.select(_db.episodeStates).get();
       final archivedRead = (_db.select(
         _db.episodeArchive,
