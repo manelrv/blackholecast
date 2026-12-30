@@ -24,10 +24,12 @@ Maintainer steps:
    add the secret `DART_DEFINES_PROD_JSON` with the whole contents of
    `app/dart_defines.prod.json` (the production API URL and app token; the file
    is git-excluded). The workflow fails with a clear message if it is empty.
-2. Set the version name in `app/pubspec.yaml` (see the version rule below),
+2. Set the version in `app/pubspec.yaml` (see the version rule below),
    merge it, then Actions > "Windows MSIX (Store)" > Run workflow on `main`.
 3. When both jobs are green, download the two artifacts
-   `blackholecast-<version>-x64.msix` and `blackholecast-<version>-arm64.msix`.
+   `blackholecast-<package version>-x64.msix` and
+   `blackholecast-<package version>-arm64.msix` (for example
+   `blackholecast-1.0.23.0-x64.msix`).
 4. In Partner Center, open the reserved app BlackholeCast, start a submission,
    upload both `.msix` files in Packages, complete the listing and submit. The
    Store signs the packages.
@@ -44,11 +46,16 @@ when a step fails) and uploads the package for 14 days. `store: true` is not in
 skips signing, which the sideload test needs.
 
 **Version rule.** The Store needs revision 0 and a higher version on every
-submission. The workflow takes `<major>.<minor>.<patch>.0` from the version name
-in `app/pubspec.yaml` (`0.1.2+20` gives `0.1.2.0`; the build number is not
-used). So each Store submission needs a new version name, even when only the
-build number changed. Partner Center rejects an upload whose version is not
-higher than the last published one.
+submission, and the app keeps showing its version name. The workflow takes the
+package version `<major>.<minor>.<build>.0` from `version:` in `app/pubspec.yaml`:
+the build number (the part after `+`) is the third number (`1.0.0+23` gives
+`1.0.23.0`; the patch is not used, and the app still shows `1.0.0`). It rises
+with every build, so a new build never needs a new version name. Each part is
+0-65535; the job fails with a clear message when the build number is missing or
+out of range. Partner Center rejects an upload whose version is not higher than
+the last published one, so keep raising the build number (never reuse one). The
+artifact files carry the package version, so two builds of one version name are
+told apart.
 
 **Sideload and Store are different apps.** The test package keeps the identity
 `com.blackholecast.app` (the script passes it), the Store package is

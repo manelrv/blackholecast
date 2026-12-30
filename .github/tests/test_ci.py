@@ -1742,18 +1742,35 @@ class WindowsMsixWorkflowTests(unittest.TestCase):
             written = open(output).read() if os.path.exists(output) else None
             return proc, written
 
-    def test_store_version_from_the_pubspec(self):
-        proc, written = self.run_version("0.1.2+20")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertEqual(written, "name=0.1.2\nmsix=0.1.2.0\n")
+    def test_store_version_is_major_minor_build_zero(self):
+        # The build number is the third part, so every build raises it.
+        for version, expected in (
+            ("1.0.0+23", "name=1.0.0\nbuild=23\nmsix=1.0.23.0\n"),
+            ("0.1.2+20", "name=0.1.2\nbuild=20\nmsix=0.1.20.0\n"),
+            ("2.3.9+65535", "name=2.3.9\nbuild=65535\nmsix=2.3.65535.0\n"),
+        ):
+            with self.subTest(version=version):
+                proc, written = self.run_version(version)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertEqual(written, expected)
+                self.assertIn(expected.split("msix=")[1].strip(), proc.stdout)
 
     def test_store_version_rejects_invalid_input_without_outputs(self):
-        for version in ("1.2", "1.2.3+", "65536.2.3", "1.2.3\nversion: 2.3.4"):
+        for version in (
+            "1.2", "1.2.3", "1.0.0+", "1.0.0+x", "1.0.0+65536", "65536.0.0+1",
+            "1.65536.0+1", "1.2.3+4\nversion: 2.3.4+5",
+        ):
             with self.subTest(version=version):
                 proc, written = self.run_version(version)
                 self.assertEqual(proc.returncode, 1)
                 self.assertIn("::error::", proc.stdout)
                 self.assertIsNone(written)
+
+    def test_missing_build_number_is_named_in_the_error(self):
+        proc, written = self.run_version("1.0.0")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("build number", proc.stdout)
+        self.assertIsNone(written)
 
     def test_artifact_contains_only_the_named_package(self):
         upload = self.read_workflow().split(
@@ -1761,7 +1778,7 @@ class WindowsMsixWorkflowTests(unittest.TestCase):
         )[1]
         paths = re.findall(r"(?m)^          path: (.+)$", upload)
         self.assertEqual(paths, [
-            "app/build/msix/blackholecast-${{ steps.version.outputs.name }}"
+            "app/build/msix/blackholecast-${{ steps.version.outputs.msix }}"
             "-${{ matrix.arch }}.msix"
         ])
 
