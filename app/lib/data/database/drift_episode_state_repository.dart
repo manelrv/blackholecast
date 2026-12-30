@@ -86,13 +86,16 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     Future<Map<EpisodeRef, EpisodeState>> load() async {
       // Both selects are issued at once: the second must not queue behind a
       // long query another reader starts between them (the full subscriptions
-      // read held the connection for seconds on a phone).
-      final (states, archived) = await (
-        _db.select(_db.episodeStates).get(),
-        (_db.select(
-          _db.episodeArchive,
-        )..where((a) => a.archived.equals(true))).get(),
-      ).wait;
+      // read held the connection for seconds on a phone). They are awaited one
+      // by one so a failure reaches the stream as the original error and stack
+      // (Future.wait would wrap it); the other select's outcome is then unused.
+      final statesRead = _db.select(_db.episodeStates).get();
+      final archivedRead = (_db.select(
+        _db.episodeArchive,
+      )..where((a) => a.archived.equals(true))).get();
+      archivedRead.ignore();
+      final states = await statesRead;
+      final archived = await archivedRead;
       final byRef = {
         for (final s in states) EpisodeRef(Uri.parse(s.feedUrl), s.guid): s,
       };

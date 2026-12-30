@@ -17,9 +17,9 @@ abstract interface class PodcastRepository {
   /// started and did not finish, in feed order. Everything Home derives from
   /// them (the new episodes and their groups, the continue-listening items,
   /// the number of subscriptions) equals what the full list gives; nothing
-  /// else may read `episodes` of a podcast from here: the podcasts are marked
-  /// [Podcast.partial], and no screen may use one in place of the stored
-  /// podcast.
+  /// else may read `episodes` of a podcast from here, and no screen may use
+  /// one in place of the stored podcast (`homePodcastsProvider` marks them
+  /// [Podcast.partial]; implementations need not).
   Stream<List<Podcast>> watchHomePodcasts();
 
   /// Fetches [feedUrl] and stores the podcast; subscribing again to the same
