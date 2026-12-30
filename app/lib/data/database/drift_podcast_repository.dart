@@ -56,15 +56,28 @@ class DriftPodcastRepository implements PodcastRepository {
   /// [FeedFetchErrorKind], since no fetch happened.
   static const _loginUnreadableMarker = 'loginUnreadable';
 
+  /// The episodes of each feed as the open [watchSubscriptions] listeners read
+  /// them, with the signature they were read at. One copy for all listeners (a
+  /// big library has tens of thousands of episodes: a copy per listener, and
+  /// one more per `.first`, was most of the memory of a refresh); emptied when
+  /// the last listener leaves.
+  final _episodeCache = <String, _FeedEpisodes>{};
+  var _watchers = 0;
+
   @override
   Stream<List<Podcast>> watchSubscriptions() {
     // Re-read on a change of `podcasts` or of `episodes`: an episode row that
     // appears alone (S11: a download restores the row a refresh dropped) must
     // reach open listeners too. Each listener has its own state (see
-    // [_SubscriptionsWatch]).
+    // [_SubscriptionsWatch]); the episode lists are shared (see
+    // [_episodeCache]).
     return Stream.multi(isBroadcast: true, (controller) {
       final watch = _SubscriptionsWatch(this, controller);
-      controller.onCancel = watch.close;
+      _watchers++;
+      controller.onCancel = () {
+        if (--_watchers == 0) _episodeCache.clear();
+        return watch.close();
+      };
       watch.start();
     });
   }
@@ -118,21 +131,30 @@ class DriftPodcastRepository implements PodcastRepository {
     };
   }
 
-  /// The podcasts with their episodes. [cache] holds, per feed, the episodes
-  /// of the last call and the signature they were read at; a feed with the
-  /// same signature reuses that list, and feeds no longer in [rows] are
-  /// dropped.
+  /// The podcasts with their episodes. [_episodeCache] holds, per feed, the
+  /// episodes of the last call and the signature they were read at; a feed
+  /// with the same signature reuses that list, and feeds no longer in [rows]
+  /// are dropped. Nothing is cached once no listener is open.
+  ///
+  /// A list is never older than the signature it is kept under: the signature
+  /// is read before the episodes, so two runs that interleave at most leave an
+  /// entry that the next run reads again.
   Future<List<Podcast>> _withEpisodes(
     List<PodcastRow> rows,
     Map<String, String> signatures,
-    Map<String, _FeedEpisodes> cache,
   ) async {
-    final stale = [
-      for (final r in rows)
-        if (cache[r.feedUrl]?.signature != signatures[r.feedUrl]) r.feedUrl,
-    ];
-    final fresh = <String, List<Episode>>{};
+    final lists = <String, List<Episode>>{};
+    final stale = <String>[];
+    for (final r in rows) {
+      final cached = _episodeCache[r.feedUrl];
+      if (cached != null && cached.signature == signatures[r.feedUrl]) {
+        lists[r.feedUrl] = cached.episodes;
+      } else {
+        stale.add(r.feedUrl);
+      }
+    }
     if (stale.isNotEmpty) {
+      final fresh = <String, List<Episode>>{};
       final episodes =
           await (_db.select(_db.episodes)
                 ..where((e) => e.feedUrl.isIn(stale))
@@ -141,13 +163,16 @@ class DriftPodcastRepository implements PodcastRepository {
       for (final e in episodes) {
         (fresh[e.feedUrl] ??= []).add(episodeFromRow(e));
       }
+      for (final feed in stale) {
+        lists[feed] = fresh[feed] ?? const [];
+        if (_watchers > 0) {
+          _episodeCache[feed] = _FeedEpisodes(signatures[feed]!, lists[feed]!);
+        }
+      }
     }
-    cache.removeWhere((feed, _) => !signatures.containsKey(feed));
-    for (final feed in stale) {
-      cache[feed] = _FeedEpisodes(signatures[feed]!, fresh[feed] ?? const []);
-    }
+    _episodeCache.removeWhere((feed, _) => !signatures.containsKey(feed));
     return List.unmodifiable([
-      for (final r in rows) podcastFromRow(r, cache[r.feedUrl]!.episodes),
+      for (final r in rows) podcastFromRow(r, lists[r.feedUrl]!),
     ]);
   }
 
@@ -1108,9 +1133,10 @@ class _FeedEpisodes {
 /// State of one [DriftPodcastRepository.watchSubscriptions] listener.
 ///
 /// The table updates are only a trigger: each run reads the current podcast
-/// rows, so a late trigger never shows an older state. Per feed the listener
-/// caches the episodes with the signature they were read at; a feed with the
-/// same signature reuses its list, a feed that left is dropped. A run that
+/// rows, so a late trigger never shows an older state. Per feed the repository
+/// caches the episodes with the signature they were read at, for all
+/// listeners; a feed with the same signature reuses its list, a feed that left
+/// is dropped. A run that
 /// finds the same rows and signatures as the last emission emits nothing.
 /// After [close] nothing is queried; when the database is closed the update
 /// stream ends and the listener's stream completes.
@@ -1119,7 +1145,6 @@ class _SubscriptionsWatch {
 
   final DriftPodcastRepository _repository;
   final MultiStreamController<List<Podcast>> _controller;
-  final _cache = <String, _FeedEpisodes>{};
 
   StreamSubscription<Set<TableUpdate>>? _updates;
 
@@ -1209,11 +1234,7 @@ class _SubscriptionsWatch {
           mapEquals(lastSignatures, signatures)) {
         return;
       }
-      final podcasts = await _repository._withEpisodes(
-        rows,
-        signatures,
-        _cache,
-      );
+      final podcasts = await _repository._withEpisodes(rows, signatures);
       if (_closed) return;
       _lastRows = shown;
       _lastSignatures = signatures;

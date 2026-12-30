@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_auto_downloader.dart';
 import '../support/fake_cover_cache_manager.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_refresh_stamp_store.dart';
 import '../support/fake_sync_controller.dart';
 import '../support/pump_app.dart' show podcastOf, episodeOf;
 
@@ -82,6 +83,7 @@ void main() {
       repository = FakePodcastRepository(podcasts);
       container = ProviderContainer(
         overrides: [
+          refreshStampStoreProvider.overrideWithValue(FakeRefreshStampStore()),
           podcastRepositoryProvider.overrideWithValue(repository),
           coverCacheManagerProvider.overrideWithValue(cache),
           syncControllerProvider.overrideWithValue(FakeSyncController()),

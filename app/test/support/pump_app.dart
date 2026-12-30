@@ -79,6 +79,7 @@ import 'fake_history_repository.dart';
 import 'fake_listening_stats_repository.dart';
 import 'fake_local_files.dart';
 import 'fake_watched_folder.dart';
+import 'fake_refresh_stamp_store.dart';
 import 'fake_episode_chapters.dart';
 import 'fake_episode_player.dart';
 import 'fake_episode_transcripts.dart';
@@ -357,6 +358,10 @@ Future<void> pumpApp(
           credentialStoreProvider.overrideWithValue(FakeCredentialStore()),
         if (!overrides.any((o) => o.origin == fileSharerProvider))
           fileSharerProvider.overrideWithValue(FakeFileSharer()),
+        // The real refresh controller keeps the time of its last refresh in
+        // the settings table: in memory here, never the device database.
+        if (!overrides.any((o) => o.origin == refreshStampStoreProvider))
+          refreshStampStoreProvider.overrideWithValue(FakeRefreshStampStore()),
         ...overrides,
         if (onEpisodeTap != null)
           episodeTapProvider.overrideWithValue(onEpisodeTap),

@@ -76,14 +76,39 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
     }
   }
 
+  /// Starts the refresh once what is stored reached the screens (T2 of
+  /// `odd/tasks/build-23.md`): the first read of every podcast and episode is
+  /// the biggest query of a start, and a refresh running at the same time
+  /// writes to the same connection and takes the CPU while Home still shows an
+  /// empty body. A stream that fails still lets the refresh go.
   void _refresh() {
     // Failures are recorded per podcast; nothing to tell here.
     unawaited(
-      ref
-          .read(feedRefreshControllerProvider)
-          .refreshAll(onlyIfStale: true)
-          .then<void>((_) {}, onError: (Object _) {}),
+      _storedRead().then<void>((_) {
+        if (!mounted) return null;
+        return ref
+            .read(feedRefreshControllerProvider)
+            .refreshAll(onlyIfStale: true)
+            .then<void>((_) {}, onError: (Object _) {});
+      }),
     );
+  }
+
+  /// Completes when [subscriptionsProvider] has a value or an error. Listens
+  /// itself, since a provider nobody listens to is paused and would never
+  /// answer.
+  Future<void> _storedRead() {
+    final current = ref.read(subscriptionsProvider);
+    if (current.hasValue || current.hasError) return Future.value();
+    final done = Completer<void>();
+    late final ProviderSubscription<AsyncValue<Object?>> subscription;
+    subscription = ref.listenManual(subscriptionsProvider, (_, next) {
+      if ((next.hasValue || next.hasError) && !done.isCompleted) {
+        done.complete();
+        subscription.close();
+      }
+    });
+    return done.future;
   }
 
   @override

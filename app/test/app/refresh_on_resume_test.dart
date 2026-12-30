@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:blackholecast/app/refresh_on_resume.dart';
+import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/state/feed_refresh_controller.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter/widgets.dart';
@@ -29,6 +32,15 @@ void main() {
 
   group('RefreshOnResume', () {
     late FakePodcastRepository repo;
+
+    /// The start refresh follows the first subscriptions emission, which
+    /// takes a few event-loop turns.
+    Future<void> flushStart(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+    }
+
     late DateTime now;
 
     Future<void> pump(WidgetTester tester, {Duration? every}) async {
@@ -37,6 +49,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            podcastRepositoryProvider.overrideWithValue(repo),
             feedRefreshControllerProvider.overrideWithValue(
               FeedRefreshController(repo, clock: () => now),
             ),
@@ -47,7 +60,7 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
+      await flushStart(tester);
     }
 
     testWidgets('with an interval, refreshes again when it passes and the '
@@ -77,6 +90,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            podcastRepositoryProvider.overrideWithValue(repo),
             feedRefreshControllerProvider.overrideWithValue(
               FeedRefreshController(repo, clock: () => now),
             ),
@@ -90,7 +104,7 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
+      await flushStart(tester);
       expect(repo.refreshAllCalls, 1);
 
       for (var m = 1; m <= 16; m++) {
@@ -98,6 +112,61 @@ void main() {
         await tester.pump(const Duration(minutes: 1));
       }
       expect(repo.refreshAllCalls, 2);
+    });
+
+    testWidgets('the start refresh waits for the first subscriptions emission, '
+        'so Home reads the stored data before any refresh writes (T2 of '
+        'build-23)', (tester) async {
+      repo = FakePodcastRepository([]);
+      final stored = StreamController<List<Podcast>>();
+      addTearDown(stored.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            podcastRepositoryProvider.overrideWithValue(repo),
+            subscriptionsProvider.overrideWith((ref) => stored.stream),
+            feedRefreshControllerProvider.overrideWithValue(
+              FeedRefreshController(repo, clock: DateTime.now),
+            ),
+          ],
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: const RefreshOnResume(child: SizedBox()),
+          ),
+        ),
+      );
+      await flushStart(tester);
+      await tester.pump(const Duration(seconds: 5));
+      expect(repo.refreshAllCalls, 0);
+
+      stored.add(const []);
+      await flushStart(tester);
+      expect(repo.refreshAllCalls, 1);
+    });
+
+    testWidgets('a failing subscriptions stream does not stop the refresh', (
+      tester,
+    ) async {
+      repo = FakePodcastRepository([]);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            podcastRepositoryProvider.overrideWithValue(repo),
+            subscriptionsProvider.overrideWith(
+              (ref) => Stream<List<Podcast>>.error(StateError('db')),
+            ),
+            feedRefreshControllerProvider.overrideWithValue(
+              FeedRefreshController(repo, clock: DateTime.now),
+            ),
+          ],
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: const RefreshOnResume(child: SizedBox()),
+          ),
+        ),
+      );
+      await flushStart(tester);
+      expect(repo.refreshAllCalls, 1);
     });
 
     testWidgets('without an interval, only the start refreshes', (
@@ -125,6 +194,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            podcastRepositoryProvider.overrideWithValue(repo),
             feedRefreshControllerProvider.overrideWithValue(
               FeedRefreshController(repo, clock: () => clock),
             ),

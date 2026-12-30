@@ -324,6 +324,13 @@ abstract final class LocalSettings {
   /// [SyncedSettings.keys]: each device decides for itself.
   static const welcomeSeen = 'welcome_seen';
 
+  /// When the last foreground refresh of every feed that reached the network
+  /// started (T3 of `odd/tasks/build-23.md`): an ISO 8601 UTC time. A cold
+  /// start within `FeedRefreshController.staleAfter` of it does not refresh;
+  /// anything unparsable reads as never. Never in [SyncedSettings.keys]: it is
+  /// about this device's copy of the feeds.
+  static const lastFullRefresh = 'last_full_refresh';
+
   /// The latest build whose what's-new was handled (shown, or recorded with
   /// nothing to show), as an integer. Never in [SyncedSettings.keys]: each
   /// device updates on its own.

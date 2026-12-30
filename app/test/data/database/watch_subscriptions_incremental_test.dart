@@ -402,6 +402,58 @@ void main() {
     ]);
   }
 
+  group('listeners share the episodes they read (T4 of build-23)', () {
+    test('two open listeners hold the same Episode instances, and a refresh '
+        'that rewrites one feed reaches both', () async {
+      final repository = repo();
+      feeds['https://a.example.com/feed'] = _feedXml('Alpha', ['a1', 'a2']);
+      feeds['https://b.example.com/feed'] = _feedXml('Bravo', ['b1']);
+      await repository.subscribe(uri('a'));
+      await repository.subscribe(uri('b'));
+      final one = <List<Podcast>>[];
+      final two = <List<Podcast>>[];
+      final s1 = repository.watchSubscriptions().listen(one.add);
+      addTearDown(s1.cancel);
+      await settle();
+      final s2 = repository.watchSubscriptions().listen(two.add);
+      addTearDown(s2.cancel);
+      await settle();
+
+      for (var i = 0; i < one.last.length; i++) {
+        for (var e = 0; e < one.last[i].episodes.length; e++) {
+          expect(
+            identical(one.last[i].episodes[e], two.last[i].episodes[e]),
+            isTrue,
+            reason: 'podcast $i episode $e',
+          );
+        }
+      }
+
+      feeds['https://a.example.com/feed'] = _feedXml('Alpha', ['a3', 'a2']);
+      await repository.refresh(uri('a'));
+      await settle();
+      final expected = _fingerprint(await fullLoad());
+      expect(_fingerprint(one.last), expected);
+      expect(_fingerprint(two.last), expected);
+    });
+
+    test(
+      'after every listener left, a new one reads the current data',
+      () async {
+        final repository = repo();
+        feeds['https://a.example.com/feed'] = _feedXml('Alpha', ['a1', 'a2']);
+        await repository.subscribe(uri('a'));
+        final first = await repository.watchSubscriptions().first;
+        expect(first.single.episodes.map((e) => e.guid), ['a1', 'a2']);
+
+        feeds['https://a.example.com/feed'] = _feedXml('Alpha', ['a3']);
+        await repository.refresh(uri('a'));
+        final second = await repository.watchSubscriptions().first;
+        expect(second.single.episodes.map((e) => e.guid), ['a3']);
+      },
+    );
+  });
+
   group('the subscriptions stream', () {
     test('subscribing 20 feeds without any batch: every emission is a '
         'consistent state and the last one is the final full load', () async {

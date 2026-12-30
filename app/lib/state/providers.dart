@@ -373,12 +373,20 @@ final coverPreloaderProvider = Provider<CoverPreloader>(
   (ref) => CoverPreloader(ref.watch(coverCacheManagerProvider)),
 );
 
+/// Where the time of the last refresh of every feed is kept between starts
+/// (T3 of `odd/tasks/build-23.md`). Tests that use the real controller
+/// override it, so none opens the database for it.
+final refreshStampStoreProvider = Provider<RefreshStampStore>(
+  (ref) => SettingsRefreshStampStore(ref.watch(databaseProvider)),
+);
+
 /// Starts feed refreshes (app start, resume, pull-to-refresh). After each
 /// foreground refresh the auto-downloader looks for new episodes (S11) and the
 /// subscribed podcasts' covers are preloaded into the cover cache (S6).
 final feedRefreshControllerProvider = Provider<FeedRefreshController>(
   (ref) => FeedRefreshController(
     ref.watch(podcastRepositoryProvider),
+    stampStore: ref.watch(refreshStampStoreProvider),
     onRefreshed: () async {
       // A foreground refresh is a sync trigger (S18); it never waits for it.
       ref.read(syncControllerProvider).requestSync();
