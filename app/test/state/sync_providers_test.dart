@@ -24,6 +24,7 @@ import '../support/fake_auto_downloader.dart';
 import '../support/fake_credential_store.dart';
 import '../support/fake_download_manager.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_refresh_stamp_store.dart';
 import '../support/fake_sync_controller.dart';
 
 /// How the sync pieces are wired: the controller and engine providers, the
@@ -210,6 +211,9 @@ void main() {
         final repository = FakePodcastRepository();
         final c = ProviderContainer(
           overrides: [
+            refreshStampStoreProvider.overrideWithValue(
+              FakeRefreshStampStore(),
+            ),
             syncControllerProvider.overrideWithValue(fake),
             autoDownloaderProvider.overrideWithValue(auto),
             podcastRepositoryProvider.overrideWithValue(repository),
@@ -232,6 +236,7 @@ void main() {
         ..refreshAllError = StateError('x');
       final c = ProviderContainer(
         overrides: [
+          refreshStampStoreProvider.overrideWithValue(FakeRefreshStampStore()),
           syncControllerProvider.overrideWithValue(fake),
           autoDownloaderProvider.overrideWithValue(FakeAutoDownloader()),
           podcastRepositoryProvider.overrideWithValue(repository),

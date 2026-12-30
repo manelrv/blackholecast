@@ -40,6 +40,9 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
   late final AppLifecycleListener _listener;
   Timer? _timer;
 
+  /// Gates still waiting (see [_storedRead]); released on dispose.
+  final _gates = <void Function()>{};
+
   @override
   void initState() {
     super.initState();
@@ -76,19 +79,62 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
     }
   }
 
+  /// Starts the refresh once what is stored reached the screens (T2 of
+  /// `odd/tasks/build-23.md`): the first read of every podcast and episode is
+  /// the biggest query of a start, and a refresh running at the same time
+  /// writes to the same connection and takes the CPU while Home still shows an
+  /// empty body. A stream that fails still lets the refresh go.
   void _refresh() {
     // Failures are recorded per podcast; nothing to tell here.
     unawaited(
-      ref
-          .read(feedRefreshControllerProvider)
-          .refreshAll(onlyIfStale: true)
-          .then<void>((_) {}, onError: (Object _) {}),
+      _storedRead().then<void>((_) {
+        if (!mounted) return null;
+        return ref
+            .read(feedRefreshControllerProvider)
+            .refreshAll(onlyIfStale: true)
+            .then<void>((_) {}, onError: (Object _) {});
+      }),
     );
+  }
+
+  /// Completes when [subscriptionsProvider] has a value or an error, or when
+  /// the repository's stream closes without either (nothing will arrive: the
+  /// refresh must not wait for ever). Listens itself, since a provider nobody
+  /// listens to is paused and would never answer; a provider reports no close,
+  /// so the stream is watched for that too (its data is ignored: it is the
+  /// shared read of the provider's).
+  Future<void> _storedRead() {
+    final current = ref.read(subscriptionsProvider);
+    if (current.hasValue || current.hasError) return Future.value();
+    final done = Completer<void>();
+    late final ProviderSubscription<AsyncValue<Object?>> subscription;
+    late final StreamSubscription<Object?> closed;
+    void finish() {
+      if (done.isCompleted) return;
+      done.complete();
+      _gates.remove(finish);
+      subscription.close();
+      unawaited(closed.cancel());
+    }
+
+    _gates.add(finish);
+
+    subscription = ref.listenManual(subscriptionsProvider, (_, next) {
+      if (next.hasValue || next.hasError) finish();
+    });
+    closed = ref
+        .read(podcastRepositoryProvider)
+        .watchSubscriptions()
+        .listen((_) {}, onError: (Object _) {}, onDone: finish);
+    return done.future;
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    for (final finish in [..._gates]) {
+      finish();
+    }
     _listener.dispose();
     super.dispose();
   }

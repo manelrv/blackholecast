@@ -9,6 +9,19 @@ abstract interface class PodcastRepository {
   /// ordered by title (case-insensitive).
   Stream<List<Podcast>> watchSubscriptions();
 
+  /// What Home needs of the subscriptions, cheaply (T2b of
+  /// `odd/tasks/build-23.md`): the same podcasts in the same order as
+  /// [watchSubscriptions], but each carries only the episodes Home can show:
+  /// those published within the new-episode window (and a day more, a bound
+  /// that only ever errs on the side of including) and those the listener
+  /// started and did not finish, in feed order. Everything Home derives from
+  /// them (the new episodes and their groups, the continue-listening items,
+  /// the number of subscriptions) equals what the full list gives; nothing
+  /// else may read `episodes` of a podcast from here, and no screen may use
+  /// one in place of the stored podcast (`homePodcastsProvider` marks them
+  /// [Podcast.partial]; implementations need not).
+  Stream<List<Podcast>> watchHomePodcasts();
+
   /// Fetches [feedUrl] and stores the podcast; subscribing again to the same
   /// feed (see [normalizeFeedUrl]) replaces the stored podcast.
   ///

@@ -52,7 +52,7 @@ class HomeScreen extends ConsumerWidget {
     // the content below depends on the day.
     // Not known yet: nothing of the empty state and nothing of the lists
     // either, so a fresh install never flashes them.
-    final subscriptions = ref.watch(subscriptionsProvider).value;
+    final subscriptions = ref.watch(homePodcastsProvider).value;
     // Once the full block has shown it stays (HomeStartSession) even with
     // subscriptions, until Done, a return from the background or a cold start.
     final latched = ref.watch(homeStartSessionProvider);

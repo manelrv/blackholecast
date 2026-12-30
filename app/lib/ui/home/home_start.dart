@@ -49,7 +49,7 @@ class HomeStartBlock extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final subscriptions = ref.watch(subscriptionsProvider).value?.length ?? 0;
+    final subscriptions = ref.watch(homePodcastsProvider).value?.length ?? 0;
     // Showing with no subscriptions latches it, also again after Done.
     if (subscriptions == 0 && !ref.watch(homeStartSessionProvider)) {
       Future.microtask(() {

@@ -7,6 +7,7 @@ import 'package:blackholecast/state/feed_refresh_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_refresh_stamp_store.dart';
 
 void main() {
   late FakePodcastRepository repository;
@@ -180,6 +181,112 @@ void main() {
     await expectLater(c.refreshAll(), throwsStateError);
     await expectLater(c.refreshAll(), throwsStateError);
     expect(failing.calls, 2);
+  });
+
+  group('persistent stale marker (T3 of build-23)', () {
+    late FakeRefreshStampStore stamp;
+
+    FeedRefreshController start({FakeRefreshStampStore? store}) =>
+        FeedRefreshController(
+          repository,
+          clock: () => now,
+          stampStore: store ?? stamp,
+        );
+
+    setUp(() {
+      stamp = FakeRefreshStampStore();
+      // The default run fetched some feeds.
+      repository.refreshAllResult = const RefreshSummary(
+        newEpisodes: [],
+        failed: 0,
+        attempted: 3,
+      );
+    });
+
+    test('a cold start within staleAfter of the last refresh does not '
+        'refresh', () async {
+      await start().refreshAll(onlyIfStale: true);
+      expect(repository.refreshAllCalls, 1);
+      expect(stamp.value, now);
+
+      // A new process: a new controller over the same stored marker.
+      now = now.add(const Duration(minutes: 14, seconds: 59));
+      final skipped = await start().refreshAll(onlyIfStale: true);
+      expect(repository.refreshAllCalls, 1);
+      expect(skipped.newEpisodes, isEmpty);
+      expect(skipped.failed, 0);
+    });
+
+    test(
+      'a cold start after staleAfter refreshes and moves the marker',
+      () async {
+        await start().refreshAll(onlyIfStale: true);
+        now = now.add(FeedRefreshController.staleAfter);
+        await start().refreshAll(onlyIfStale: true);
+        expect(repository.refreshAllCalls, 2);
+        expect(stamp.value, now);
+      },
+    );
+
+    test('a cold start with no marker refreshes', () async {
+      await start().refreshAll(onlyIfStale: true);
+      expect(repository.refreshAllCalls, 1);
+    });
+
+    test('pull-to-refresh is never skipped by the stored marker', () async {
+      await start().refreshAll(onlyIfStale: true);
+      await start().refreshAll();
+      expect(repository.refreshAllCalls, 2);
+    });
+
+    test('concurrent stale checks at start share one refresh', () async {
+      final c = start();
+      final gate = Completer<void>();
+      repository.refreshGate = gate.future;
+      final a = c.refreshAll(onlyIfStale: true);
+      final b = c.refreshAll(onlyIfStale: true);
+      await pumpEventQueue();
+      gate.complete();
+      await Future.wait([a, b]);
+      expect(repository.refreshAllCalls, 1);
+    });
+
+    test('a refresh that did not reach the network does not move the '
+        'marker', () async {
+      repository.refreshAllResult = const RefreshSummary(
+        newEpisodes: [],
+        failed: 2,
+        attempted: 2,
+      );
+      await start().refreshAll(onlyIfStale: true);
+      expect(stamp.value, isNull);
+      await start().refreshAll(onlyIfStale: true);
+      expect(repository.refreshAllCalls, 2);
+    });
+
+    test('a marker from the future is ignored (clock set back)', () async {
+      stamp.value = now.add(const Duration(days: 2));
+      await start().refreshAll(onlyIfStale: true);
+      expect(repository.refreshAllCalls, 1);
+    });
+
+    test('an unreadable marker means stale; an unwritable one does not fail '
+        'the refresh', () async {
+      stamp.failReads = true;
+      stamp.failWrites = true;
+      final summary = await start().refreshAll(onlyIfStale: true);
+      expect(repository.refreshAllCalls, 1);
+      expect(summary.failed, 0);
+      // Still stale in memory rules: a second start in the same process skips.
+    });
+
+    test('the staleness inside one process still holds with a store', () async {
+      final c = start();
+      await c.refreshAll(onlyIfStale: true);
+      now = now.add(const Duration(minutes: 14));
+      await c.refreshAll(onlyIfStale: true);
+      expect(repository.refreshAllCalls, 1);
+    });
   });
 
   group('auto-downloads after a foreground refresh (S11)', () {

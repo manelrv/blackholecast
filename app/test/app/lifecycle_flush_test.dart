@@ -23,6 +23,7 @@ import '../support/fake_episode_state_repository.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_download_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_refresh_stamp_store.dart';
 import '../support/fake_local_files.dart';
 import '../support/fake_queue_repository.dart';
 import '../support/fake_radio.dart';
@@ -164,6 +165,8 @@ void main() {
         observers: [names],
         overrides: [
           podcastRepositoryProvider.overrideWithValue(FakePodcastRepository()),
+          // The real controller keeps its last refresh time in the database.
+          refreshStampStoreProvider.overrideWithValue(FakeRefreshStampStore()),
           episodePlayerProvider.overrideWithValue(FakeEpisodePlayer()),
           playbackSettingsRepositoryProvider.overrideWithValue(
             FakePlaybackSettingsRepository(),

@@ -373,12 +373,20 @@ final coverPreloaderProvider = Provider<CoverPreloader>(
   (ref) => CoverPreloader(ref.watch(coverCacheManagerProvider)),
 );
 
+/// Where the time of the last refresh of every feed is kept between starts
+/// (T3 of `odd/tasks/build-23.md`). Tests that use the real controller
+/// override it, so none opens the database for it.
+final refreshStampStoreProvider = Provider<RefreshStampStore>(
+  (ref) => SettingsRefreshStampStore(ref.watch(databaseProvider)),
+);
+
 /// Starts feed refreshes (app start, resume, pull-to-refresh). After each
 /// foreground refresh the auto-downloader looks for new episodes (S11) and the
 /// subscribed podcasts' covers are preloaded into the cover cache (S6).
 final feedRefreshControllerProvider = Provider<FeedRefreshController>(
   (ref) => FeedRefreshController(
     ref.watch(podcastRepositoryProvider),
+    stampStore: ref.watch(refreshStampStoreProvider),
     onRefreshed: () async {
       // A foreground refresh is a sync trigger (S18); it never waits for it.
       ref.read(syncControllerProvider).requestSync();
@@ -968,6 +976,22 @@ final subscriptionsProvider = StreamProvider<List<Podcast>>((ref) {
   return ref.watch(podcastRepositoryProvider).watchSubscriptions();
 });
 
+/// What Home reads of the subscriptions (T2b of `odd/tasks/build-23.md`): the
+/// podcasts with only the episodes Home can show, see
+/// [PodcastRepository.watchHomePodcasts]. It is cheap where the full list is
+/// the read of every episode, so Home does not wait for that. Only Home's
+/// new episodes, continue listening and subscription count may use it: a
+/// podcast from here is not the whole podcast.
+final homePodcastsProvider = StreamProvider<List<Podcast>>((ref) {
+  ref.watch(localDayProvider);
+  // Marked here, whatever the repository: nothing from this stream may stand
+  // in for the stored podcast (see [Podcast.partial]).
+  return ref
+      .watch(podcastRepositoryProvider)
+      .watchHomePodcasts()
+      .map((list) => [for (final p in list) p.asPartial()]);
+});
+
 /// Foreground audio player, disposed with the container.
 ///
 /// Production overrides this with the player `bootstrapAudio` builds (just_audio
@@ -1526,11 +1550,11 @@ final startedEpisodesProvider = StreamProvider<List<StartedEpisode>>(
   (ref) => ref.watch(episodeStateRepositoryProvider).watchStarted(),
 );
 
-/// The "Continue listening" row of the library: empty until both the started
-/// episodes and the subscriptions have loaded.
+/// The "Continue listening" row of Home: empty until both the started
+/// episodes and the subscriptions ([homePodcastsProvider]) have loaded.
 final continueListeningProvider = Provider<List<ContinueItem>>((ref) {
   final started = ref.watch(startedEpisodesProvider).value;
-  final podcasts = ref.watch(subscriptionsProvider).value;
+  final podcasts = ref.watch(homePodcastsProvider).value;
   if (started == null || podcasts == null) return const [];
   return continueListening(
     started,
