@@ -84,19 +84,22 @@ class WatchedFolderRow extends ConsumerWidget {
           Text(subtitle),
           // What a watched folder takes, as under Add audio.
           Text(l10n.myFilesFormats(localFileCommonFormatsText())),
-        ],
-      ),
-      trailing: folder == null
-          ? TextButton(
+          // Under the text, not as the tile's trailing widget: on a narrow
+          // pane with large text that left the words one letter per line.
+          if (folder == null)
+            TextButton(
               key: const ValueKey('watched-folder-choose'),
               onPressed: () => _choose(context, ref),
               child: Text(l10n.settingsWatchedFolderChoose),
             )
-          : TextButton(
+          else
+            TextButton(
               key: const ValueKey('watched-folder-stop'),
               onPressed: () => ref.read(watchedFolderProvider.notifier).stop(),
               child: Text(l10n.settingsWatchedFolderStop),
             ),
+        ],
+      ),
     );
   }
 }
