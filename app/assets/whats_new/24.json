@@ -1,0 +1,29 @@
+{
+  "en": [
+    "Search: with nothing typed, it now starts with browsing: categories, a Radio card and a \"For you\" strip. Tap a category to see what's trending in it.",
+    "Search results show podcasts whose title matches what you typed first.",
+    "Episode lists mark trailers with a \"Trailer\" label.",
+    "Mac: silence trimming and voice boost now work on downloaded episodes, as on iPhone.",
+    "Windows and Linux: open .opml files from your file manager, open share links, and drop audio or .opml files onto the window.",
+    "Steadier playback: if the audio effects can't start, the episode plays anyway instead of closing the app.",
+    "If your phone's language isn't English, Spanish or Catalan, the app now uses English instead of Catalan."
+  ],
+  "es": [
+    "Buscar: sin escribir nada, ahora empieza por explorar: categorías, una tarjeta de Radio y una franja «Para ti». Toca una categoría para ver lo que es tendencia en ella.",
+    "En los resultados de búsqueda salen primero los podcasts cuyo título coincide con lo que escribiste.",
+    "Las listas de episodios marcan los tráilers con la etiqueta «Tráiler».",
+    "Mac: el recorte de silencios y el refuerzo de voz ya funcionan en los episodios descargados, como en el iPhone.",
+    "Windows y Linux: abre archivos .opml desde tu gestor de archivos, abre enlaces compartidos y arrastra audios o archivos .opml a la ventana.",
+    "Reproducción más estable: si los efectos de audio no pueden arrancar, el episodio suena igual, sin cerrar la app.",
+    "Si tu teléfono está en un idioma que no es inglés, español ni catalán, la app ahora usa el inglés en lugar del catalán."
+  ],
+  "ca": [
+    "Cerca: sense escriure res, ara comença per explorar: categories, una targeta de Ràdio i una franja «Per a tu». Toca una categoria per veure què és tendència.",
+    "Als resultats de cerca surten primer els pòdcasts amb un títol que coincideix amb el que has escrit.",
+    "Les llistes d'episodis marquen els tràilers amb l'etiqueta «Tràiler».",
+    "Mac: la retallada de silencis i el reforç de veu ja funcionen als episodis baixats, com a l'iPhone.",
+    "Windows i Linux: obre fitxers .opml des del gestor de fitxers, obre enllaços compartits i arrossega àudios o fitxers .opml a la finestra.",
+    "Reproducció més estable: si els efectes d'àudio no poden arrencar, l'episodi sona igualment, sense tancar l'app.",
+    "Si el teu telèfon està en un idioma que no és anglès, castellà ni català, l'app ara fa servir l'anglès en lloc del català."
+  ]
+}
