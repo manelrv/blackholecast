@@ -23,6 +23,10 @@ class ReportProblemTile extends ConsumerWidget {
   Future<void> _report(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
     final language = Localizations.localeOf(context).languageCode;
+    final systemLocales = WidgetsBinding.instance.platformDispatcher.locales;
+    final systemLanguage = systemLocales.isEmpty
+        ? 'none'
+        : systemLocales.first.toLanguageTag();
     final host = Uri.tryParse(searchApiUrl.trim())?.host;
     final recentErrors = await ref.read(recentErrorStoreProvider).recent();
     if (!context.mounted) return;
@@ -31,6 +35,7 @@ class ReportProblemTile extends ConsumerWidget {
       appBuild: appBuild,
       platform: ref.read(platformDescriptionProvider),
       language: language,
+      systemLanguage: systemLanguage,
       serverHost: host == null || host.isEmpty ? null : host,
       signedIn: ref.read(accountStateProvider).value is SignedIn,
       sync:

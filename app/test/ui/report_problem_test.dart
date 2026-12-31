@@ -88,6 +88,7 @@ void main() {
           'App: $appVersion ($appBuild)\n'
           'Platform: TestOS 1.2\n'
           'Language: $locale\n'
+          'System language: en-US\n'
           'Server: none\n'
           'Signed in: no\n'
           'Last sync: never\n'
