@@ -8,6 +8,13 @@ import 'package:blackholecast/domain/watched_folder.dart';
 import 'package:blackholecast/ui/my_files/my_files_text.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/my_files.dart';
+import 'package:blackholecast/ui/settings/watched_folder_row.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
+import 'package:blackholecast/state/watched_folder.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -295,6 +302,88 @@ void main() {
       expect(store.folder, isNull);
       expect(library.imported, isEmpty);
       expect(platform.released, [_tree.uri]);
+    });
+  });
+
+  group('narrow pane', () {
+    Future<void> openNarrow(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(300, 1400);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            platformServicesProvider.overrideWithValue(
+              platformServicesFor(TargetPlatform.android),
+            ),
+            watchedFolderPlatformProvider.overrideWithValue(platform),
+            watchedFolderStoreProvider.overrideWithValue(store),
+            incomingAudioGuardProvider.overrideWithValue(area.guard),
+          ],
+          child: const MaterialApp(
+            locale: Locale('ca'),
+            localizationsDelegates: [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SingleChildScrollView(child: WatchedFolderRow()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectTextNotSqueezed(WidgetTester tester) {
+      final ca = lookupAppLocalizations(const Locale('ca'));
+      final tile = tester.getSize(
+        find.byKey(const ValueKey('settings-watched-folder')),
+      );
+      final title = tester.getSize(find.text(ca.settingsWatchedFolder));
+      expect(title.width, greaterThanOrEqualTo(tile.width / 2));
+    }
+
+    testWidgets('Choose folder sits below the text and still taps', (
+      tester,
+    ) async {
+      platform.entries.add(_doc('d1', 'a.mp3'));
+      await openNarrow(tester);
+      expectTextNotSqueezed(tester);
+      final subtitle = find.text(
+        lookupAppLocalizations(const Locale('ca')).settingsWatchedFolderNone,
+      );
+      expect(
+        tester
+            .getTopLeft(find.byKey(const ValueKey('watched-folder-choose')))
+            .dy,
+        greaterThan(tester.getBottomLeft(subtitle).dy),
+      );
+      // The existing question dialog is not what is under test: show it at
+      // the normal text size.
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await tester.tap(find.byKey(const ValueKey('watched-folder-choose')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('watched-folder-add-all')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Stop watching sits below the text and still taps', (
+      tester,
+    ) async {
+      store.folder = _tree;
+      await openNarrow(tester);
+      expectTextNotSqueezed(tester);
+      await tester.tap(find.byKey(const ValueKey('watched-folder-stop')));
+      await tester.pumpAndSettle();
+      expect(store.folder, isNull);
     });
   });
 }

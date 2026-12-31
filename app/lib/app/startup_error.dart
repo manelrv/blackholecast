@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/generated/app_localizations.dart';
+import '../l10n/locale_resolution.dart';
 import '../ui/theme/bhc_theme.dart';
 
 /// What the window shows when the app cannot start (for example the database
@@ -26,6 +27,7 @@ class StartupErrorApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
+      localeListResolutionCallback: resolveAppLocale,
       theme: BhcTheme.light(),
       darkTheme: BhcTheme.dark(),
       themeMode: bhcThemeMode,

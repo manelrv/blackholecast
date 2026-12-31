@@ -6,15 +6,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../l10n/locale_resolution.dart';
 
 /// The strings for the first of [locales] the app supports (English when
 /// none is), the way the app itself resolves its language.
 AppLocalizations widgetLocalizationsFor(List<Locale>? locales) {
-  final locale = basicLocaleListResolution(
-    locales,
-    AppLocalizations.supportedLocales,
-  );
-  return lookupAppLocalizations(locale);
+  return lookupAppLocalizations(resolveSupportedAppLocale(locales));
 }
 
 /// The strings now and again after every change of the device languages.

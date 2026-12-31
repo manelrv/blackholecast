@@ -18,6 +18,7 @@ void main() {
     appBuild: 4,
     platform: 'iOS 26.1',
     language: 'es',
+    systemLanguage: 'pl-PL',
     serverHost: serverHost,
     signedIn: signedIn,
     sync: sync,
@@ -35,6 +36,7 @@ void main() {
     'App: 0.1.0 (4)',
     'Platform: iOS 26.1',
     'Language: es',
+    'System language: pl-PL',
     'Server: $server',
     'Signed in: $signed',
     'Last sync: $lastSync',
@@ -141,7 +143,7 @@ void main() {
         ],
       );
       expect(
-        text.split('\n').skip(9).join('\n'),
+        text.split('\n').skip(10).join('\n'),
         'Recent errors (last 7 days, UTC):\n'
         '2026-12-23 10:44 player PlayerException 0\n'
         '2026-12-23 10:41 player AudioConnectionLost\n'

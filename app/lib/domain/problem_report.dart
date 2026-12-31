@@ -14,12 +14,14 @@ import 'sync.dart';
 const diagnosticsHeader = '--- Diagnostics (you can edit or delete this) ---';
 
 /// The plain-text diagnostic block, English keys so any report is readable.
-/// [serverHost] is the host only (null: the build has no server).
+/// [systemLanguage] is the device's first preferred language tag (`none` when
+/// the platform reports none). [serverHost] is the host only (null: the build has no server).
 String buildDiagnostics({
   required String appVersion,
   required int appBuild,
   required String platform,
   required String language,
+  required String systemLanguage,
   required String? serverHost,
   required bool signedIn,
   required SyncStatus sync,
@@ -51,6 +53,7 @@ String buildDiagnostics({
     'App: $appVersion ($appBuild)',
     'Platform: $platform',
     'Language: $language',
+    'System language: $systemLanguage',
     'Server: ${serverHost == null || serverHost.isEmpty ? 'none' : serverHost}',
     'Signed in: ${signedIn ? 'yes' : 'no'}',
     'Last sync: $lastSync',

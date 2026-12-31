@@ -17,17 +17,15 @@ void main() {
     );
   });
 
-  test('no supported language gets what the app itself shows', () {
-    // The app resolves its language with Flutter's default, which falls back
-    // to the first supported locale; the widget must agree with it.
-    final app = lookupAppLocalizations(AppLocalizations.supportedLocales.first);
+  test('no supported language gets English, as the app itself does', () {
+    final en = lookupAppLocalizations(const Locale('en'));
     expect(
       widgetLocalizationsFor([const Locale('ja')]).widgetNothingPlaying,
-      app.widgetNothingPlaying,
+      en.widgetNothingPlaying,
     );
     expect(
       widgetLocalizationsFor(null).widgetNothingPlaying,
-      app.widgetNothingPlaying,
+      en.widgetNothingPlaying,
     );
   });
 
