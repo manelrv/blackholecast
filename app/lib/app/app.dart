@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/appearance_mode.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../l10n/locale_resolution.dart';
 import '../state/providers.dart';
 import '../ui/shell/app_shell.dart';
 import '../ui/theme/bhc_theme.dart';
@@ -52,6 +53,7 @@ class BlackholeCastApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
+      localeListResolutionCallback: resolveAppLocale,
       theme: BhcTheme.fromFile(selected, Brightness.light),
       darkTheme: BhcTheme.fromFile(selected, Brightness.dark),
       themeMode: switch (appearance) {
