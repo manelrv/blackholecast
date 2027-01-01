@@ -33,7 +33,8 @@ const (
 	// ReviewCodePerHour and ReviewCodePerDay replace the per-address limits
 	// above for the App Store review address: reviewers sign in on several
 	// devices and must not meet a 429. They stay low because the review code is
-	// fixed and every request gives 5 more guesses: at most 5 x 30 a day.
+	// fixed and every request gives 5 more guesses: at most 50 an hour and 150
+	// a day, plus 5 from a code issued just before the window (55 and 155).
 	ReviewCodePerHour     = 10
 	ReviewCodePerDay      = 30
 	defaultCodeRateWindow = time.Hour
