@@ -28,8 +28,14 @@ const (
 	defaultCodePerEmail = 5
 	// codePerEmailDay is the most login codes one address gets in 24 hours,
 	// on top of defaultCodePerEmail an hour (S10 of odd/tasks/launch-fixes.md).
-	codePerEmailDay       = 10
-	defaultCodePerIP      = 20
+	codePerEmailDay  = 10
+	defaultCodePerIP = 20
+	// ReviewCodePerHour and ReviewCodePerDay replace the per-address limits
+	// above for the App Store review address: reviewers sign in on several
+	// devices and must not meet a 429. They stay low because the review code is
+	// fixed and every request gives 5 more guesses: at most 5 x 30 a day.
+	ReviewCodePerHour     = 10
+	ReviewCodePerDay      = 30
 	defaultCodeRateWindow = time.Hour
 
 	codeTTL         = 10 * time.Minute
@@ -321,10 +327,14 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 	// budget is spent in the same transaction. Only a send the provider
 	// accepted activates it, so a failed or uncertain send leaves no usable
 	// code whatever happens to the store afterwards (fail closed).
+	perAddress, dayMax := store.RateLimit{Max: a.cfg.codePerEmail, Window: a.cfg.codeRateWin}, codePerEmailDay
+	if review {
+		perAddress, dayMax = store.RateLimit{Max: ReviewCodePerHour, Window: time.Hour}, ReviewCodePerDay
+	}
 	id, err := a.cfg.store.ReserveLoginCode(r.Context(), store.NewLoginCode{
 		Email: email, Salt: salt, Hash: saltedHash(salt, code), Now: now, Expires: now.Add(codeTTL),
-		DayMax: codePerEmailDay, NoMail: review,
-	}, store.RateLimit{Max: a.cfg.codePerEmail, Window: a.cfg.codeRateWin})
+		DayMax: dayMax, NoMail: review,
+	}, perAddress)
 	var limited *store.RateLimitedError
 	switch {
 	case errors.As(err, &limited):
