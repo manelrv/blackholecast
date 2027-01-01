@@ -74,7 +74,10 @@ func TestReviewCodeNeedsACodeRequestAndExpires(t *testing.T) {
 	})
 }
 
-func TestReviewAccountKeepsTheAttemptAndRateLimits(t *testing.T) {
+// The per-address code request limits are replaced for the review address:
+// see TestTheReviewAccountIsNotRefusedByTheAddressLimits and
+// TestTheReviewAccountHasAnHourlyCeiling.
+func TestReviewAccountKeepsTheAttemptLimit(t *testing.T) {
 	t.Run("wrong attempts", func(t *testing.T) {
 		e := reviewEnv(t)
 		e.requestCode("review@example.com")
@@ -86,15 +89,6 @@ func TestReviewAccountKeepsTheAttemptAndRateLimits(t *testing.T) {
 		if _, _, sessions, _ := e.st.Counts(); sessions != 0 {
 			t.Error("a session was opened")
 		}
-	})
-	t.Run("per-email code requests", func(t *testing.T) {
-		e := reviewEnv(t)
-		for i := 0; i < 5; i++ {
-			if rec := e.requestCode("review@example.com"); rec.Code != 202 {
-				t.Fatalf("request %d = %d %s", i+1, rec.Code, rec.Body)
-			}
-		}
-		e.wantError(e.requestCode("review@example.com"), 429, "rate_limited")
 	})
 }
 
@@ -125,5 +119,61 @@ func TestReviewAccountRejectsInvalidSettings(t *testing.T) {
 				t.Errorf("ReviewAccount(%q, %q) accepted", tc[0], tc[1])
 			}
 		})
+	}
+}
+
+// App Review signs in on several devices, often more than once an hour: the
+// review address must not run into the per-address limits meant for people
+// (5 an hour, 10 a day), or the reviewer cannot sign in and rejects the app.
+func TestTheReviewAccountIsNotRefusedByTheAddressLimits(t *testing.T) {
+	e := reviewEnv(t)
+	for i := 0; i < 12; i++ { // 8 in the first hour, 12 in the day: over both old limits
+		if rec := e.requestCode("review@example.com"); rec.Code != 202 {
+			t.Fatalf("review code request %d = %d %s, want 202", i+1, rec.Code, rec.Body)
+		}
+		e.clock.advance(8 * time.Minute)
+	}
+	if got := e.exchange("review@example.com", reviewCode); got.Code != 200 {
+		t.Fatalf("sign-in after 12 requests = %d %s", got.Code, got.Body)
+	}
+	// Other addresses keep their limits.
+	for i := 0; i < 5; i++ {
+		if rec := e.requestCode("ana@example.com"); rec.Code != 202 {
+			t.Fatalf("ana request %d = %d", i+1, rec.Code)
+		}
+	}
+	e.wantError(e.requestCode("ana@example.com"), 429, "rate_limited")
+}
+
+// The review code is fixed and each request gives 5 more guesses, so the review
+// address keeps its own ceilings: ReviewCodePerHour an hour, ReviewCodePerDay
+// a day (at most 5 x ReviewCodePerDay guesses a day).
+func TestTheReviewAccountHasItsOwnCeilings(t *testing.T) {
+	opt, err := httpapi.ReviewAccount("review@example.com", reviewCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t, opt, httpapi.WithCodeRateLimits(5, 1000, time.Hour)) // no per-IP limit in the way
+	for i := 0; i < httpapi.ReviewCodePerHour; i++ {
+		if rec := e.requestCode("review@example.com"); rec.Code != 202 {
+			t.Fatalf("review code request %d = %d, want 202", i+1, rec.Code)
+		}
+	}
+	e.wantError(e.requestCode("review@example.com"), 429, "rate_limited")
+	sent := httpapi.ReviewCodePerHour
+	for sent < httpapi.ReviewCodePerDay {
+		e.clock.advance(time.Hour + time.Second)
+		for i := 0; i < httpapi.ReviewCodePerHour && sent < httpapi.ReviewCodePerDay; i++ {
+			if rec := e.requestCode("review@example.com"); rec.Code != 202 {
+				t.Fatalf("review code request %d = %d, want 202", sent+1, rec.Code)
+			}
+			sent++
+		}
+	}
+	e.clock.advance(time.Hour + time.Second)
+	e.wantError(e.requestCode("review@example.com"), 429, "rate_limited") // the day is spent
+	e.clock.advance(24 * time.Hour)
+	if rec := e.requestCode("review@example.com"); rec.Code != 202 {
+		t.Fatalf("a day later = %d, want 202", rec.Code)
 	}
 }
