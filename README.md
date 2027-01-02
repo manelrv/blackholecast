@@ -14,6 +14,7 @@
   <a href="app/LICENSE"><img alt="App licence: MPL-2.0" src="https://img.shields.io/badge/app-MPL--2.0-blue"></a>
   <a href="server/LICENSE"><img alt="Server licence: AGPL-3.0" src="https://img.shields.io/badge/server-AGPL--3.0-blue"></a>
   <img alt="Platforms: iOS, iPadOS, Android, macOS, Windows, Linux" src="https://img.shields.io/badge/platforms-iOS%20%C2%B7%20Android%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-informational">
+  <a href="https://ko-fi.com/blackholecast"><img alt="Support on Ko-fi" src="https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -21,7 +22,8 @@
   <a href="#get-it">Get it</a> ·
   <a href="#features">Features</a> ·
   <a href="#build-from-source">Build from source</a> ·
-  <a href="docs/development.md">Development guide</a>
+  <a href="docs/development.md">Development guide</a> ·
+  <a href="#support">Support</a>
 </p>
 
 <table align="center">
