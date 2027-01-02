@@ -44,6 +44,8 @@ Index API, OPML, the gpodder API).
 
 ## Checks to run
 
+Setup and build commands are in the [development guide](docs/development.md).
+
 Every behavior change comes with tests. Before you open a pull request:
 
 - In `app/`: `flutter analyze` and `flutter test`.
